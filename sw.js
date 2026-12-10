@@ -1,7 +1,7 @@
 /* Deadeye Drifter service worker.
  * Cache-first for app assets, network-only for version.json.
  * VERSION and ASSETS are rewritten by tools/bump.mjs on every release. */
-const VERSION = '0.2.2';
+const VERSION = '0.3.0';
 const CACHE = 'deadeye-' + VERSION;
 const ASSETS = [
   /*ASSETS-START*/
@@ -22,6 +22,7 @@ const ASSETS = [
   './index.html',
   './js/data/art.js',
   './js/data/enemies.js',
+  './js/data/perks.js',
   './js/data/sprites.js',
   './js/data/styles.js',
   './js/engine/audio.js',
@@ -29,6 +30,7 @@ const ASSETS = [
   './js/engine/font.js',
   './js/engine/fx.js',
   './js/engine/input.js',
+  './js/engine/music.js',
   './js/engine/pixel.js',
   './js/gallery/arena.js',
   './js/gallery/gallery.js',
@@ -37,10 +39,14 @@ const ASSETS = [
   './js/main.js',
   './js/meta/save.js',
   './js/meta/saveio.js',
-  './js/run/run.js',
+  './js/run/ai.js',
+  './js/run/bounty.js',
+  './js/run/render.js',
+  './js/run/stage.js',
   './js/run/world.js',
   './js/ui/dom.js',
   './js/ui/howto.js',
+  './js/ui/runui.js',
   './js/ui/screens.js',
   './js/update.js',
   './js/version.js',

@@ -1,0 +1,426 @@
+// Stage rendering (mixed into Stage.prototype): world, entities, telegraphs,
+// night darkness, HUD (timer or boss bar), touch controls, banners.
+import * as SP from '../data/sprites.js';
+import { drawSprite, silhouette, flipped, makeCanvas, ctx2d } from '../engine/pixel.js';
+import { glow } from '../engine/fx.js';
+import { drawText, textWidth } from '../engine/font.js';
+
+const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
+function disc(cx, x, y, r, c) { cx.fillStyle = c; for (let dy = -r; dy <= r; dy++) { const hw = Math.floor(Math.sqrt(r * r - dy * dy) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
+function ring(cx, x, y, r, c, step = 1, sy = 1) { cx.fillStyle = c; const n = Math.max(12, Math.round(r * 6.3 / step)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; cx.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * sy), 1, 1); } }
+function ellipse(cx, x, y, rx, ry, c) { cx.fillStyle = c; for (let dy = -ry; dy <= ry; dy++) { const hw = Math.floor(rx * Math.sqrt(1 - (dy * dy) / (ry * ry)) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
+const byY = (a, b) => a.y - b.y;
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+export const RENDER = {
+  draw(cx, fps = 0) {
+    const C = this.col, p = this.p, W = this.w, H = this.h;
+    const sh = this.shake;
+    const camX = Math.round(this.cam.x + (sh ? (this.r() - 0.5) * sh * 2 : 0));
+    const camY = Math.round(this.cam.y + (sh ? (this.r() - 0.5) * sh * 2 : 0));
+    // ground
+    const S = this.tex.width;
+    const ox = ((-camX % S) + S) % S - S, oy = ((-camY % S) + S) % S - S;
+    for (let y = oy; y < H; y += S) for (let x = ox; x < W; x += S) cx.drawImage(this.tex, x, y);
+    cx.globalAlpha = 0.4; cx.fillStyle = C.ink;
+    if (camX < 0) cx.fillRect(0, 0, -camX, H);
+    if (camY < 0) cx.fillRect(0, 0, W, -camY);
+    if (camX + W > this.W) cx.fillRect(this.W - camX, 0, W, H);
+    if (camY + H > this.H) cx.fillRect(0, this.H - camY, W, H);
+    cx.globalAlpha = 1;
+
+    this.drawMarks(cx, camX, camY);
+    this.drawHazards(cx, camX, camY, false);
+
+    // y-sorted list
+    const rl = this.rl; rl.length = 0;
+    for (const pr of this.props) { const sx = pr.x - camX, sy = pr.y - camY; if (sx > -24 && sx < W + 24 && sy > -4 && sy < H + 30) rl.push(pr); }
+    for (let i = 0; i < this.pickups.n; i++) rl.push(this.pickups.items[i]);
+    for (let i = 0; i < this.enemies.n; i++) rl.push(this.enemies.items[i]);
+    rl.push(p);
+    rl.sort(byY);
+    for (let i = 0; i < rl.length; i++) {
+      const o = rl[i];
+      if (o === p) this.drawPlayer(cx, camX, camY);
+      else if (o.kind === 'prop') { const x = o.x - camX, y = o.y - camY; cx.globalAlpha = 0.22; R(cx, x - (o.spr.w >> 1) + 1, y - 2, o.spr.w - 2, 2, C.shadow); cx.globalAlpha = 1; drawSprite(cx, o.spr, x, y); }
+      else if (o.def) this.drawEnemy(cx, o, camX, camY);
+      else this.drawPickup(cx, o, camX, camY);
+    }
+    // flying stuff (vultures above everything on the ground)
+    for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (e.ai === 'flyer') this.drawEnemy(cx, e, camX, camY, true); }
+    this.drawHazards(cx, camX, camY, true);
+    // ropes
+    for (let i = 0; i < this.ropes.n; i++) {
+      const rp = this.ropes.items[i], e = rp.e;
+      const x0 = p.x - camX, y0 = p.y - camY - 12, x1 = e.x - camX, y1 = e.y - camY - e.hy;
+      const n = 14;
+      for (let k = 0; k <= n; k++) { const t = k / n; R(cx, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 8 * rp.life / 0.35, 1, 1, C.rope); }
+      ring(cx, x1, y1 + e.hy * 0.4, e.rad + 1, C.rope, 2, 0.45);
+    }
+    // player bullets
+    for (let i = 0; i < this.bullets.n; i++) {
+      const b = this.bullets.items[i], x = b.x - camX, y = b.y - camY;
+      const l = Math.hypot(b.vx, b.vy), ux = b.vx / l, uy = b.vy / l;
+      R(cx, x - ux * 4 - 1, y - uy * 4 - 1, 2, 2, C.bulletTail);
+      R(cx, x - ux * 2 - 1, y - uy * 2 - 1, 2, 2, C.bullet);
+      R(cx, x - 1, y - 1, b.crit ? 3 : 2, b.crit ? 3 : 2, b.crit ? C.white : C.bullet);
+    }
+    // particles + flashes
+    for (let i = 0; i < this.parts.n; i++) { const q = this.parts.items[i]; const s = q.life / q.max > 0.4 ? q.s : 1; R(cx, q.x - camX, q.y - camY, s, s, q.c); }
+    for (let i = 0; i < this.flashes.n; i++) { const f = this.flashes.items[i]; glow(cx, this.st, f.x - camX, f.y - camY, Math.min(64, f.r), '#ffb347', Math.min(1, f.life * 5)); if (f.life > 0.12) disc(cx, f.x - camX, f.y - camY, Math.round(f.r * 0.3 * (f.life * 4)), C.white); }
+
+    if (this.night) this.drawDarkness(cx, camX, camY);
+    // dangers always read on top of the dark
+    this.drawLaneWarn(cx, camX, camY);
+    this.drawEBullets(cx, camX, camY);
+    this.drawHazardRings(cx, camX, camY);
+
+    if (this.lvlFx > 0) { const k = 1 - this.lvlFx / 0.9; ring(cx, p.x - camX, p.y - camY - 10, 8 + k * 70, k < 0.5 ? C.gold : C.xp, 2); glow(cx, this.st, p.x - camX, p.y - camY - 10, 26, '#ffd23a', this.lvlFx); }
+    // damage numbers
+    for (let i = 0; i < this.nums.n; i++) {
+      const n = this.nums.items[i], k = 1 - n.life / 0.8;
+      const pop = n.crit && k < 0.18 ? 2 : 1;
+      const y = n.y - camY - k * 16 - (k < 0.12 ? (0.12 - k) * 30 : 0);
+      const color = n.heal ? C.xp : n.hurt ? C.hp : n.crit ? C.gold : C.white;
+      const txt = n.heal ? '+' + n.v : n.hurt ? '-' + n.v : String(n.v);
+      if (n.life < 0.15 && ((n.life * 40) | 0) % 2) continue;
+      drawText(cx, txt, n.x - camX, y, { align: 'c', color, outline: C.ink, scale: pop });
+    }
+    // hurt vignette
+    const hpK = this.b.hp / this.S.maxHp;
+    if (this.hurtFlash > 0 || (hpK < 0.3 && this.phase !== 'dead')) {
+      const a = Math.max(this.hurtFlash * 0.5, hpK < 0.3 ? 0.18 + Math.sin(this.t * 6) * 0.08 : 0);
+      cx.globalAlpha = a; cx.fillStyle = C.red;
+      cx.fillRect(0, 0, W, 6); cx.fillRect(0, H - 6, W, 6); cx.fillRect(0, 0, 8, H); cx.fillRect(W - 8, 0, 8, H);
+      cx.globalAlpha = a * 0.5; cx.fillRect(0, 6, W, 4); cx.fillRect(0, H - 10, W, 4); cx.fillRect(8, 0, 5, H); cx.fillRect(W - 13, 0, 5, H);
+      cx.globalAlpha = 1;
+    }
+    if (this.phase === 'dead') { cx.globalAlpha = Math.min(0.45, this.phaseT * 0.4); R(cx, 0, 0, W, H, C.ink); cx.globalAlpha = 1; }
+    this.drawHUD(cx);
+    this.drawControls(cx);
+    this.drawBanner(cx);
+    this.drawHint(cx);
+    if (fps) drawText(cx, fps + ' FPS', this.safe.l + 12, this.safe.t + 21, { font: 'small', color: C.txt, outline: C.ink });
+  },
+
+  drawHint(cx) {
+    if (!(this.hintT >= 0 && (this.hintFade || 0) < 0.8 && this.phase !== 'dead')) return;
+    const C = this.col, W = this.w, H = this.h;
+    const a = 1 - (this.hintFade || 0) / 0.8;
+    const blink = this.hintT < 1.2 ? ((this.hintT * 6) | 0) % 2 : 1;
+    if (!blink) return;
+    cx.globalAlpha = a;
+    const kb = this.input && this.input.lastKeyboard > 0 && performance.now() - this.input.lastKeyboard < 3000;
+    const touch = !kb && (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+    const txt = touch ? `${this.settings.leftHanded ? 'RIGHT' : 'LEFT'} SIDE TO MOVE • YOU SHOOT AUTOMATICALLY` : 'WASD / ARROWS TO MOVE • YOU SHOOT AUTOMATICALLY';
+    const tw = textWidth(txt), L = this.layout;
+    const x0 = L.joyLeft ? L.fixedBase.x + L.joyR + 4 : L.dash.x + L.dash.r + 4;
+    const x1 = L.joyLeft ? L.dash.x - L.dash.r - 4 : L.fixedBase.x - L.joyR - 4;
+    const fits = x1 - x0 >= tw + 10;
+    const hx = fits ? Math.round((x0 + x1) / 2) : W / 2, hy = fits ? H - this.safe.b - 40 : this.safe.t + 30;
+    R(cx, hx - tw / 2 - 5, hy - 3, tw + 10, 13, C.ink);
+    drawText(cx, txt, hx, hy, { align: 'c', color: C.txt });
+    cx.globalAlpha = 1;
+  },
+
+  drawDarkness(cx, camX, camY) {
+    const W = this.w, H = this.h, st = this.st;
+    if (!this.dark || this.dark.width !== W || this.dark.height !== H) { this.dark = makeCanvas(W, H); this.dctx = ctx2d(this.dark); }
+    if (!this.holes) this.holes = new Map();
+    const d = this.dctx;
+    d.globalCompositeOperation = 'source-over';
+    d.clearRect(0, 0, W, H);
+    d.fillStyle = st.gc('#05040c'); d.fillRect(0, 0, W, H);
+    d.globalCompositeOperation = 'destination-out';
+    const hole = (x, y, r) => {
+      let hc = this.holes.get(r);
+      if (!hc) {
+        hc = makeCanvas(r * 2, r * 2);
+        const hx = ctx2d(hc), img = hx.createImageData(r * 2, r * 2);
+        for (let yy = 0; yy < r * 2; yy++) for (let xx = 0; xx < r * 2; xx++) {
+          const dd = Math.hypot(xx - r, yy - r) / r;
+          if (dd > 1) continue;
+          const v = 1 - dd;
+          const a = st.fx.additive ? Math.ceil(v * 4) / 4 : (BAYER[(yy & 3) * 4 + (xx & 3)] / 16 < Math.min(1, v * 1.8) ? 1 : 0);
+          img.data[(yy * r * 2 + xx) * 4 + 3] = Math.round(a * 255);
+        }
+        hx.putImageData(img, 0, 0);
+        this.holes.set(r, hc);
+      }
+      d.drawImage(hc, Math.round(x - r), Math.round(y - r));
+    };
+    const p = this.p;
+    hole(p.x - camX, p.y - camY - 8, 92);
+    for (const pr of this.props) if (pr.light) { const x = pr.x - camX, y = pr.y - camY; if (x > -50 && x < W + 50 && y > -50 && y < H + 50) hole(x, y - 6, 40); }
+    if (p.shootT > 0) hole(p.x - camX + p.face * 12, p.y - camY - 13, 34);
+    for (let i = 0; i < this.flashes.n; i++) { const f = this.flashes.items[i]; hole(f.x - camX, f.y - camY, 60); }
+    for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (e.boss || e.elite || e.type === 'golden') hole(e.x - camX, e.y - camY - e.hy, e.boss ? 40 : 24); }
+    cx.globalAlpha = 0.62; cx.drawImage(this.dark, 0, 0); cx.globalAlpha = 1;
+    for (const pr of this.props) if (pr.light) { const x = pr.x - camX, y = pr.y - camY; if (x > -20 && x < W + 20 && y > -20 && y < H + 20) glow(cx, st, x, y - 6, 16, '#ffb347', 0.5 + Math.sin(this.t * 8 + pr.x) * 0.1); }
+  },
+
+  drawPlayer(cx, camX, camY) {
+    const p = this.p, C = this.col, x = Math.round(p.x - camX), y = Math.round(p.y - camY);
+    for (let i = 0; i < this.ghosts.n; i++) {
+      const g = this.ghosts.items[i];
+      cx.globalAlpha = g.life / 0.18 * 0.5;
+      const s = silhouette(g.spr, C.xp);
+      cx.save(); cx.translate(Math.round(g.x - camX), Math.round(g.y - camY - 10)); cx.rotate(g.ang); cx.drawImage((g.flip ? flipped(s) : s).c, -(s.w >> 1), -(s.h >> 1)); cx.restore();
+    }
+    cx.globalAlpha = 0.35; R(cx, x - 6, y - 1, 13, 2, C.shadow); R(cx, x - 4, y, 9, 1, C.shadow); cx.globalAlpha = 1;
+    if (this.phase === 'dead') {
+      const fr = this.spr.idle[0];
+      const k = Math.min(1, this.phaseT * 3);
+      cx.save(); cx.translate(x, y - 4); cx.rotate(k * Math.PI / 2 * -p.face); cx.drawImage((p.face < 0 ? flipped(fr) : fr).c, -(fr.w >> 1), -fr.h + 4); cx.restore();
+      return;
+    }
+    if (p.rollT > 0) {
+      const fr = this.spr.walk[1];
+      cx.save(); cx.translate(x, y - 10); cx.rotate(this.rollAngle()); cx.drawImage((p.face < 0 ? flipped(fr) : fr).c, -(fr.w >> 1), -(fr.h >> 1)); cx.restore();
+      return;
+    }
+    const moving = Math.hypot(p.vx, p.vy) > 8;
+    const fi = Math.floor(this.t * 9) % 4;
+    let fr, bob = 0;
+    if (p.shootT > 0) fr = this.spr.shoot[p.ammo % 2];
+    else if (moving) { fr = this.spr.walk[fi]; bob = SP.COWBOY.walkBob[fi]; }
+    else fr = this.spr.idle[Math.floor(this.t * 2) % 2];
+    const blink = p.inv > 0 && p.rollT <= 0 && ((this.t * 20) | 0) % 2 === 0;
+    if (p.hurtT > 0) fr = silhouette(fr, C.white);
+    if (!blink) drawSprite(cx, fr, x, y + bob, { flip: p.face < 0 });
+    if (p.shootT > 0.05) {
+      const mx = x + p.face * 12, my = y - 13;
+      glow(cx, this.st, mx, my, 10, '#fff27a', 0.9);
+      R(cx, mx - 2, my, 5, 1, C.bullet); R(cx, mx, my - 2, 1, 5, C.bullet); R(cx, mx, my, 1, 1, C.white); R(cx, mx + p.face * 3, my, 2, 1, C.bullet);
+    }
+    if (p.reloadT > 0) {
+      const k = 1 - p.reloadT / this.S.reload;
+      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + this.t * 8; R(cx, x + Math.cos(a) * 4, y - 30 + Math.sin(a) * 4, 1, 1, i / 6 < k ? C.gold : C.empty); }
+    }
+  },
+
+  drawEnemy(cx, e, camX, camY, air = false) {
+    if (e.ai === 'flyer' && !air) { // ground shadow only; the bird is drawn in the air pass
+      const x = Math.round(e.x - camX), y = Math.round(e.y - camY);
+      const s = Math.max(3, 8 - e.alt * 0.2);
+      cx.globalAlpha = 0.3; R(cx, x - s, y - 1, s * 2, 2, this.col.shadow); cx.globalAlpha = 1;
+      return;
+    }
+    if (e.boss && e.st === 'away') return;
+    const C = this.col;
+    const shooting = (e.st === 'aim' || e.st === 'burst' || e.st === 'ring' || e.st === 'cast' || e.st === 'slam') && e.shootFrames;
+    const frames = shooting ? e.shootFrames : e.frames;
+    const fps = e.def.fps || 6;
+    const fr = frames[Math.floor(e.ph * fps * (e.st === 'charge' ? 3 : 1)) % frames.length];
+    const x = Math.round(e.x - camX), y = Math.round(e.y - camY - (e.alt || 0));
+    if (x < -40 || x > this.w + 40 || y < -10 || y > this.h + 40) return;
+    if (e.ai !== 'flyer') { const sw = Math.max(6, (fr.w * 0.55) | 0); cx.globalAlpha = 0.3; R(cx, x - (sw >> 1), y - 1, sw, 2, C.shadow); cx.globalAlpha = 1; }
+    if (e.spawnT < 0.2 && ((e.spawnT * 30) | 0) % 2) return;
+    if (e.elite || e.type === 'golden') glow(cx, this.st, x, y - e.hy, 14 + (e.elite ? 4 : 0), '#ffd23a', 0.45 + Math.sin(this.t * 6 + e.ph) * 0.15);
+    let spr = fr;
+    const tele = (e.st === 'wind' || e.st === 'aim') && ((this.t * 14) | 0) % 2 === 0;
+    if (e.flash > 0) spr = silhouette(fr, '#ffffff');
+    else if (tele) spr = silhouette(fr, C.warn);
+    drawSprite(cx, spr, x, y, { flip: e.face < 0 });
+    // telegraph glint
+    if (e.st === 'aim') {
+      const k = e.wt / (e.def.windup || 0.5);
+      if (((this.t * 10) | 0) % 2 === 0 || k < 0.35) drawText(cx, '!', x, y - fr.h - 9, { align: 'c', color: C.warn, outline: C.ink });
+      if (e.ai === 'gunner') { const gx = x + e.face * 10, gy = y - 12; R(cx, gx - 1, gy, 3, 1, C.white); R(cx, gx, gy - 1, 1, 3, C.white); }
+      else { drawSprite(cx, this.spr.dyn, x + e.face * 3, y - fr.h + 2); }
+    }
+    if (e.stun > 0) for (let k = 0; k < 3; k++) { const a = this.t * 6 + k * 2.1; R(cx, x + Math.cos(a) * 6, y - fr.h - 2 + Math.sin(a) * 2, 1, 1, C.gold); }
+    // HP bars: tanky things only
+    if (!e.boss && e.hp < e.maxHp && (e.elite || e.type === 'snake' || e.type === 'golden' || e.type === 'dan')) {
+      const bw = e.elite ? 18 : 12, by = e.ai === 'flyer' ? y + 3 : y + 2;
+      R(cx, x - bw / 2 - 1, by - 1, bw + 2, 4, C.ink);
+      R(cx, x - bw / 2, by, Math.max(1, bw * e.hp / e.maxHp), 2, e.elite || e.type === 'golden' ? C.gold : C.hp);
+    }
+    if (e.boss && e.type === 'ironhorse' && (e.st === 'charge' || e.st === 'warn')) {
+      const sx = x - e.side * 10;
+      if (((this.t * 12) | 0) % 2) drawSprite(cx, this.spr.steam, sx + e.side * 14, y - fr.h - 2);
+      if (e.st === 'warn') glow(cx, this.st, x + e.side * 22, y - 9, 12, '#fff27a', 0.8);
+    }
+  },
+
+  drawPickup(cx, k, camX, camY) {
+    const x = k.x - camX, y = k.y - camY + Math.round(Math.sin(k.t * 7 + k.x) * 1);
+    if (x < -8 || x > this.w + 8 || y < -8 || y > this.h + 8) return;
+    const arr = k.kind === 'coin' ? this.spr.coin : this.spr.gem;
+    const f = arr[Math.floor(k.t * 10 + k.x) % arr.length];
+    cx.globalAlpha = 0.25; R(cx, x - 2, y + 4, 5, 1, this.col.shadow); cx.globalAlpha = 1;
+    drawSprite(cx, f, x, y, { anchor: 'c' });
+    if (k.kind === 'coin' && ((k.t * 6 + k.x) | 0) % 9 === 0) { R(cx, x + 2, y - 4, 1, 1, this.col.white); R(cx, x + 1, y - 4, 3, 1, this.col.white); R(cx, x + 2, y - 5, 1, 3, this.col.white); }
+  },
+
+  /** Ground telegraphs: dive targets, slam rings, grave spots. */
+  drawMarks(cx, camX, camY) {
+    const C = this.col;
+    for (let i = 0; i < this.marks.n; i++) {
+      const m = this.marks.items[i], x = Math.round(m.x - camX), y = Math.round(m.y - camY), k = 1 - m.life / m.max;
+      if (m.kind === 'x') {
+        const s = m.r, blink = ((this.t * 12) | 0) % 2;
+        for (let d = -s; d <= s; d++) { R(cx, x + d, y + (d >> 1), 1, 1, blink ? C.warn : C.ink); R(cx, x + d, y - (d >> 1), 1, 1, blink ? C.warn : C.ink); }
+      } else if (m.kind === 'ring') {
+        cx.globalAlpha = 0.18 + k * 0.25; ellipse(cx, x, y, m.r, Math.round(m.r * 0.6), C.warn); cx.globalAlpha = 1;
+        ring(cx, x, y, m.r, C.warn, 2, 0.6);
+        ring(cx, x, y, Math.max(1, m.r * k), C.white, 3, 0.6);
+      } else if (m.kind === 'grave') {
+        cx.globalAlpha = 0.5; ellipse(cx, x, y, 7, 3, C.dustDk); cx.globalAlpha = 1;
+        const h = Math.round(k * 9);
+        R(cx, x - 1, y - h, 2, h, C.dim); R(cx, x - 3, y - h + 2, 6, 1, C.dim);
+        if (((this.t * 10) | 0) % 2) R(cx, x - 5 + ((this.t * 37) % 10 | 0), y - 1, 1, 1, C.purple);
+      }
+    }
+  },
+
+  /** Dynamite: in flight (airborne pass) or lying on the ground (ground pass). */
+  drawHazards(cx, camX, camY, air) {
+    for (let i = 0; i < this.hazards.n; i++) {
+      const z = this.hazards.items[i];
+      const flying = z.t < z.flight;
+      if (flying !== air) continue;
+      let x = z.x, y = z.y;
+      if (flying) {
+        const k = z.t / z.flight;
+        x = z.sx + (z.x - z.sx) * k; y = z.sy + (z.y - z.sy) * k - Math.sin(k * Math.PI) * 26;
+      }
+      x = Math.round(x - camX); y = Math.round(y - camY);
+      if (x < -20 || x > this.w + 20 || y < -30 || y > this.h + 20) continue;
+      drawSprite(cx, this.spr.dyn, x, y);
+      if (!flying && ((this.t * 20) | 0) % 2) { R(cx, x + 1, y - 7, 1, 1, this.col.white); R(cx, x + 2, y - 8, 1, 1, this.col.gold); }
+    }
+  },
+  /** Blast radius of enemy dynamite, blinking faster as the fuse runs out. */
+  drawHazardRings(cx, camX, camY) {
+    const C = this.col;
+    for (let i = 0; i < this.hazards.n; i++) {
+      const z = this.hazards.items[i];
+      if (z.owner !== 'e') continue;
+      const left = z.flight + z.fuse - z.t, x = Math.round(z.x - camX), y = Math.round(z.y - camY);
+      const rate = left < 0.4 ? 24 : left < 0.9 ? 12 : 6;
+      cx.globalAlpha = 0.12 + (1 - left / (z.flight + z.fuse)) * 0.2; ellipse(cx, x, y, z.r, Math.round(z.r * 0.6), C.warn); cx.globalAlpha = 1;
+      if (((this.t * rate) | 0) % 2) ring(cx, x, y, z.r, C.warn, 2, 0.6);
+    }
+  },
+  /** Iron Horse lane telegraph. */
+  drawLaneWarn(cx, camX, camY) {
+    const e = this.boss;
+    if (!e || e.type !== 'ironhorse' || e.st !== 'warn' || e.hp <= 0) return;
+    const C = this.col, y0 = Math.round(e.ty - 13 - camY), h = 22;
+    const k = 1 - e.wt / e.def.charge.windup;
+    cx.globalAlpha = 0.12 + k * 0.18; R(cx, 0, y0, this.w, h, C.warn); cx.globalAlpha = 1;
+    if (((this.t * (k > 0.7 ? 16 : 8)) | 0) % 2) { R(cx, 0, y0, this.w, 1, C.warn); R(cx, 0, y0 + h - 1, this.w, 1, C.warn); }
+    // chevrons pointing the way it will run
+    const dir = e.side, off = ((this.t * 60) | 0) % 24;
+    for (let x = (dir > 0 ? off : 24 - off) - 24; x < this.w + 24; x += 24) {
+      const cxp = x, cy = y0 + (h >> 1);
+      for (let d = 0; d < 4; d++) { R(cx, cxp + d * dir, cy - 3 + d, 1, 1, C.warn); R(cx, cxp + d * dir, cy + 3 - d, 1, 1, C.warn); }
+    }
+  },
+
+  drawEBullets(cx, camX, camY) {
+    const C = this.col;
+    for (let i = 0; i < this.ebullets.n; i++) {
+      const q = this.ebullets.items[i], x = Math.round(q.x - camX), y = Math.round(q.y - camY);
+      if (x < -6 || x > this.w + 6 || y < -6 || y > this.h + 6) continue;
+      if (q.big) { disc(cx, x, y, 3, C.ink); disc(cx, x, y, 2, C.ebullet); R(cx, x - 1, y - 1, 1, 1, C.ebulletHi); }
+      else { R(cx, x - 2, y - 1, 4, 3, C.ink); R(cx, x - 1, y - 2, 2, 5, C.ink); R(cx, x - 1, y - 1, 2, 3, C.ebullet); R(cx, x - 1, y - 1, 1, 1, C.ebulletHi); }
+    }
+  },
+
+  drawHUD(cx) {
+    const C = this.col, p = this.p, b = this.b, W = this.w, s = this.safe, ink = C.ink;
+    const L = s.l, T = s.t;
+    const bar = (x, y, w, h, frac, c) => { R(cx, x - 1, y - 1, w + 2, h + 2, ink); R(cx, x, y, w, h, C.barBg); R(cx, x, y, Math.round(w * Math.max(0, Math.min(1, frac))), h, c); R(cx, x, y, Math.round(w * Math.max(0, Math.min(1, frac))), 1, C.white); };
+    drawSprite(cx, this.spr.heart, L + 4, T + 9, { anchor: 'c' });
+    bar(L + 12, T + 5, 64, 6, b.hp / this.S.maxHp, C.hp);
+    drawText(cx, `${Math.ceil(b.hp)}/${this.S.maxHp}`, L + 80, T + 5, { font: 'small', color: C.txt, outline: ink });
+    bar(L + 12, T + 14, 64, 3, b.xp / b.xpNext, C.xp);
+    drawText(cx, 'LV ' + b.level, L + 80, T + 13, { font: 'small', color: C.xp, outline: ink });
+    // centre: bounty / stage + timer or boss bar
+    const mw = this.scale.mostWanted;
+    drawText(cx, `BOUNTY ${this.B} · STAGE ${this.o.index + 1}/5`, W / 2, T + 2, { align: 'c', font: 'small', color: mw ? C.gold : C.dim, outline: ink });
+    if (this.isBoss && this.boss) {
+      const e = this.boss, bw = Math.min(170, W - 200), bx = Math.round(W / 2 - bw / 2);
+      drawText(cx, e.def.name, W / 2, T + 9, { align: 'c', font: 'small', color: C.txt, outline: ink });
+      R(cx, bx - 2, T + 16, bw + 4, 7, ink); R(cx, bx - 1, T + 17, bw + 2, 5, C.bossBg);
+      const k = Math.max(0, e.hp / e.maxHp);
+      R(cx, bx, T + 18, Math.round(bw * k), 3, C.boss); R(cx, bx, T + 18, Math.round(bw * k), 1, C.white);
+      R(cx, bx + (bw >> 1), T + 17, 1, 5, ink); // half-HP rage marker
+    } else {
+      const sec = Math.max(0, Math.ceil(this.timeLeft));
+      const low = sec <= 5 && this.phase === 'play';
+      drawText(cx, `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, W / 2, T + 9, { align: 'c', color: low && ((this.t * 4) | 0) % 2 ? C.gold : C.txt, outline: ink });
+    }
+    if (mw) drawText(cx, 'MOST WANTED', W / 2, T + (this.isBoss ? 27 : 19), { align: 'c', font: 'small', color: C.warn, outline: ink });
+    const rx = W - s.r - 20;
+    const gs = String(b.gold);
+    drawText(cx, gs, rx - 2, T + 3, { align: 'r', color: C.gold, outline: ink });
+    drawSprite(cx, this.spr.coin[0], rx - 8 - textWidth(gs), T + 6, { anchor: 'c' });
+    const ks = String(b.kills);
+    drawText(cx, ks, rx - 2, T + 13, { align: 'r', font: 'small', color: C.txt, outline: ink });
+    cx.drawImage(this.spr.skull.c, rx - 4 - textWidth(ks, 'small') - this.spr.skull.w, T + 13);
+    const pb = this.layout.pause;
+    R(cx, pb.x, pb.y, pb.w, pb.h, ink); R(cx, pb.x + 1, pb.y + 1, pb.w - 2, pb.h - 2, C.barBg);
+    R(cx, pb.x + 4, pb.y + 3, 2, pb.h - 6, C.txt); R(cx, pb.x + pb.w - 6, pb.y + 3, 2, pb.h - 6, C.txt);
+    // ammo pips (cylinder grows with perks)
+    const H = this.h, n = this.S.cylinder, step = n > 12 ? 4 : 5, bx = Math.round(W / 2 - n * step / 2);
+    for (let i = 0; i < n; i++) {
+      const full = i < p.ammo && p.reloadT <= 0;
+      R(cx, bx + i * step, H - s.b - 12, 3, 8, ink);
+      R(cx, bx + i * step + 1, H - s.b - 11, 1, 6, full ? C.gold : C.empty);
+      if (full) R(cx, bx + i * step + 1, H - s.b - 11, 1, 1, C.white);
+    }
+    if (p.reloadT > 0) {
+      drawText(cx, 'RELOAD', W / 2, H - s.b - 21, { align: 'c', font: 'small', color: C.txt, outline: ink });
+      R(cx, bx, H - s.b - 3, Math.round((n * step - 2) * (1 - p.reloadT / this.S.reload)), 1, C.txt);
+    }
+  },
+
+  drawControls(cx) {
+    const C = this.col, L = this.layout, inp = this.input;
+    if (!inp) return;
+    const touchUI = matchMedia('(pointer: coarse)').matches || inp.joy.active;
+    if (touchUI) {
+      const j = inp.joy;
+      const show = j.active || this.settings.joyMode === 'fixed';
+      if (show) {
+        const bx = j.active ? j.bx : L.fixedBase.x, by = j.active ? j.by : L.fixedBase.y;
+        const kx = j.active ? j.kx : bx, ky = j.active ? j.ky : by;
+        const R0 = L.joyR;
+        cx.globalAlpha = 0.18; disc(cx, bx, by, R0, C.ink);
+        cx.globalAlpha = 0.55; ring(cx, bx, by, R0 + 1, C.ink); ring(cx, bx, by, R0, C.txt); ring(cx, bx, by, R0 - 1, C.txt); ring(cx, bx, by, R0 - 2, C.ink);
+        const kr = Math.round(R0 * 0.4);
+        cx.globalAlpha = 0.7; disc(cx, Math.round(kx), Math.round(ky), kr + 1, C.ink); disc(cx, Math.round(kx), Math.round(ky), kr, C.txt);
+        cx.globalAlpha = 1;
+      }
+    }
+    const d = L.dash, p = this.p;
+    cx.globalAlpha = 0.9; disc(cx, d.x, d.y, d.r + 1, C.ink); disc(cx, d.x, d.y, d.r, C.btn); cx.globalAlpha = 1;
+    const cd = Math.max(0, p.rollCd) / this.S.dashCd;
+    if (cd > 0) { cx.globalAlpha = 0.6; cx.fillStyle = C.ink; const top = Math.round(d.y + d.r - cd * d.r * 2); for (let yy = top; yy <= d.y + d.r; yy++) { const dy = yy - d.y; const hw = Math.floor(Math.sqrt(Math.max(0, d.r * d.r - dy * dy))); cx.fillRect(d.x - hw, yy, hw * 2 + 1, 1); } cx.globalAlpha = 1; }
+    cx.globalAlpha = cd > 0 ? 0.5 : 1; cx.drawImage(this.spr.boot.c, d.x - (this.spr.boot.w >> 1), d.y - (this.spr.boot.h >> 1)); cx.globalAlpha = 1;
+    if (cd <= 0 && p.rollCd > -0.15) ring(cx, d.x, d.y, d.r + 3, C.gold);
+    drawText(cx, 'DASH', d.x, d.y + d.r + 3, { align: 'c', font: 'small', color: C.txt, outline: C.ink });
+  },
+
+  drawBanner(cx) {
+    const b = this.banner; if (!b) return;
+    const C = this.col, W = this.w, k = b.t / b.dur;
+    const inK = Math.min(1, b.t / 0.18), outK = k > 0.8 ? (1 - k) / 0.2 : 1;
+    const y = Math.round((b.small ? this.h * 0.3 : b.boss ? this.h * 0.36 : this.h * 0.15) - (1 - inK) * 20);
+    const scale = b.small ? 2 : 3;
+    cx.globalAlpha = Math.max(0, outK);
+    if (!b.small) {
+      const bh = 7 * scale + 12 + (b.sub ? 10 : 0), edge = b.boss ? C.warn : C.gold;
+      const slide = b.boss ? Math.round((1 - inK) * W) : 0;
+      R(cx, -slide, y - 6, W, bh, C.ink); R(cx, -slide, y - 6, W, 1, edge); R(cx, slide, y - 6 + bh - 1, W, 1, edge);
+      if (b.boss) { R(cx, -slide, y - 4, W, 1, edge); R(cx, slide, y - 6 + bh - 3, W, 1, edge); }
+    }
+    drawText(cx, b.text, W / 2, y, { align: 'c', color: b.boss ? C.warn : C.gold, outline: C.ink, scale });
+    if (b.sub) drawText(cx, b.sub, W / 2, y + 7 * scale + 4, { align: 'c', font: 'small', color: C.txt, outline: C.ink });
+    cx.globalAlpha = 1;
+  },
+};
+

@@ -445,3 +445,113 @@ export { overlay };
 
 /** Bandit walk frames for either sprite set (palette swap + mask). */
 export function banditWalk(chibi) { return chibi ? CHIBI.walk.map((f) => withRows(f, CHIBI_BANDIT_MASK)) : BANDIT.walk; }
+
+/* ------------------------------------------------------------------ */
+/* Phase 3: bosses, palette swaps, perk icons, trail + saloon bits     */
+/* ------------------------------------------------------------------ */
+// Golden Bandit: gold palette swap of the bandit (same rows).
+export const GOLDEN_MATS = { ...BANDIT_MATS, h: '#d8a520', j: '#8a5a10', c: '#e8b830', w: '#fff0a0', p: '#c89020', P: '#a07018', r: '#f0d050', b: '#8a5a10', B: '#6a4008', a: '#8a5a10' };
+// Barkeep: cowboy rows, no hat colour (dark hair), vest, white shirt, mustache.
+export const BARKEEP_MATS = { h: '#2a2020', j: '#2a2020', c: '#3d2626', w: '#efe6d6', a: '#2a1a14', r: '#b02a2a' };
+export const BARKEEP = { idle: COWBOY.idle.map((f) => withRows(f, { 7: '........kkkkkk........' })) };
+
+// The Undertaker 32x32: gaunt, stovepipe hat, glowing eyes, shovel.
+const UND = [
+  //01234567890123456789012345678901
+  '................................', // 0
+  '............KKKKKK..............', // 1
+  '............KKKKKK..............', // 2
+  '............KKKKKK..............', // 3
+  '............KKKKKK..............', // 4
+  '............SSSSSS..............', // 5
+  '.........KKKKKKKKKKKK...........', // 6
+  '............ssssss..............', // 7
+  '............sEssEs..............', // 8
+  '............ssssss..............', // 9
+  '.............s00s...............', // 10
+  '.............ssss...............', // 11
+  '..........KKKLLLLKKK............', // 12
+  '.........KKKKKLLKKKKK.......m...', // 13
+  '........KKKKKKrrKKKKKK.....mmm..', // 14
+  '........KKKKKKrrKKKKKK.....mmm..', // 15
+  '........KKKKKKKKKKKKKK.....mmm..', // 16
+  '........KKK.KKKKKKK.KKK.....x...', // 17
+  '........KKK.KKKKKKK.KKKs...x....', // 18
+  '........KKK.KKKKKKK.KKss..x.....', // 19
+  '.......sKKK.KKKKKKK.KK...x......', // 20
+  '.......s.KK.KKKKKKK.KK..x.......', // 21
+  '.........K..KKKKKKK..K.x........', // 22
+  '............KKKKKKK...x.........', // 23
+  '...........KKKKKKKKK.x..........', // 24
+  '...........KKKKKKKKKx...........', // 25
+  '...........KKK...KKK............', // 26
+  '...........KKK...KKK............', // 27
+  '............pp...pp.............', // 28
+  '............pp...pp.............', // 29
+  '...........BBB...BBB............', // 30
+  '................................', // 31
+];
+const UND_CAST = withRows(UND, {
+  7: '......s.....ssssss..............', 8: '......s.....sEssEs..............', 9: '......KK....ssssss..............',
+  10: '......KK.....s00s...............', 11: '.......KK....ssss...............', 12: '........KKKKKLLLLKKK............',
+  20: '........KKK.KKKKKKK.KK...x......', 21: '.........KK.KKKKKKK.KK..x.......',
+});
+export const UNDERTAKER_MATS = { K: '#221d29', s: '#cfc6b8', p: '#2c2733', B: '#1a1418', r: '#8a1f2a' };
+export const UNDERTAKER = { idle: [UND, shiftDown(UND, 0, 25, 1)], walk: [UND, shiftDown(UND, 0, 25, 1)], shoot: [UND_CAST] };
+
+// The Iron Horse 48x19: runaway locomotive (faces right). Two wheel frames.
+const TRAIN_TOP = [
+  //012345678901234567890123456789012345678901234567
+  '..................................KKKK..........', // 0
+  '...................................KK...........', // 1
+  '...................................KK...........', // 2
+  '..KKKKKKKKKK.......................KK...........', // 3
+  '..KWWWWWWWWK..........SS...........KK.....SS....', // 4
+  '..KW.YYYY.WK.....KKKKKKKKKKKKKKKKKKKKKKKKKKKK...', // 5
+  '..KW.YYYY.WK....KKSKKKKKKKSKKKKKKKKKSKKKKKKKKK..', // 6
+  '..KW.YYYY.WK....KKSKKKKKKKSKKKKKKKKKSKKKKKKKKKE.', // 7
+  '..KWWWWWWWWK....KKSKKKKKKKSKKKKKKKKKSKKKKKKKKKE.', // 8
+  '..KWWWWWWWWKKKKKKKSKKKKKKKSKKKKKKKKKSKKKKKKKKK..', // 9
+  '..KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK..', // 10
+  '..RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRmm', // 11
+  '...mmmm......mmmmmm......mmmmmm.......mmmm...mmm', // 12
+];
+const WHEELS_A = [
+  '..mkRkm.....mkkRkkm....mkkRkkm.......mkRkm..mmmm', // 13
+  '..mRRRm.....mkRRRkm....mkRRRkm.......mRRRm.mmmmm', // 14
+  '..mkRkm.....mkkRkkm....mkkRkkm.......mkRkm......', // 15
+  '...mmmm......mmmmmm......mmmmmm.......mmmm......', // 16
+];
+const WHEELS_B = [
+  '..mRkRm.....mkRkRkm....mkRkRkm.......mRkRm..mmmm',
+  '..mkRkm.....mkkRkkm....mkkRkkm.......mkRkm.mmmmm',
+  '..mRkRm.....mkRkRkm....mkRkRkm.......mRkRm......',
+  '...mmmm......mmmmmm......mmmmmm.......mmmm......',
+];
+export const TRAIN_MATS = { K: '#2a2630', S: '#c9a64a', W: '#6a3a22', R: '#b02a22' };
+export const IRONHORSE = { walk: [[...TRAIN_TOP, ...WHEELS_A], [...TRAIN_TOP, ...WHEELS_B]] };
+export const STEAM = ['.LL.', 'LLLL', 'LLLL', '.LL.'];
+
+// Perk icons 12x12
+export const PERK_ICONS = {
+  quickdraw: ['......YY....', '.....YY.....', '....YY......', '...YYYYYY...', '......YY....', '.....YY.....', '....YY......', '...YY.......', '..Y.........', '............', '............', '............'],
+  hollow: ['............', '....mmmm....', '...mkkkkm...', '...mymmym...', '...myyyym...', '...myyyym...', '...myyyym...', '...myyyym...', '...aaaaaa...', '...aaaaaa...', '............', '............'],
+  chamber: ['....mmmm....', '..mmmmmmmm..', '.mmkkmmkkmm.', '.mmkkmmkkmm.', 'mmmmmkkmmmmm', 'mkkmmkkmmkkm', 'mkkmmmmmmkkm', 'mmmmmkkmmmmm', '.mmkkmmkkmm.', '.mmkkmmkkmm.', '..mmmmmmmm..', '....mmmm....'],
+  split: ['..........yy', '........yy..', '......yy....', 'yy..........', '..yyyyyyyyyy', 'yy..........', '......yy....', '........yy..', '..........yy', '............', '............', '............'],
+  pierce: ['............', '.....R......', '.....R......', 'yyyy.R.yyyy.', 'yyyyyRyyyyyy', 'yyyy.R.yyyy.', '.....R......', '.....R......', '............', '............', '............', '............'],
+  deadeye: ['....RRRR....', '..RR....RR..', '.R...RR...R.', '.R...RR...R.', 'R....RR....R', 'RRRRRRRRRRRR', 'R....RR....R', '.R...RR...R.', '.R...RR...R.', '..RR....RR..', '....RRRR....', '............'],
+  sharpshooter: ['.....Y......', '.....Y......', '..R..Y..R...', '..R.....R...', 'YYY.RRR.YYY.', '..R..R..R...', '..R.....R...', '.....Y......', '.....Y......', '............', '............', '............'],
+  thickhide: ['..cc....cc..', '.cccc..cccc.', 'cccccccccccc', 'cccccccccccc', 'ccccccRccccc', 'cccccRRRcccc', '.ccccRRRccc.', '..ccccRcccc.', '...cccccc...', '....cccc....', '.....cc.....', '............'],
+  spurs: ['............', '...m..m..m..', '....m.m.m...', '.mm.mmmmm.mm', '....mmymm...', '.mm.mmmmm.mm', '....m.m.m...', '...m..m..m..', '......m.....', '...bbbbbb...', '..bbbbbbbb..', '............'],
+  magnet: ['............', '..RRR..RRR..', '..RRR..RRR..', '..RRR..RRR..', '..RRR..RRR..', '..RRR..RRR..', '..RRRRRRRR..', '...RRRRRR...', '............', '..mmm..mmm..', '..mmm..mmm..', '............'],
+  horseshoe: ['............', '..mmm..mmm..', '..mkm..mkm..', '..mmm..mmm..', '..mkm..mkm..', '..mmm..mmm..', '..mmmmmmmm..', '...mkmmkm...', '....mmmm....', '............', '.....yy.....', '............'],
+  dynamite: ['.......Y....', '......Y.Y...', '.......n....', '......n.....', '..RRRRRR....', '..RRRRRR....', '..RRRRRR....', '..LLLLLL....', '..RRRRRR....', '..RRRRRR....', '..RRRRRR....', '............'],
+  lasso: ['...xxxxxx...', '..x......x..', '.x........x.', '.x........x.', '.x........x.', '..x......x..', '...xxxxxx...', '......x.....', '.....x......', '....x.......', '...x........', '............'],
+  whiskey: ['.....kk.....', '.....xx.....', '.....xx.....', '....xxxx....', '...xxxxxx...', '...xLLLLx...', '...xLRRLx...', '...xLLLLx...', '...xxxxxx...', '...xxxxxx...', '....xxxx....', '............'],
+  bountyhunter: ['..LLLLLLLL..', '..LkLkLkLL..', '..LLLLLLLL..', '..LLyyyyLL..', '..LLyLLLLL..', '..LLyyyyLL..', '..LLLLLyLL..', '..LLyyyyLL..', '..LLLLLLLL..', '..LkkkkkkL..', '..LLLLLLLL..', '............'],
+  fasthands: ['....CCCC....', '..CC....C...', '.C.........C', '.C......CCC.', 'C........C..', 'C...........', 'C...........', '.C.........C', '.C........C.', '..CC....CC..', '....CCCC....', '............'],
+};
+
+// Trail map node icons
+export const MUG = ['.LLLLL...', 'LLLLLLL..', 'yyyyyyymm', 'yyyyyyy.m', 'yyyyyyy.m', 'yyyyyyymm', 'yyyyyyy..', '.yyyyy...'];
+export const BOSS_SKULL = ['..HHHHHH..', '.HHHHHHHH.', 'HHHHHHHHHH', 'HEEHHHHEEH', 'HEEHHHHEEH', 'HHHHkkHHHH', '.HHHHHHHH.', '..HkHkHk..', '..HHHHHH..'];

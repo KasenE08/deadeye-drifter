@@ -1,7 +1,21 @@
 {
-  "version": "0.2.2",
+  "version": "0.3.0",
   "date": "2026-12-10",
   "changelog": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-10",
+      "notes": [
+        "Bounties: 5 stages each (fight, fight, saloon, elite fight, boss); Bounty Level climbs forever, every 5th is Most Wanted",
+        "New enemies: bandits shoot, vultures dive, Dynamite Dan lobs dynamite; gold elites and the runaway Golden Bandit",
+        "3 bosses: Black Bart, The Undertaker, The Iron Horse",
+        "Level up: pick 1 of 3 perks (16 perks, 6 rarities, luck matters)",
+        "The Saloon: heals, perks, rerolls, mystery bag",
+        "Second Wind revive (free once per run for now), near-miss info, close the app mid-run and CONTINUE later",
+        "Biomes rotate by bounty: desert, canyon, ghost town, the mine",
+        "Music: spaghetti-western chiptune loops"
+      ]
+    },
     {
       "version": "0.2.2",
       "date": "2026-12-10",

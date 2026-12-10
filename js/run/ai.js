@@ -1,0 +1,298 @@
+// Enemy behaviours and boss scripts. Every attack is telegraphed.
+import { PLAYER, BOSSES } from '../data/enemies.js';
+import { sfx } from '../engine/audio.js';
+
+const onScreen = (s, e, m = 4) => { const x = e.x - s.cam.x, y = e.y - s.cam.y; return x > m && x < s.w - m && y > m && y < s.h - m + 10; };
+
+function separate(s, e, i, out) {
+  const E = s.enemies;
+  for (let j = i - 1; j >= Math.max(0, i - 8); j--) {
+    const o = E.items[j];
+    if (o.ai === 'flyer' || o.boss) continue;
+    const sx = e.x - o.x, sy = e.y - o.y, sd = sx * sx + sy * sy;
+    if (sd < 144 && sd > 0.01) { const f = (144 - sd) / 144 * 40; const l = Math.sqrt(sd); out.x += sx / l * f; out.y += sy / l * f; }
+  }
+}
+const mv = { x: 0, y: 0 };
+
+function contact(s, e, dist, dmg) {
+  const p = s.p;
+  if (s.phase === 'play' && dist < e.rad + PLAYER.radius && p.inv <= 0 && p.rollT <= 0) s.hurtPlayer(dmg, e.x, e.y);
+}
+
+export function updateEnemy(s, e, dt, alive, i) {
+  const p = s.p, d = e.def;
+  const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
+  const fleeing = s.phase === 'clear';
+  mv.x = 0; mv.y = 0;
+  let spd = e.speed * (alive ? 1 : 0.3);
+
+  switch (e.ai) {
+    case 'chase': {
+      if (e.type === 'coyote') spd *= 0.85 + Math.sin(e.ph * 3 + i) * 0.25; // lope
+      mv.x = dx / dist * spd; mv.y = dy / dist * spd;
+      break;
+    }
+    case 'gunner':
+    case 'lobber': {
+      if (e.st === 'aim') {
+        e.wt -= dt;
+        e.face = dx > 0 ? 1 : -1;
+        if (e.wt <= 0) {
+          e.st = ''; e.t = (e.ai === 'gunner' ? d.fireEvery : d.throwEvery) * (0.85 + s.r() * 0.3);
+          if (e.ai === 'gunner') {
+            const sx = e.x + e.face * 10, sy = e.y - 12;
+            const a = Math.atan2(p.y - 9 - sy, p.x - sx);
+            const n = e.elite ? 3 : 1;
+            for (let k = 0; k < n; k++) s.shoot(sx, sy, a + (k - (n - 1) / 2) * 0.2, d.bulletSpeed * (e.elite ? 1.15 : 1), e.dmg);
+            sfx('eshot');
+            for (let k = 0; k < 4; k++) s.part(sx, sy, Math.cos(a) * 40 + (s.r() - 0.5) * 30, Math.sin(a) * 40 + (s.r() - 0.5) * 30, 0.2, s.col.fire, 1);
+          } else {
+            const n = e.elite ? 3 : 1;
+            for (let k = 0; k < n; k++) {
+              const ox = n > 1 ? (k - 1) * 26 : 0, oy = n > 1 ? (s.r() - 0.5) * 16 : 0;
+              s.throwDynamite('e', e.x, e.y - 18, p.x + p.vx * 0.45 + ox, p.y + p.vy * 0.45 + oy, d.flight, d.fuse, d.blast, e.dmg);
+            }
+          }
+        }
+        break;
+      }
+      const [near, far] = d.keep;
+      if (dist > far) { mv.x = dx / dist * spd; mv.y = dy / dist * spd; }
+      else if (dist < near) { mv.x = -dx / dist * spd; mv.y = -dy / dist * spd; }
+      else { mv.x = -dy / dist * spd * 0.55 * e.side; mv.y = dx / dist * spd * 0.55 * e.side; if (s.r() < dt * 0.4) e.side = -e.side; }
+      e.t -= dt;
+      if (e.t <= 0 && alive && s.phase === 'play' && dist < 180 && onScreen(s, e, 10)) { e.st = 'aim'; e.wt = d.windup; }
+      break;
+    }
+    case 'flyer': {
+      if (e.st === 'wind') {
+        e.wt -= dt; e.ph += dt * 1.5; // flap harder
+        if (e.wt <= 0) { e.st = 'dive'; e.n = 0.9; }
+      } else if (e.st === 'dive') {
+        const tx = e.tx - e.x, ty = e.ty - e.y, td = Math.hypot(tx, ty) || 1;
+        mv.x = tx / td * d.diveSpeed; mv.y = ty / td * d.diveSpeed;
+        e.alt = Math.max(2, e.alt - dt * 70);
+        e.n -= dt;
+        if (td < 6 || e.n <= 0) { e.st = 'climb'; e.n = 0.6; }
+        if (e.alt < 9) contact(s, e, dist, e.dmg);
+      } else if (e.st === 'climb') {
+        e.alt = Math.min(d.alt, e.alt + dt * 40);
+        mv.x = -dx / dist * spd * 0.6; mv.y = -dy / dist * spd * 0.6;
+        e.n -= dt;
+        if (e.n <= 0) { e.st = ''; e.t = d.diveEvery * (0.8 + s.r() * 0.4); }
+      } else {
+        e.ang += dt * 0.9 * e.side;
+        const ox = p.x + Math.cos(e.ang) * d.orbit - e.x, oy = p.y + Math.sin(e.ang) * d.orbit * 0.7 - e.y, od = Math.hypot(ox, oy) || 1;
+        mv.x = ox / od * spd; mv.y = oy / od * spd;
+        e.alt += (d.alt - e.alt) * Math.min(1, dt * 3);
+        e.t -= dt;
+        if (e.t <= 0 && alive && s.phase === 'play' && onScreen(s, e, 10)) {
+          e.st = 'wind'; e.wt = d.windup; e.tx = p.x; e.ty = p.y;
+          s.mark(e.tx, e.ty, d.windup + 0.6, 7, 'x');
+          sfx('screech');
+        }
+      }
+      if (fleeing) { mv.x = -dx / dist * 120; mv.y = -dy / dist * 120; }
+      e.x += (mv.x + e.kx) * dt; e.y += (mv.y + e.ky) * dt;
+      const kd = Math.exp(-10 * dt); e.kx *= kd; e.ky *= kd;
+      if (Math.abs(mv.x) > 2) e.face = mv.x > 0 ? 1 : -1;
+      e.x = Math.max(8, Math.min(s.W - 8, e.x)); e.y = Math.max(30, Math.min(s.H - 4, e.y));
+      return;
+    }
+    case 'runner': {
+      e.life -= dt;
+      const ax = -dx / dist + Math.sin(e.ph * 1.3) * 0.6, ay = -dy / dist + Math.cos(e.ph * 1.1) * 0.6, al = Math.hypot(ax, ay) || 1;
+      mv.x = ax / al * spd; mv.y = ay / al * spd;
+      // slide along walls instead of sticking
+      if (e.x < 30 && mv.x < 0) mv.x = 0; if (e.x > s.W - 30 && mv.x > 0) mv.x = 0;
+      if (e.y < 40 && mv.y < 0) mv.y = 0; if (e.y > s.H - 20 && mv.y > 0) mv.y = 0;
+      if (s.r() < dt * 8) s.part(e.x + (s.r() - 0.5) * 12, e.y - 6 - s.r() * 16, 0, -10, 0.5, s.col.gold, 1);
+      if (e.life <= 0 && e.hp > 0) {
+        e.hp = 0;
+        for (let k = 0; k < 20; k++) s.part(e.x, e.y - 8, (s.r() - 0.5) * 80, (s.r() - 0.5) * 80, 0.5, s.col.dust, 2);
+        s.banner = { text: 'IT GOT AWAY...', sub: '', t: 0, dur: 1.4, small: true };
+        sfx('back');
+        return;
+      }
+      break;
+    }
+  }
+
+  if (fleeing) { mv.x = -dx / dist * spd * 2; mv.y = -dy / dist * spd * 2; }
+  separate(s, e, i, mv);
+  e.x += (mv.x + e.kx) * dt; e.y += (mv.y + e.ky) * dt;
+  const kd = Math.exp(-10 * dt); e.kx *= kd; e.ky *= kd;
+  if (Math.abs(mv.x) > 2 && e.st !== 'aim') e.face = mv.x > 0 ? 1 : -1;
+  e.x = Math.max(8, Math.min(s.W - 8, e.x)); e.y = Math.max(16, Math.min(s.H - 4, e.y));
+  if (alive && e.ai !== 'runner') contact(s, e, dist, e.ai === 'chase' ? e.dmg : Math.round(e.dmg * 0.6));
+}
+
+/* ------------------------------------------------------------------ */
+/* Bosses                                                              */
+/* ------------------------------------------------------------------ */
+export function bossIntro(s, id) {
+  const def = BOSSES[id];
+  const e = s.enemies.spawn();
+  const sc = s.scale;
+  e.type = id; e.def = def; e.ai = 'boss'; e.boss = true; e.elite = false;
+  e.hp = e.maxHp = Math.round(def.hp * sc.hp * (s.o.firstRun ? 0.85 : 1));
+  e.dmg = Math.round(def.dmg * sc.dmg);
+  e.speed = def.speed; e.stun = 0; e.alt = 0; e.flash = 0; e.kx = 0; e.ky = 0; e.ph = 0; e.face = 1; e.spawnT = 1;
+  e.frames = s.esp[id].n; e.shootFrames = s.esp[id].s ? s.esp[id].s.n : null;
+  e.rad = def.radius; e.hy = Math.round(e.frames[0].h * 0.45);
+  e.t = 2.5; e.wt = 1.5; e.n = 0; e.ang = 0; e.side = 1; e.life = 0; e.tx = 0; e.ty = 0;
+  if (id === 'ironhorse') { e.st = 'away'; e.x = -80; e.y = s.H / 2; e.n = 1.4; e.side = 1; e.face = -1; }
+  else { e.st = 'enter'; e.x = s.W / 2; e.y = s.p.y - 120; }
+  s.boss = e;
+  s.bossId = id;
+  s.banner = { text: def.name, sub: (sc.mostWanted ? 'MOST WANTED · ' : '') + def.title, t: 0, dur: 2.4, boss: true };
+  sfx('roar');
+}
+
+export function updateBoss(s, e, dt, alive) {
+  const p = s.p, def = e.def;
+  const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
+  const rage = e.hp < e.maxHp * 0.5;
+  const play = s.phase === 'play' && alive;
+  const kd = Math.exp(-6 * dt); e.kx *= kd; e.ky *= kd;
+  if (s.phase === 'clear') return;
+
+  if (e.type === 'ironhorse') return ironHorse(s, e, dt, play, rage);
+
+  if (e.st === 'enter') {
+    e.y += 30 * dt; e.face = dx > 0 ? 1 : -1;
+    if (e.y >= s.p.y - 85 || s.phase === 'play') e.st = 'move';
+    return;
+  }
+
+  if (e.type === 'bart') {
+    const R = def.ring, Bu = def.burst;
+    if (e.st === 'move') {
+      const want = 100, sgn = dist > want ? 1 : dist < want - 30 ? -1 : 0;
+      const spd = e.speed * (rage ? 1.2 : 1);
+      e.x += (dx / dist * spd * sgn - dy / dist * spd * 0.6 * e.side + e.kx) * dt;
+      e.y += (dy / dist * spd * sgn + dx / dist * spd * 0.6 * e.side + e.ky) * dt;
+      if (s.r() < dt * 0.5) e.side = -e.side;
+      e.face = dx > 0 ? 1 : -1;
+      if (play) { e.t -= dt; e.wt -= dt; }
+      if (e.t <= 0) { e.st = 'ring'; e.n = R.windup; sfx('spin'); }
+      else if (e.wt <= 0) { e.st = 'burst'; e.n = Bu.shots + (rage ? 2 : 0); e.tx = 0.25; }
+    } else if (e.st === 'ring') {
+      e.n -= dt;
+      if (s.r() < dt * 30) { const a = s.r() * 6.28; s.part(e.x + Math.cos(a) * 18, e.y - e.hy + Math.sin(a) * 18, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.3, s.col.warn, 1); }
+      if (e.n <= 0) {
+        const cnt = R.count + (rage ? 6 : 0), sp = R.speed * (rage ? 1.15 : 1) * (s.o.firstRun ? 0.9 : 1);
+        e.ang += 0.37;
+        for (let k = 0; k < cnt; k++) s.shoot(e.x, e.y - e.hy, e.ang + k / cnt * 6.283, sp, e.dmg, true);
+        if (rage) e.life = 0.4; // second ring soon
+        sfx('eshot'); s.shakeBy(1.5);
+        e.st = 'move'; e.t = R.every * (rage ? 0.85 : 1);
+      }
+    } else if (e.st === 'burst') {
+      e.tx -= dt; e.face = dx > 0 ? 1 : -1;
+      if (e.tx <= 0) {
+        e.tx = Bu.gap;
+        const sx = e.x + e.face * 14, sy = e.y - 18;
+        const a = Math.atan2(p.y - 9 - sy, p.x - sx) + (s.r() - 0.5) * 0.12;
+        s.shoot(sx, sy, a, Bu.speed * (rage ? 1.15 : 1), e.dmg);
+        sfx('eshot');
+        e.n--;
+        if (e.n <= 0) { e.st = 'move'; e.wt = Bu.every * (rage ? 0.8 : 1); }
+      }
+    }
+    if (e.life > 0) {
+      e.life -= dt;
+      if (e.life <= 0) { const cnt = R.count + 6; for (let k = 0; k < cnt; k++) s.shoot(e.x, e.y - e.hy, e.ang + (k + 0.5) / cnt * 6.283, R.speed, e.dmg, true); sfx('eshot'); }
+    }
+  } else if (e.type === 'undertaker') {
+    const Su = def.summon, Sl = def.slam;
+    if (e.st === 'move') {
+      const spd = e.speed * (rage ? 1.3 : 1);
+      e.x += (dx / dist * spd + e.kx) * dt; e.y += (dy / dist * spd + e.ky) * dt;
+      e.face = dx > 0 ? 1 : -1;
+      if (play) { e.t -= dt; e.wt -= dt; }
+      if (e.wt <= 0 && dist < Sl.range) { e.st = 'slam'; e.n = Sl.windup; s.mark(e.x, e.y, Sl.windup, Sl.radius, 'ring'); sfx('spin'); }
+      else if (e.t <= 0) {
+        e.st = 'cast'; e.n = Su.windup;
+        const cnt = Su.count + (rage ? 2 : 0);
+        e.spots = e.spots || [];
+        e.spots.length = 0;
+        for (let k = 0; k < cnt; k++) {
+          const a = k / cnt * 6.283 + s.r() * 0.5, r = 60 + s.r() * 25;
+          const x = Math.max(20, Math.min(s.W - 20, p.x + Math.cos(a) * r)), y = Math.max(30, Math.min(s.H - 10, p.y + Math.sin(a) * r * 0.75));
+          e.spots.push(x, y);
+          s.mark(x, y, Su.windup + 0.2, 8, 'grave');
+        }
+        sfx('summon');
+      }
+    } else if (e.st === 'cast') {
+      e.n -= dt;
+      if (s.r() < dt * 25) s.part(e.x + (s.r() - 0.5) * 20, e.y - 30, 0, -20, 0.5, s.col.purple, 1);
+      if (e.n <= 0) {
+        const types = s.B >= 4 ? ['coyote', 'snake', 'bandit'] : s.B >= 2 ? ['coyote', 'snake'] : ['coyote', 'coyote', 'snake'];
+        const cap = 5 + (rage ? 2 : 0);
+        for (let k = 0; k < e.spots.length; k += 2) {
+          if (s.enemies.n > cap) break;
+          const a = s.spawn(types[(k / 2) % types.length], 0, { x: e.spots[k], y: e.spots[k + 1] });
+          if (a) for (let q = 0; q < 8; q++) s.part(e.spots[k], e.spots[k + 1], (s.r() - 0.5) * 50, -s.r() * 50, 0.5, s.col.dustDk, 2);
+        }
+        e.st = 'move'; e.t = Su.every * (rage ? 0.7 : 1);
+      }
+    } else if (e.st === 'slam') {
+      e.n -= dt;
+      if (e.n <= 0) {
+        s.shakeBy(4); sfx('slam');
+        for (let k = 0; k < 30; k++) { const a = k / 30 * 6.28; s.part(e.x + Math.cos(a) * 10, e.y, Math.cos(a) * 120, Math.sin(a) * 80, 0.45, s.col.dustDk, 2); }
+        if (Math.hypot(p.x - e.x, p.y - e.y) < Sl.radius && p.inv <= 0 && p.rollT <= 0 && alive) s.hurtPlayer(Math.round(e.dmg * 1.4), e.x, e.y);
+        e.st = 'move'; e.wt = Sl.every;
+      }
+    }
+  }
+  e.x = Math.max(16, Math.min(s.W - 16, e.x)); e.y = Math.max(40, Math.min(s.H - 6, e.y));
+  if (alive && s.phase === 'play' && dist < e.rad + PLAYER.radius && p.inv <= 0 && p.rollT <= 0) s.hurtPlayer(Math.round(def.contact * s.scale.dmg), e.x, e.y);
+}
+
+function ironHorse(s, e, dt, play, rage) {
+  // Ping-pongs across the arena: whistle + lane telegraph, charge (dropping
+  // dynamite), then a steaming rest at the far side where it's open to fire.
+  const def = e.def, C = def.charge, T = def.trail, p = s.p;
+  const edgeL = 26, edgeR = s.W - 26;
+  if (e.st === 'away') { // only at the very start: roll in from off-screen
+    e.n -= dt;
+    if (e.n <= 0 && (play || s.phase === 'intro')) startWarn(s, e, rage, -1);
+  } else if (e.st === 'rest') {
+    e.n -= dt;
+    if (s.r() < dt * 6) s.part(e.x + (s.r() - 0.5) * 30, e.y - 22, (s.r() - 0.5) * 10, -18, 1, s.col.smoke, 2);
+    if (play && s.r() < dt * 0.35 && s.enemies.n < 5) s.spawn('coyote', s.r() * 6.28);
+    if (e.n <= 0 && play) startWarn(s, e, rage, e.x < s.W / 2 ? 1 : -1);
+  } else if (e.st === 'warn') {
+    e.wt -= dt;
+    e.y += Math.max(-60 * dt, Math.min(60 * dt, e.ty - e.y)); // line up with the lane
+    if (s.r() < dt * 20) s.part(e.x + e.side * 12, e.y - 26, (s.r() - 0.5) * 12, -24, 0.8, s.col.smoke, 2);
+    if (e.wt <= 0) { e.st = 'charge'; e.tx = 0; e.y = e.ty; s.shakeBy(2); }
+  } else if (e.st === 'charge') {
+    const sp = C.speed * (rage ? 1.15 : 1);
+    e.x += e.side * sp * dt;
+    e.tx += sp * dt;
+    e.ph += dt * 3;
+    if (s.r() < dt * 30) s.part(e.x - e.side * 12, e.y - 26, -e.side * 30, -30, 0.7, s.col.smoke, 2);
+    if (e.tx >= T.gap) { e.tx -= T.gap; s.throwDynamite('e', e.x - e.side * 20, e.y - 4, e.x - e.side * 20, e.y + (s.r() - 0.5) * 14, 0.05, T.fuse, T.blast, Math.round(T.dmg * s.scale.dmg)); }
+    if (Math.abs(p.x - e.x) < 24 && Math.abs(p.y - e.y + 2) < 11 && p.inv <= 0 && p.rollT <= 0 && s.phase === 'play') { s.hurtPlayer(e.dmg, e.x, e.y); p.vy += (p.y < e.y ? -1 : 1) * 200; }
+    if ((e.side > 0 && e.x >= edgeR) || (e.side < 0 && e.x <= edgeL)) {
+      e.x = e.side > 0 ? edgeR : edgeL;
+      s.shakeBy(2.5); sfx('slam');
+      for (let k = 0; k < 14; k++) s.part(e.x + e.side * 20, e.y, (s.r() - 0.5) * 60, -s.r() * 50, 0.6, s.col.dustDk, 2);
+      if (rage && !e.life) { e.life = 1; startWarn(s, e, rage, -e.side, 0.55); } // enraged: double charge
+      else { e.life = 0; e.st = 'rest'; e.n = C.rest * (rage ? 0.75 : 1); }
+    }
+  }
+}
+function startWarn(s, e, rage, side, k = 1) {
+  const C = e.def.charge;
+  e.side = side; e.face = side;
+  if (e.st === 'away') { e.x = side > 0 ? 26 : s.W - 26; e.y = s.p.y; }
+  e.ty = Math.max(50, Math.min(s.H - 20, s.p.y + (s.r() - 0.5) * 16));
+  e.st = 'warn'; e.wt = C.windup * (rage ? 0.8 : 1) * k; e.tx = 0;
+  sfx('whistle');
+}

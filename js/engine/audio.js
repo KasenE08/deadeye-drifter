@@ -72,8 +72,24 @@ const SFX = {
   clear: () => { [392, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone({ f0: f, dur: i === 6 ? 0.4 : 0.11, vol: 0.16, at: i * 0.11 })); },
   death: () => { [392, 370, 349, 330, 262].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.22, vol: 0.2, at: i * 0.18 })); },
   empty: () => tone({ f0: 300, dur: 0.02, vol: 0.08 }),
+  throw: () => { noise({ dur: 0.18, vol: 0.18, filter: 'bandpass', f0: 500, f1: 1400, q: 1.5 }); tone({ type: 'triangle', f0: 300, f1: 500, dur: 0.15, vol: 0.08 }); },
+  lasso: () => { noise({ dur: 0.25, vol: 0.2, filter: 'bandpass', f0: 1800, f1: 600, q: 3 }); tone({ f0: 500, f1: 900, dur: 0.08, vol: 0.08, at: 0.18 }); },
+  elite: () => { [330, 311, 330, 392].forEach((f, i) => tone({ type: 'sawtooth', f0: f, dur: 0.1, vol: 0.13, at: i * 0.09 })); },
+  golden: () => { [1047, 1319, 1568, 2093, 1568, 2093].forEach((f, i) => tone({ f0: f, dur: 0.07, vol: 0.12, at: i * 0.06 })); },
+  jackpot: () => { for (let i = 0; i < 10; i++) tone({ f0: 988 + (i % 3) * 330, dur: 0.06, vol: 0.11, at: i * 0.045 }); tone({ type: 'triangle', f0: 523, dur: 0.5, vol: 0.18 }); },
+  revive: () => { [262, 330, 392, 523, 659, 784].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.2, vol: 0.2, at: i * 0.06 })); noise({ dur: 0.5, vol: 0.2, filter: 'lowpass', f0: 3000, f1: 200 }); },
+  bossdie: () => { for (let i = 0; i < 4; i++) noise({ dur: 0.5, vol: 0.5, filter: 'lowpass', f0: 1600, f1: 60, at: i * 0.22 }); tone({ type: 'sawtooth', f0: 160, f1: 30, dur: 1.4, vol: 0.3 }); },
+  eshot: () => { noise({ dur: 0.08, vol: 0.28, f0: 1400, f1: 300, q: 0.8 }); tone({ type: 'square', f0: 180, f1: 60, dur: 0.07, vol: 0.1 }); },
+  whistle: () => { tone({ type: 'square', f0: 740, dur: 0.5, vol: 0.14, attack: 0.03 }); tone({ type: 'square', f0: 880, dur: 0.5, vol: 0.12, attack: 0.03 }); tone({ type: 'square', f0: 740, dur: 0.35, vol: 0.12, at: 0.55, attack: 0.03 }); tone({ type: 'square', f0: 880, dur: 0.35, vol: 0.1, at: 0.55, attack: 0.03 }); },
+  screech: () => { tone({ type: 'sawtooth', f0: 1800, f1: 900, dur: 0.22, vol: 0.09 }); noise({ dur: 0.2, vol: 0.1, f0: 3000, q: 4 }); },
+  slam: () => { noise({ dur: 0.4, vol: 0.5, filter: 'lowpass', f0: 900, f1: 60 }); tone({ type: 'triangle', f0: 80, f1: 30, dur: 0.35, vol: 0.4 }); },
+  summon: () => { tone({ type: 'triangle', f0: 120, f1: 240, dur: 0.8, vol: 0.18 }); tone({ type: 'sawtooth', f0: 127, f1: 254, dur: 0.8, vol: 0.06 }); },
+  buy: () => { tone({ f0: 1319, dur: 0.05, vol: 0.12 }); tone({ f0: 1568, dur: 0.05, vol: 0.12, at: 0.05 }); tone({ f0: 2093, dur: 0.1, vol: 0.12, at: 0.1 }); },
+  pick: () => { [784, 988, 1319].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.1, vol: 0.15, at: i * 0.05 })); },
+  deny: () => { tone({ type: 'square', f0: 160, dur: 0.12, vol: 0.12 }); tone({ type: 'square', f0: 120, dur: 0.14, vol: 0.12, at: 0.1 }); },
+  tick: () => tone({ f0: 1200, dur: 0.02, vol: 0.08 }),
 };
-const MIN_GAP = { coin: 0.035, gem: 0.03, hit: 0.025, shot: 0.03, kill: 0.04 };
+const MIN_GAP = { coin: 0.035, gem: 0.03, hit: 0.025, shot: 0.03, kill: 0.04, eshot: 0.05, throw: 0.08, explosion: 0.06, screech: 0.15 };
 
 export function sfx(name) {
   if (!ctx || ctx.state !== 'running' || vol.sfx <= 0) return;

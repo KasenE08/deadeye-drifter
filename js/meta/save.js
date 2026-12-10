@@ -2,7 +2,7 @@
 // Everything lives in localStorage. Never throws on bad data: falls back to
 // backups, then to a fresh save.
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -30,9 +30,10 @@ export function defaultSave(now = Date.now()) {
     settings: defaultSettings(),
     profile: { rank: 1, rankXp: 0 },
     currency: { gold: 0, nuggets: 0 },
-    records: { bestBounty: 0, bestStage: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0 },
+    records: { bestBounty: 0, bestStage: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0, bountiesWon: 0 },
+    progress: { bounty: 1 }, // Bounty Level: +1 after each boss win (infinite)
     tutorial: { firstRunDone: false },
-    run: null, // in-progress run snapshot (Phase 3)
+    run: null, // in-progress run snapshot: resume restarts the stage it was on
   };
 }
 
@@ -45,6 +46,8 @@ const MIGRATIONS = {
   2: (d) => ({ ...d }),
   // 3: the joystick is now a big fixed stick by default (player's request).
   3: (d) => ({ ...d, settings: { ...(d.settings || {}), joyMode: 'fixed' } }),
+  // 4: Bounties. Bounty Level starts at 1; the old (unused) run slot is cleared.
+  4: (d) => ({ ...d, progress: { bounty: 1, ...(d.progress || {}) }, run: null }),
 };
 
 function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }

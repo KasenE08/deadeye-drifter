@@ -66,7 +66,6 @@ export function openSettings() {
       el('div', { class: 'group' }, [el('h4', {}, 'SOUND'),
         row('Sound effects', range(0, 1, 0.05, s.sfx, pct, (v) => set('sfx', v), 'set-sfx')),
         row('Music', range(0, 1, 0.05, s.music, pct, (v) => set('music', v), 'set-music')),
-        el('p', { class: 'muted', style: { margin: '6px 0 0' } }, 'Music arrives in a later update.'),
       ]),
       el('div', { class: 'group' }, [el('h4', {}, 'DISPLAY'),
         row('Screen shake', seg([['on', 'ON'], ['reduced', 'LOW'], ['off', 'OFF']], s.shake, (v) => set('shake', v), 'set-shake')),
@@ -238,17 +237,12 @@ export function openPause({ onResume, onQuit }) {
 /* ---------------- results ---------------- */
 export function openResults(sum, totals, { onAgain, onMenu }) {
   document.getElementById('results')?.remove();
-  const title = sum.outcome === 'clear' ? 'STAGE CLEAR!' : sum.outcome === 'quit' ? 'RUN ABANDONED' : 'GUNNED DOWN';
-  const near = [];
-  if (sum.outcome !== 'clear') {
-    const left = Math.max(0, Math.ceil(sum.stageTime - sum.time));
-    if (left > 0) near.push(left <= 10 ? `ONLY ${left}S FROM CLEARING THE STAGE!` : `${left}S LEFT ON THE CLOCK`);
-    const gems = sum.xpNext - sum.xp;
-    if (gems <= 4) near.push(`${gems} GEM${gems === 1 ? '' : 'S'} FROM A LEVEL UP!`);
-  } else {
-    near.push(`CLEARED WITH ${sum.hp} HP TO SPARE`);
-  }
+  const win = sum.outcome === 'win';
+  const title = win ? 'BOUNTY COMPLETE!' : sum.outcome === 'quit' ? 'RUN ABANDONED' : 'GUNNED DOWN';
+  const near = (sum.near || []).slice();
+  if (win) near.push(`${sum.bossName} IS BEHIND BARS`, `BOUNTY ${sum.bounty + 1} UNLOCKED`);
   if (totals.newBestKills) near.push(`NEW RECORD: ${sum.kills} KILLS!`);
+  if (totals.fastestBoss) near.push('FASTEST BOSS KILL!');
   const mm = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const goldEl = el('div', { class: 'big', id: 'res-gold' }, '$0');
   const node = el('div', { class: 'overlay', id: 'results' }, [
@@ -256,27 +250,27 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
       el('div', { class: 'px-title' }, title),
       el('div', { class: 'res-grid' }, [
         el('div', { class: 'res-stats' }, [el('div', { class: 'kv' }, [
+          el('span', {}, 'Bounty'), el('b', {}, String(sum.bounty) + (sum.mostWanted ? ' ★' : '')),
+          el('span', {}, 'Stage reached'), el('b', { id: 'res-stage' }, `${sum.stage}/5`),
           el('span', {}, 'Kills'), el('b', {}, String(sum.kills)),
           el('span', {}, 'Time'), el('b', {}, mm(sum.time)),
-          el('span', {}, 'Level reached'), el('b', {}, String(sum.level)),
-          el('span', {}, 'Damage dealt'), el('b', {}, String(sum.dmg)),
-          el('span', {}, 'Dashes'), el('b', {}, String(sum.dashes)),
-        ]), el('div', { class: 'nearmiss' }, near.map((n) => el('div', {}, n)))]),
+          el('span', {}, 'Level · perks'), el('b', {}, `${sum.level} · ${sum.perks}`),
+          el('span', {}, 'Elites'), el('b', {}, String(sum.elites)),
+        ]), el('div', { class: 'nearmiss', id: 'res-near' }, near.map((n) => el('div', {}, n)))]),
         el('div', { class: 'res-gold' }, [
           el('div', {}, `Gold found: ${sum.gold}`),
           goldEl,
-          el('div', { class: 'muted' }, sum.bankRate === 1 ? 'Banked 100%' : 'Banked 50% (death keeps half)'),
+          el('div', { class: 'muted' }, win ? `Banked 100% + $${sum.reward} bounty` : 'Banked 50% (death keeps half)'),
           el('div', { class: 'muted', style: { marginTop: '6px' } }, `Total gold: $${totals.gold}`),
         ]),
       ]),
       el('div', { class: 'res-btns' }, [
         el('button', { class: 'px-btn', id: 'res-menu', onClick: () => { sfx('click'); node.remove(); onMenu(); } }, 'MENU'),
-        el('button', { class: 'px-btn primary big', id: 'res-again', onClick: () => { sfx('click'); node.remove(); onAgain(); } }, 'RIDE AGAIN'),
+        el('button', { class: 'px-btn primary big', id: 'res-again', onClick: () => { sfx('click'); node.remove(); onAgain(); } }, win ? 'NEXT BOUNTY' : 'RIDE AGAIN'),
       ]),
     ]),
   ]);
   document.body.appendChild(node);
-  // count-up
   const target = sum.goldBanked, t0 = performance.now();
   const tick = (now) => {
     const k = Math.min(1, (now - t0) / 900);

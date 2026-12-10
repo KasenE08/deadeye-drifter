@@ -10,8 +10,9 @@ import { buildSprite, ctx2d } from './engine/pixel.js';
 import { PHONE } from './data/sprites.js';
 import { unlockAudio, setVolumes, sfx } from './engine/audio.js';
 import { Input } from './engine/input.js';
-import { Run } from './run/run.js';
-import { initScreens, openSettings, openSaveData, openHowTo, openCredits, openWhatsNew, openPause, openResults } from './ui/screens.js';
+import { Bounty } from './run/bounty.js';
+import { playMusic, duckMusic, kickMusic, currentSong } from './engine/music.js';
+import { initScreens, openSettings, openSaveData, openHowTo, openCredits, openWhatsNew, openPause, openResults, confirmBox } from './ui/screens.js';
 
 const BASE_H = 180;
 const state = {
@@ -49,7 +50,7 @@ function boot() {
   initScreens({ get save() { return state.save; }, persist, applySettings, setSave });
   $('ver').textContent = 'v' + APP_VERSION;
   $('btn-check').addEventListener('click', () => { sfx('click'); checkForUpdate({ manual: true }); });
-  $('btn-play').addEventListener('click', () => { sfx('click'); startRun(); });
+  $('btn-play').addEventListener('click', () => { sfx('click'); startRun({ resume: !!state.save.run }); });
   $('btn-settings').addEventListener('click', () => { sfx('click'); openSettings(); });
   $('btn-save').addEventListener('click', () => { sfx('click'); openSaveData(); });
   $('btn-howto').addEventListener('click', () => { sfx('click'); openHowTo(); });
@@ -59,7 +60,7 @@ function boot() {
   // iOS: no pinch / double-tap zoom; unlock audio on the first gesture
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('dblclick', (e) => e.preventDefault());
-  const unlock = () => { unlockAudio(); applySettings(); };
+  const unlock = () => { unlockAudio(); applySettings(); kickMusic(); };
   window.addEventListener('pointerdown', unlock, { capture: true });
   window.addEventListener('keydown', unlock, { capture: true });
 
@@ -86,23 +87,69 @@ function boot() {
     update: updateState,
     check: (o) => checkForUpdate(o),
     setInRun(v) { state.inRun = v; if (!v) flushDeferred(); },
-    get run() { return state.run; },
+    get run() { return state.run && state.run.stage; },
+    get bounty() { return state.run; },
     get state() { return { inRun: state.inRun, paused: state.paused, scale: state.scale, w: state.w, h: state.h, safe: state.safe, fps: state.fps }; },
+    get song() { return currentSong(); },
+    get last() { return state.lastResults; },
     debug: () => state.run && state.run.debug(),
     startRun, pause, resume,
-    cheat(o) { const r = state.run; if (!r) return; if (o.time != null) r.timeLeft = o.time; if (o.hp != null) r.p.hp = o.hp; if (o.god != null) r.p.inv = o.god ? 1e9 : 0; if (o.kill) { r.p.inv = 0; r.p.hp = 0; r.die(); } },
+    cheat(o) {
+      const B = state.run; if (!B) return;
+      if (o.skip) B.skipTrail = true;
+      if (o.stage != null) { closeOverlaysForCheat(B); B.index = o.stage; B.enterTrail(); B.skipTrail = true; }
+      const r = B.stage; if (!r) return;
+      if (o.time != null) r.timeLeft = o.time;
+      if (o.hp != null) r.b.hp = o.hp;
+      if (o.god != null) { r.cheatGod = !!o.god; r.p.inv = o.god ? 1e9 : 0; }
+      if (o.gold != null) r.b.gold = o.gold;
+      if (o.xp) r.addXp(o.xp);
+      if (o.boss != null && r.boss) r.boss.hp = Math.max(1, Math.round(r.boss.maxHp * o.boss));
+      if (o.spawn) r.spawn(o.spawn, Math.random() * 6.28, { elite: !!o.elite });
+      if (o.kill) { r.cheatGod = false; r.p.inv = 0; r.b.hp = 0; r.die(); }
+    },
   };
 
+
   // A brand-new save drops straight into the first run.
-  if (!state.save.tutorial.firstRunDone) startRun();
+  if (!state.save.tutorial.firstRunDone) startRun({ resume: !!state.save.run });
 }
+function closeOverlaysForCheat(B) { for (const id of ['perk-pick', 'revive', 'saloon']) document.getElementById(id)?.remove(); B.overlay = null; B.revive = null; }
 
 function refreshTitle() {
-  const s = state.save;
-  $('btn-play').textContent = s.records.totalRuns > 0 ? 'RIDE OUT' : 'PLAY';
-  $('title-stats').innerHTML = s.records.totalRuns > 0
-    ? `GOLD $${s.currency.gold} · RUNS ${s.records.totalRuns}<br>BEST ${s.records.mostKills} KILLS · ${s.records.totalKills} TOTAL`
+  const s = state.save, run = s.run;
+  const info = $('run-info');
+  if (run) {
+    $('btn-play').textContent = 'CONTINUE';
+    info.hidden = false;
+    info.replaceChildren();
+    const txt = document.createElement('span');
+    txt.textContent = `BOUNTY ${run.B} · STAGE ${run.index + 1}/5 · $${run.build.gold}`;
+    const ab = document.createElement('button');
+    ab.className = 'px-btn small-btn'; ab.id = 'btn-abandon'; ab.textContent = 'ABANDON';
+    ab.addEventListener('click', abandonSaved);
+    info.append(txt, ab);
+  } else {
+    $('btn-play').textContent = s.records.totalRuns > 0 ? 'RIDE OUT' : 'PLAY';
+    info.hidden = true;
+  }
+  const r = s.records;
+  $('title-stats').innerHTML = r.totalRuns > 0
+    ? `BOUNTY LV ${s.progress.bounty} · GOLD $${s.currency.gold} · RUNS ${r.totalRuns}<br>BOUNTIES ${r.bountiesWon} · BEST ${r.mostKills} KILLS · ${r.totalKills} TOTAL`
     : '';
+}
+
+/** Give up a saved (closed mid-run) bounty from the title: banks half its gold. */
+async function abandonSaved() {
+  sfx('click');
+  const run = state.save.run; if (!run) return;
+  const keep = Math.floor(run.build.gold * 0.5);
+  const ok = await confirmBox({ id: 'abandon', title: 'ABANDON RUN?', text: `Bounty ${run.B}, stage ${run.index + 1}. You keep half your gold ($${keep}).`, ok: 'ABANDON', danger: true });
+  if (!ok || !state.save.run) return;
+  const s = state.save;
+  s.currency.gold += keep; s.records.totalGold += keep; s.records.totalRuns++; s.records.totalKills += run.build.kills;
+  s.run = null;
+  persist(); refreshTitle();
 }
 
 /* ---------------- canvas + safe areas ---------------- */
@@ -131,13 +178,22 @@ function layoutRun() {
 }
 
 /* ---------------- run lifecycle ---------------- */
-function startRun() {
+function startRun({ resume = false } = {}) {
   document.getElementById('results')?.remove();
   for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new']) document.getElementById(id)?.remove();
   state.inRun = true; state.paused = false;
   document.body.classList.add('in-run');
-  const firstRun = !state.save.tutorial.firstRunDone;
-  state.run = new Run({ settings: state.save.settings, firstRun, onEnd });
+  const s = state.save;
+  const firstRun = !s.tutorial.firstRunDone;
+  const snapshot = resume && s.run && s.run.v === 1 ? s.run : null;
+  state.run = new Bounty({
+    settings: s.settings, firstRun, bounty: s.progress.bounty, snapshot,
+    hooks: {
+      onEnd,
+      saveSnapshot: (snap) => { state.save.run = snap; persist(); },
+      music: (name) => playMusic(name),
+    },
+  });
   state.run.input = input;
   layoutRun();
   input.release(); input.clearEdges(); input.enabled = true;
@@ -148,16 +204,25 @@ function onEnd(sum) {
   input.enabled = false; input.release();
   const s = state.save, rec = s.records;
   const newBestKills = sum.kills > rec.mostKills && rec.totalRuns > 0;
+  const fastestBoss = sum.outcome === 'win' && rec.fastestBoss > 0 && sum.bossTime < rec.fastestBoss;
   rec.totalRuns++;
   rec.totalKills += sum.kills;
   rec.mostKills = Math.max(rec.mostKills, sum.kills);
-  rec.bestStage = Math.max(rec.bestStage, sum.stage);
+  rec.bestStage = Math.max(rec.bestStage, sum.outcome === 'win' ? 5 : sum.stage - 1);
   rec.totalGold += sum.goldBanked;
+  if (sum.outcome === 'win') {
+    rec.bountiesWon++;
+    rec.bestBounty = Math.max(rec.bestBounty, sum.bounty);
+    if (!rec.fastestBoss || sum.bossTime < rec.fastestBoss) rec.fastestBoss = Math.round(sum.bossTime * 10) / 10;
+    s.progress.bounty = Math.max(s.progress.bounty, sum.bounty + 1);
+  }
   s.currency.gold += sum.goldBanked;
   s.tutorial.firstRunDone = true;
+  s.run = null;
   persist();
   state.lastResults = sum;
-  openResults(sum, { gold: s.currency.gold, newBestKills }, {
+  playMusic(sum.outcome === 'win' ? 'saloon' : 'title');
+  openResults(sum, { gold: s.currency.gold, newBestKills, fastestBoss }, {
     onAgain: () => { if (!flushAfterRun()) startRun(); },
     onMenu: () => { toTitle(); flushAfterRun(); },
   });
@@ -174,22 +239,25 @@ function toTitle() {
   input.enabled = false; input.release();
   document.body.classList.remove('in-run');
   document.getElementById('pause')?.remove();
+  playMusic('title');
   refreshTitle();
 }
 
-function canPause() { return !!(state.run && !state.run.ended && !state.paused && state.inRun); }
+function canPause() { return !!(state.run && !state.run.ended && !state.paused && state.inRun && state.run.canPause); }
 function pause() {
   if (!canPause()) return;
   state.paused = true;
   input.enabled = false; input.release();
   sfx('click');
-  openPause({ onResume: resume, onQuit: () => { state.paused = false; state.run.quit(); } });
+  duckMusic(true);
+  openPause({ onResume: resume, onQuit: () => { state.paused = false; duckMusic(false); state.run.quit(); } });
 }
 function resume() {
   if (!state.paused) return;
   document.getElementById('pause')?.remove();
   state.paused = false;
-  input.release(); input.clearEdges(); input.enabled = true;
+  duckMusic(false);
+  input.release(); input.clearEdges(); input.enabled = !(state.run && state.run.overlay);
   state.last = 0;
 }
 
@@ -210,7 +278,7 @@ function frame(now) {
   if (state.paused) {
     // Esc / P resumes when no sub-screen is open on top of the pause menu
     if (input.takePause() && !document.querySelector('.screen, .modal-back')) resume();
-  } else if (input.takePause()) pause();
+  } else if (input.takePause() && canPause()) pause();
   else run.update(dt);
   run.draw(gameCx, state.save.settings.showFps ? state.fps : 0);
 }

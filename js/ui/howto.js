@@ -12,7 +12,7 @@ const PAGES = [
   { title: 'MOVE', text: ['Put your thumb on the big stick in the bottom-left corner and drag to move.', 'Keyboard: WASD or arrows.', 'Left-handed? Flip sides in Settings. You can also resize the stick there.'] },
   { title: 'SHOOT', text: ['Your revolver fires on its own at the nearest enemy in range.', 'Six shots, then a reload. Stop moving for a moment and you top up early.', 'Just keep moving and stay out of reach.'] },
   { title: 'DASH', text: ['Tap DASH (right side) to roll. You are untouchable mid-roll.', 'Roll THROUGH a pack to escape. It recharges in about a second.', 'Keyboard: Space or Shift.'] },
-  { title: 'LOOT & LEVEL UP', text: ['Enemies drop blue XP gems and gold coins. Walk near to pull them in.', 'Fill the XP bar to level up: more damage and a quick heal.', 'Clear the stage to keep 100% of your gold. Die and you keep half.'] },
+  { title: 'LOOT & LEVEL UP', text: ['Enemies drop blue XP gems and gold coins. Walk near to pull them in.', 'Fill the XP bar to level up: pick 1 of 3 perks. Rarer cards are stronger.', 'A bounty is 5 stages ending in a boss. Win it to bank 100% of your gold plus the reward. Die and you keep half.'] },
 ];
 
 export class HowTo {

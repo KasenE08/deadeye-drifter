@@ -87,6 +87,7 @@ async function main() {
       const m = S.migrate({ createdAt: 5, settings: { sfx: 0.1 } });
       out.mig = { schema: m.schema, sfx: m.settings.sfx, music: m.settings.music, created: m.createdAt };
       out.joyMig = S.migrate({ schema: 2, settings: { joyMode: 'floating', sfx: 0.4 } }).settings;
+      { const m4 = S.migrate({ schema: 3, currency: { gold: 9, nuggets: 0 }, run: { junk: 1 } }); out.p3mig = { bounty: m4.progress.bounty, run: m4.run, gold: m4.currency.gold }; }
       try { S.migrate({ schema: 999 }); out.newer = 'no-throw'; } catch { out.newer = 'threw'; }
       try { S.migrate('garbage'); out.garbage = 'no-throw'; } catch { out.garbage = 'threw'; }
       // backups rotate (max 3, min gap)
@@ -115,9 +116,10 @@ async function main() {
     });
     ok(JSON.stringify(r.cmp) === JSON.stringify([1, 0, 1, 1, -1]), 'compareVersions', JSON.stringify(r.cmp));
     ok(JSON.stringify(r.notes) === '["0.1.2","0.1.1"]', 'notesSince returns only newer entries');
-    ok(r.mig.schema === 3 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
+    ok(r.mig.schema === 4 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
     ok(r.joyMig.joyMode === 'fixed' && r.joyMig.sfx === 0.4, 'schema 3: existing saves switch to the fixed stick, keep other settings');
     ok(r.newer === 'threw', 'migrate rejects newer schema');
+    ok(r.p3mig.bounty === 1 && r.p3mig.run === null && r.p3mig.gold === 9, 'schema 4: adds Bounty Level 1, clears stale run slot, keeps gold', JSON.stringify(r.p3mig));
     ok(r.garbage === 'threw', 'migrate rejects non-object');
     ok(r.backups === 3 && r.backupNewest, 'rolling backups capped at 3, newest first', String(r.backups));
     ok(r.fallback, 'corrupt save falls back to backup');
@@ -218,41 +220,83 @@ async function main() {
     await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; });
     ok(await page.evaluate(() => window.__dd.state.paused), 'backgrounding the app pauses the run');
     // quit run -> confirm -> 50% gold, counts as a death
-    const goldBefore = await page.evaluate(() => window.__dd.run.gold);
+    const goldBefore = await page.evaluate(() => window.__dd.run.b.gold);
     await page.click('#pause-quit'); await page.waitForSelector('#quit-confirm');
     await page.click('#quit-confirm-yes');
     await page.waitForSelector('#results', { timeout: 5000 });
     const r1 = await page.evaluate(() => ({ title: document.querySelector('#results .px-title').textContent, save: window.__dd.save }));
     ok(r1.title === 'RUN ABANDONED', 'quit shows RUN ABANDONED', r1.title);
     ok(r1.save.currency.gold === Math.floor(goldBefore * 0.5), 'quit banks 50% gold', `${goldBefore} -> ${r1.save.currency.gold}`);
-    ok(r1.save.records.totalRuns === 1 && r1.save.tutorial.firstRunDone, 'run recorded, first run done');
-    // ride again -> stage clear
+    ok(r1.save.records.totalRuns === 1 && r1.save.tutorial.firstRunDone && r1.save.run === null, 'run recorded, first run done, resume slot cleared');
+    // ride again -> new bounty on the trail -> stage clear -> stage 2
     await page.click('#res-again');
     await page.waitForTimeout(300);
-    ok(await page.evaluate(() => window.__dd.state.inRun && !window.__dd.run.o.firstRun), 'RIDE AGAIN starts a normal run');
+    ok(await page.evaluate(() => window.__dd.state.inRun && window.__dd.bounty.firstRun === false && window.__dd.bounty.mode === 'trail'), 'RIDE AGAIN starts a new bounty on the trail map');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '13b-trail.png') });
+    ok(await page.evaluate(() => window.__dd.save.run && window.__dd.save.run.index === 0 && window.__dd.save.run.B === 1), 'resume snapshot saved at stage start');
+    await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
+    ok(true, 'trail rides into stage 1 on its own');
     await page.evaluate(() => window.__dd.cheat({ god: true }));
     await page.waitForTimeout(4000);
-    const g2 = await page.evaluate(() => window.__dd.run.gold);
+    const g2 = await page.evaluate(() => window.__dd.run.b.gold);
     await page.evaluate(() => window.__dd.cheat({ time: 0.3 }));
     await page.waitForTimeout(700);
     const clr = await page.evaluate(() => window.__dd.debug());
     ok(clr.phase === 'clear' && clr.enemies === 0, 'timer hits 0 -> STAGE CLEAR, enemies cleared');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '14-stage-clear.png') });
-    await page.waitForSelector('#results', { timeout: 6000 });
+    const pickThrough = async (until, ms = 9000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (await page.evaluate(until)) return true;
+        if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {});
+        await page.waitForTimeout(150);
+      }
+      return false;
+    };
+    ok(await pickThrough(() => window.__dd.bounty.mode === 'trail' && window.__dd.bounty.index === 1), 'clear -> trail to stage 2');
+    ok(await page.evaluate((g) => window.__dd.bounty.build.gold >= g && window.__dd.save.run.index === 1, g2), 'gold + build carry to the next stage; snapshot moves on');
+    // jump to the boss and win the bounty
+    await page.evaluate(() => window.__dd.cheat({ stage: 4 }));
+    await page.waitForFunction(() => window.__dd.run && window.__dd.run.boss, null, { timeout: 5000 });
+    ok(await page.evaluate(() => window.__dd.run.boss.type === 'bart' && window.__dd.run.banner && window.__dd.run.banner.boss), 'Bounty 1 boss is Black Bart, with an intro banner');
+    if (shotsDir) { await page.waitForTimeout(300); await snap(page, { path: path.join(shotsDir, '15a-boss-intro.png') }); }
+    await page.waitForTimeout(3500);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '15b-boss-fight.png') });
+    await page.evaluate(() => { window.__dd.cheat({ god: true }); window.__dd.cheat({ boss: 0.004 }); });
+    ok(await pickThrough(() => window.__dd.run && window.__dd.run.phase === 'clear', 6000), 'boss goes down');
+    ok(await page.evaluate(() => window.__dd.run.slow < 1), 'slow-mo on the boss kill');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '15c-boss-down.png') });
+    ok(await pickThrough(() => !!document.getElementById('results'), 8000), 'results after the boss');
     await page.waitForTimeout(1200);
-    const r2 = await page.evaluate(() => ({ title: document.querySelector('#results .px-title').textContent, gold: window.__dd.save.currency.gold, last: window.__dd.run && 0, shown: document.getElementById('res-gold').textContent, sum: null }));
-    const sum2 = await page.evaluate(() => window.__dd.run.ended && { gold: window.__dd.run.gold });
-    ok(r2.title === 'STAGE CLEAR!', 'results: STAGE CLEAR!');
-    ok(r2.gold === r1.save.currency.gold + sum2.gold && sum2.gold >= g2, 'clear banks 100% gold (vacuumed loot included)', `${r1.save.currency.gold} + ${sum2.gold} = ${r2.gold}`);
-    ok(r2.shown === '$' + sum2.gold, 'gold count-up lands on banked value', r2.shown);
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '15-results-clear.png') });
-    // death
+    const r2 = await page.evaluate(() => ({ title: document.querySelector('#results .px-title').textContent, gold: window.__dd.save.currency.gold, shown: document.getElementById('res-gold').textContent, last: window.__dd.last, save: window.__dd.save }));
+    ok(r2.title === 'BOUNTY COMPLETE!', 'results: BOUNTY COMPLETE!');
+    ok(r2.last.reward === 70 && r2.last.goldBanked === r2.last.gold + 70, 'win banks 100% + the bounty reward', JSON.stringify({ g: r2.last.gold, b: r2.last.goldBanked }));
+    ok(r2.gold === r1.save.currency.gold + r2.last.goldBanked, 'bank total updated', `${r1.save.currency.gold} + ${r2.last.goldBanked} = ${r2.gold}`);
+    ok(r2.shown === '$' + r2.last.goldBanked, 'gold count-up lands on banked value', r2.shown);
+    ok(r2.save.progress.bounty === 2 && r2.save.records.bountiesWon === 1 && r2.save.records.bestBounty === 1 && r2.save.run === null, 'Bounty Level goes up after the boss win', JSON.stringify(r2.save.progress));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '15-results-win.png') });
+    // death -> Second Wind (free once) -> death again -> GUNNED DOWN
     await page.click('#res-again');
+    await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
+    ok(await page.evaluate(() => window.__dd.bounty.B === 2 && window.__dd.bounty.biome === 'canyon'), 'next bounty: Bounty 2 in the canyon');
     await page.waitForTimeout(1500);
     await page.evaluate(() => window.__dd.cheat({ kill: true }));
     await page.waitForTimeout(800);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '16-death.png') });
+    await page.waitForSelector('#revive', { timeout: 5000 });
+    const rv = await page.evaluate(() => ({ txt: document.getElementById('revive').textContent, paused: window.__dd.debug().phase }));
+    ok(/SECOND WIND/.test(rv.txt) && /FREE/.test(rv.txt) && /LEFT ON THE CLOCK|FROM CLEARING|LEVEL UP/.test(rv.txt), 'Second Wind prompt with near-miss info', rv.txt.slice(0, 120));
+    await page.waitForTimeout(1200);
+    const cnt = await page.textContent('#revive-count');
+    ok(Number(cnt) <= 4 && Number(cnt) >= 2, '5-second countdown ticks', cnt);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '16b-revive.png') });
+    await page.click('#revive-yes'); await page.waitForTimeout(300);
+    const rv2 = await page.evaluate(() => window.__dd.debug());
+    ok(rv2.phase === 'play' && rv2.hp === Math.round(rv2.maxHp * 0.5) && rv2.revives === 1, 'revive: back up with half HP', JSON.stringify({ p: rv2.phase, hp: rv2.hp }));
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.__dd.cheat({ kill: true }));
     await page.waitForSelector('#results', { timeout: 8000 });
+    ok(!(await page.$('#revive')), 'only one free revive per run');
     const r3 = await page.evaluate(() => ({ title: document.querySelector('#results .px-title').textContent, near: document.querySelector('.nearmiss').textContent, runs: window.__dd.save.records.totalRuns }));
     ok(r3.title === 'GUNNED DOWN', 'death -> GUNNED DOWN');
     ok(/LEFT ON THE CLOCK|FROM CLEARING|LEVEL UP/.test(r3.near), 'near-miss line shown', r3.near);
@@ -267,6 +311,27 @@ async function main() {
     // reload: returning player lands on the title, not a run
     await page.reload(); await page.waitForTimeout(800);
     ok(!(await page.evaluate(() => window.__dd.state.inRun)), 'returning player boots to the title');
+    // close the app mid-run -> CONTINUE restarts that stage with the build from its start
+    await page.click('#btn-play');
+    await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
+    await page.evaluate(() => window.__dd.cheat({ stage: 1 }));
+    await page.waitForFunction(() => window.__dd.run && window.__dd.bounty.index === 1, null, { timeout: 5000 });
+    const snapGold = await page.evaluate(() => window.__dd.save.run.build.gold);
+    await page.evaluate(() => { window.__dd.run.b.gold += 500; });
+    await page.reload(); await page.waitForTimeout(800);
+    const cont = await page.evaluate(() => ({ play: document.getElementById('btn-play').textContent, info: document.getElementById('run-info').textContent, inRun: window.__dd.state.inRun }));
+    ok(!cont.inRun && cont.play === 'CONTINUE' && /BOUNTY 2 · STAGE 2\/5/.test(cont.info), 'closed mid-run: title offers CONTINUE (bounty + stage)', JSON.stringify(cont));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '18b-title-continue.png') });
+    await page.click('#btn-play'); await page.waitForTimeout(400);
+    const res = await page.evaluate(() => ({ mode: window.__dd.bounty.mode, idx: window.__dd.bounty.index, B: window.__dd.bounty.B, gold: window.__dd.bounty.build.gold, resumed: window.__dd.bounty.resumed }));
+    ok(res.resumed && res.mode === 'trail' && res.idx === 1 && res.B === 2 && res.gold === snapGold, 'CONTINUE restarts the stage with the saved build (mid-stage gold not kept)', JSON.stringify(res));
+    await page.evaluate(() => window.__dd.bounty.quit());
+    await page.waitForSelector('#results'); await page.click('#res-menu'); await page.waitForTimeout(300);
+    // abandon a saved run from the title
+    await page.click('#btn-play'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
+    await page.reload(); await page.waitForTimeout(800);
+    await page.click('#btn-abandon'); await page.click('#abandon-yes'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => window.__dd.save.run === null && document.getElementById('btn-play').textContent === 'RIDE OUT'), 'ABANDON clears the saved run');
     // rotate to portrait mid-run pauses
     await page.click('#btn-play'); await page.waitForTimeout(500);
     await page.setViewportSize({ width: 393, height: 852 }); await page.waitForTimeout(300);
@@ -324,7 +389,7 @@ async function main() {
     ok(fits.sh <= fits.ch + 40, 'settings fit the landscape screen (little/no scroll)', JSON.stringify(fits));
     // settings take effect in a run: left-handed dash on the left, fixed stick, 30fps cap
     await page.tap('#btn-play'); await page.waitForTimeout(1600);
-    const lay = await page.evaluate(() => ({ dash: window.__dd.run.layout.dash, w: window.__dd.state.w, joyR: window.__dd.run.layout.joyR, fps: window.__dd.state.fps, mode: window.__dd.run.input.layout.mode }));
+    const lay = await page.evaluate(() => ({ dash: window.__dd.bounty.layout.dash, w: window.__dd.state.w, joyR: window.__dd.bounty.layout.joyR, fps: window.__dd.state.fps, mode: window.__dd.bounty.input.layout.mode }));
     ok(lay.dash.x < lay.w / 2, 'left-handed: dash moves to the left side');
     ok(lay.joyR === 53 && lay.mode === 'floating', 'joystick size + floating mode applied', JSON.stringify(lay));
     ok(lay.fps >= 24 && lay.fps <= 36, '30fps cap holds', String(lay.fps));
@@ -333,7 +398,7 @@ async function main() {
     await page.evaluate(() => window.__dd.pause());
     await page.click('#pause-settings'); await page.click('#set-lefty button[data-v="false"]'); await page.click('#set-cap button[data-v="60"]'); await page.click('#settings-back');
     await page.click('#pause-resume'); await page.waitForTimeout(1200);
-    const lay2 = await page.evaluate(() => ({ dash: window.__dd.run.layout.dash, w: window.__dd.state.w, fps: window.__dd.state.fps }));
+    const lay2 = await page.evaluate(() => ({ dash: window.__dd.bounty.layout.dash, w: window.__dd.state.w, fps: window.__dd.state.fps }));
     ok(lay2.dash.x > lay2.w / 2, 'settings changed mid-run apply live');
     ok(lay2.fps >= 50, '60fps cap', String(lay2.fps));
     await page.evaluate(() => window.__dd.pause()); await page.click('#pause-quit'); await page.click('#quit-confirm-yes');
@@ -378,7 +443,7 @@ async function main() {
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     ok(fname === `deadeye-save-${today}.json`, 'export file named deadeye-save-YYYY-MM-DD.json (local date)', fname);
     const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 3 && exp.exportedAt, 'export contains the save + metadata');
+    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 4 && exp.exportedAt, 'export contains the save + metadata');
     // change state, then import the exported file
     await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 5; window.__dd.Save.save(s); });
     const tmpf = path.join(os.tmpdir(), 'dd-import-' + Date.now() + '.json');
@@ -433,6 +498,153 @@ async function main() {
   }
 
   /* ---------------- performance sanity ---------------- */
+  /* ---------------- Phase 3 logic: perks, bounty structure, scaling, shop, enemies, bosses ---------------- */
+  console.log('\nPhase 3 logic');
+  {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(SEED);
+    const page = await ctx.newPage();
+    const errs = watch(page, 'p3-logic');
+    await page.goto(BASE); await page.waitForTimeout(500);
+    const r = await page.evaluate(async () => {
+      const P = await import('/js/data/perks.js');
+      const E = await import('/js/data/enemies.js');
+      const { rng } = await import('/js/engine/fx.js');
+      const { Stage, newBuild } = await import('/js/run/stage.js');
+      const { Shop } = await import('/js/run/bounty.js');
+      const M = await import('/js/engine/music.js');
+      const o = {};
+      // perks + rarity
+      o.nPerks = P.PERKS.length;
+      const rr = rng(5), counts = [0, 0, 0, 0, 0, 0];
+      for (let i = 0; i < 20000; i++) counts[P.rollRarity(rr, 0)]++;
+      o.common = counts[0] / 20000; o.mythic = counts[5];
+      const w0 = P.rarityWeights(0), w4 = P.rarityWeights(4);
+      o.luckShifts = w4[4] / w4.reduce((a, b) => a + b) > 2 * w0[4] / w0.reduce((a, b) => a + b);
+      o.mult = P.RARITY_MULT;
+      o.hollow = P.computeStats([{ id: 'hollow', rarity: 0 }]).dmgMult;
+      o.hollowEpic = P.computeStats([{ id: 'hollow', rarity: 3 }]).dmgMult;
+      o.quick = P.computeStats([{ id: 'quickdraw', rarity: 0 }]).interval;
+      o.caps = P.computeStats(Array(9).fill({ id: 'deadeye', rarity: 5 }).concat(Array(9).fill({ id: 'thickhide', rarity: 5 })));
+      o.chamber = P.computeStats([{ id: 'chamber', rarity: 0 }]).cylinder;
+      const ch = P.rollChoices(rng(3), [], 0, 3); o.distinct = new Set(ch.map((c) => c.id)).size;
+      const maxed = Array(5).fill({ id: 'hollow', rarity: 0 });
+      let offered = false; const r2 = rng(9);
+      for (let i = 0; i < 300; i++) if (P.rollChoices(r2, maxed, 0, 3).some((c) => c.id === 'hollow')) offered = true;
+      o.maxedOffered = offered;
+      const b = { hp: 40, perks: [] };
+      P.applyPerk(b, { id: 'thickhide', rarity: 0 }); o.thick = { hp: b.hp, max: P.computeStats(b.perks).maxHp };
+      P.applyPerk(b, { id: 'whiskey', rarity: 0 }); o.whiskey = b.hp === P.computeStats(b.perks).maxHp;
+      o.texts = P.PERKS.every((p) => typeof P.perkText({ id: p.id, rarity: 2 }) === 'string');
+      // bounty structure, scaling, rotation
+      o.kinds = E.STAGES.map((s) => s.kind).join(',');
+      o.times = E.STAGES.filter((s) => s.time).map((s) => s.time).join(',');
+      o.elite2 = !!E.STAGES[1].eliteAt && !!E.STAGES[3].eliteEvery;
+      o.s1 = E.bountyScale(1); o.s5 = E.bountyScale(5); o.s6 = E.bountyScale(6);
+      let mono = true; for (let B = 1; B < 30; B++) if (!(E.bountyScale(B + 1).hp > E.bountyScale(B).hp / (B % 5 === 0 ? 1.4 : 1) - 1e-9)) mono = false;
+      o.mono = mono;
+      o.reward = [E.bountyReward(1), E.bountyReward(4), E.bountyReward(5)];
+      o.biomes = [1, 2, 3, 4, 5, 6].map(E.biomeFor).join(',');
+      o.bosses = [1, 2, 3, 4].map(E.bossFor).join(',');
+      // shop
+      const fakeB = { build: { ...newBuild(), gold: 200, hp: 40 }, r: rng(1), scale: { gold: 1 }, left: false, leaveSaloon() { this.left = true; } };
+      const shop = new Shop(fakeB);
+      const g0 = fakeB.build.gold;
+      o.heal = shop.buy('heal'); o.afterHeal = { hp: fakeB.build.hp, gold: fakeB.build.gold, g0, price: shop.price.heal };
+      o.healAgain = shop.buy('heal').ok;
+      const p0 = shop.perks[0], gp = fakeB.build.gold;
+      o.perkBuy = shop.buy('perk', 0).ok && fakeB.build.perks.some((x) => x.id === p0.id) && fakeB.build.gold === gp - p0.price;
+      o.perkTwice = shop.buy('perk', 0).ok;
+      const rp = shop.state().rerollPrice; shop.buy('reroll'); o.rerollDoubles = shop.state().rerollPrice === rp * 2;
+      fakeB.build.gold = 1; o.poor = shop.buy('full'); o.poorGold = fakeB.build.gold;
+      const outcomes = new Set();
+      for (let i = 0; i < 200; i++) { const fb = { build: { ...newBuild(), gold: 1e6, perks: [] }, r: rng(100 + i), scale: { gold: 1 }, leaveSaloon() {} }; const sh = new Shop(fb); const res = sh.buy('bag'); if (res.ok) outcomes.add(res.got); }
+      o.bag = [...outcomes].sort().join(',');
+      shop.leave(); o.left = fakeB.left;
+      // a stage: elites, golden bandit, enemy types
+      const mk = (B, idx, boss) => { const s = new Stage({ bounty: B, index: idx, def: E.STAGES[idx], build: newBuild(), settings: window.__dd.save.settings, seed: 7, biome: E.biomeFor(B), boss }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; return s; };
+      const run = (s, sec) => { for (let i = 0; i < sec * 60 && !s.ended; i++) { s.update(1 / 60); s.pendingLevels = 0; } };
+      const s2 = mk(1, 1);
+      run(s2, 24);
+      o.midElite = s2.enemies.items.slice(0, s2.enemies.n).some((e) => e.elite) || s2.b.elites > 0;
+      const el = s2.spawn('snake', 0, { elite: true });
+      o.eliteHp = el.maxHp / Math.round(E.ENEMIES.snake.hp);
+      const pk0 = s2.pickups.n; s2.damageEnemy(el, 1e6, false, 1, 0, 0);
+      o.eliteLoot = s2.pickups.items.slice(pk0, s2.pickups.n).filter((k) => k.kind === 'coin').length;
+      s2.enemies.clear();
+      const gb = s2.spawn('golden', 0); gb.x = s2.p.x + 120; gb.y = s2.p.y; gb.spawnT = 1; const d0 = Math.hypot(gb.x - s2.p.x, gb.y - s2.p.y);
+      s2.S.range = 10; // out of reach: let him run
+      for (let i = 0; i < 60; i++) s2.update(1 / 60);
+      o.goldenFlees = Math.hypot(gb.x - s2.p.x, gb.y - s2.p.y) > d0 || gb.hp <= 0;
+      const pk1 = s2.pickups.n; gb.life = 0.01; run(s2, 0.2);
+      o.goldenEscapes = gb.hp <= 0 && s2.b.goldens === 0 && s2.pickups.n <= pk1;
+      s2.refreshStats();
+      const gb2 = s2.spawn('golden', 1); const pk2 = s2.pickups.n; s2.damageEnemy(gb2, 1e6, false, 1, 0, 0);
+      o.jackpot = s2.pickups.n - pk2 >= E.GOLDEN.coins[0] && s2.b.goldens === 1;
+      // each enemy type attacks: bullets, dynamite, dives
+      const s3 = mk(3, 3);
+      run(s3, 1.5);
+      s3.enemies.clear();
+      for (const t of ['bandit', 'bandit', 'dan', 'dan', 'vulture', 'vulture']) { const e = s3.spawn(t, Math.random() * 6.28); e.x = s3.p.x + (Math.random() - 0.5) * 200; e.y = s3.p.y + (Math.random() - 0.5) * 120; e.spawnT = 1; }
+      s3.spawnT = 99; s3.def = { ...s3.def, interval: [99, 99], eliteEvery: 0 };
+      let eb = 0, hz = 0, dive = false, aim = false, hits = 0; const hp0 = s3.hurtPlayer.bind(s3); s3.hurtPlayer = (...a) => { hits++; hp0(...a); };
+      s3.cheatGod = false; s3.b.hp = 1e9; s3.p.inv = 0;
+      for (let i = 0; i < 60 * 8; i++) { s3.p.rollT = 0; s3.update(1 / 60); s3.b.hp = 1e9; eb = Math.max(eb, s3.ebullets.n); hz = Math.max(hz, s3.hazards.n); for (let k = 0; k < s3.enemies.n; k++) { const e = s3.enemies.items[k]; if (e.st === 'dive') dive = true; if (e.st === 'aim') aim = true; } }
+      o.attacks = { eb, hz, dive, aim, hits };
+      // bosses: each scripted attack happens; kills end in slow-mo + clear
+      o.bossesOk = {};
+      for (const [B, id] of [[1, 'bart'], [2, 'undertaker'], [3, 'ironhorse']]) {
+        const s = mk(B, 4, id); s.cheatGod = false; s.b.hp = 1e9;
+        const seen = new Set(); let maxEb = 0, maxHz = 0, adds = 0, away = false, targetableAway = false;
+        for (let i = 0; i < 60 * 20; i++) {
+          s.update(1 / 60); s.b.hp = 1e9; seen.add(s.boss.st); maxEb = Math.max(maxEb, s.ebullets.n); maxHz = Math.max(maxHz, s.hazards.n); adds = Math.max(adds, s.enemies.n - 1);
+          if (s.boss.st === 'away') { away = true; if (s.nearest(9999) === s.boss) targetableAway = true; }
+        }
+        s.boss.hp = 1; s.damageEnemy(s.boss, 10, false, 1, 0, 0);
+        o.bossesOk[id] = { states: [...seen].sort().join(','), maxEb, maxHz, adds, away, targetableAway, phase: s.phase, slow: s.slow < 1, banner: s.banner && s.banner.text, hp: Math.round(s.boss.maxHp) };
+      }
+      // music
+      o.songs = M.SONG_NAMES.slice().sort().join(',');
+      return o;
+    });
+    ok(r.nPerks >= 16, `${r.nPerks} perks`);
+    ok(r.common > 0.55 && r.common < 0.65 && r.mythic < 20, 'rarity odds: ~60% common, mythic very rare', `${(r.common * 100).toFixed(1)}% / ${r.mythic}`);
+    ok(r.luckShifts, 'luck shifts the odds toward rare cards');
+    ok(Math.abs(r.hollow - 1.18) < 1e-6 && Math.abs(r.hollowEpic - 1.36) < 1e-6, 'rarity scales the perk value (+18% common, +36% epic)', `${r.hollow} ${r.hollowEpic}`);
+    ok(Math.abs(r.quick - 0.3 / 1.14) < 1e-6 && r.chamber === 8, 'quickdraw/chamber change the gun', `${r.quick} ${r.chamber}`);
+    ok(r.caps.crit <= 0.75 && r.caps.armor <= 0.5, 'crit and armor caps hold', `${r.caps.crit} ${r.caps.armor}`);
+    ok(r.distinct === 3 && !r.maxedOffered, 'level-up offers 3 different perks, never a maxed one');
+    ok(r.thick.hp === 58 && r.thick.max === 118 && r.whiskey, 'max-HP perks add HP; whiskey heals fully', JSON.stringify(r.thick));
+    ok(r.texts, 'every perk has card text');
+    ok(r.kinds === 'fight,fight,saloon,fight,boss' && r.times === '40,45,50' && r.elite2, 'bounty = fight 40s, fight 45s (+elite), saloon, elite fight 50s, boss', r.kinds + ' ' + r.times);
+    ok(r.s1.hp === 1 && r.s1.dmg === 1 && !r.s1.mostWanted && r.s5.mostWanted && !r.s6.mostWanted && r.mono, 'bounty scaling: B1 base, keeps rising, every 5th is Most Wanted');
+    ok(r.s5.hp > r.s6.hp / 1.4 * 1.2, 'Most Wanted is a spike', `${r.s5.hp.toFixed(2)} vs ${r.s6.hp.toFixed(2)}`);
+    ok(r.reward[0] === 70 && r.reward[1] === 160 && r.reward[2] === 380, 'bounty reward grows, Most Wanted pays double', r.reward.join(','));
+    ok(r.biomes === 'desert,canyon,ghost,mine,desert,canyon', 'biomes rotate by bounty', r.biomes);
+    ok(r.bosses === 'bart,undertaker,ironhorse,bart', 'bosses rotate', r.bosses);
+    ok(r.heal.ok && r.afterHeal.hp === 70 && r.afterHeal.gold === r.afterHeal.g0 - r.afterHeal.price && !r.healAgain, 'saloon: heal 30% for gold, once', JSON.stringify(r.afterHeal));
+    ok(r.perkBuy && !r.perkTwice, 'saloon: buy a perk card (once)');
+    ok(r.rerollDoubles, 'saloon: reroll price doubles');
+    ok(!r.poor.ok && r.poorGold === 1, "saloon: can't buy what you can't afford");
+    ok(r.bag === 'dud,gold,perk,whiskey', 'mystery bag: gold / perk / whiskey / dud', r.bag);
+    ok(r.left, 'RIDE ON leaves the saloon');
+    ok(r.midElite, 'stage 2 sends a mid-stage elite');
+    ok(r.eliteHp >= 3.9 && r.eliteHp <= 4.1, 'elites have 4x HP', String(r.eliteHp));
+    ok(r.eliteLoot >= 8, 'elites always drop a pile of gold', String(r.eliteLoot));
+    ok(r.goldenFlees, 'Golden Bandit runs away');
+    ok(r.goldenEscapes, 'Golden Bandit escapes with no loot if not caught');
+    ok(r.jackpot, 'Golden Bandit drops a jackpot');
+    ok(r.attacks.eb > 0 && r.attacks.hz > 0 && r.attacks.dive && r.attacks.aim && r.attacks.hits > 0, 'bandits shoot, Dynamite Dan lobs, vultures dive (all telegraphed)', JSON.stringify(r.attacks));
+    const B1 = r.bossesOk.bart, B2 = r.bossesOk.undertaker, B3 = r.bossesOk.ironhorse;
+    ok(/burst/.test(B1.states) && /ring/.test(B1.states) && B1.maxEb >= 14, 'Black Bart: bullet rings + aimed bursts', JSON.stringify(B1));
+    ok(/cast/.test(B2.states) && B2.adds >= 2, 'The Undertaker: summons adds', JSON.stringify(B2));
+    ok(/warn/.test(B3.states) && /charge/.test(B3.states) && /rest/.test(B3.states) && B3.maxHz >= 3 && !B3.targetableAway, 'Iron Horse: telegraphed charges + dynamite trail', JSON.stringify(B3));
+    ok([B1, B2, B3].every((b) => b.phase === 'clear' && b.slow && /BOUNTY COMPLETE/.test(b.banner)), 'every boss: kill -> slow-mo + BOUNTY COMPLETE');
+    ok(r.songs === 'boss,canyon,desert,ghost,mine,saloon,title', 'music: title, 4 biomes, saloon, boss loops', r.songs);
+    ok(errs.length === 0, 'no console errors', errs.join('\n'));
+    await ctx.close();
+  }
+
   console.log('\nPerformance');
   {
     const ctx = await browser.newContext(IPHONE);
@@ -440,6 +652,8 @@ async function main() {
     const page = await ctx.newPage();
     await page.goto(BASE); await page.waitForTimeout(500);
     await page.evaluate(() => window.__dd.startRun());
+    await page.evaluate(() => window.__dd.cheat({ skip: true }));
+    await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
     await page.evaluate(() => window.__dd.cheat({ god: true }));
     await page.waitForTimeout(500);
     const perf = await page.evaluate(() => {
@@ -453,29 +667,37 @@ async function main() {
       return { avg: (performance.now() - t0) / 600, max, peak };
     });
     ok(perf.avg < 6, `stress: update+draw avg ${perf.avg.toFixed(2)}ms/frame with ${perf.peak} enemies`);
-    // Stage 1 crowd size: simulate whole runs (god mode), count enemies on screen
+    // crowd size per fight stage: simulate whole stages (god mode), count enemies on screen
     const dens = await page.evaluate(async () => {
-      const { Run } = await import('/js/run/run.js');
-      let maxOn = 0, early = 0, kills = 0;
-      for (let seed = 1; seed <= 3; seed++) {
-        const r = new Run({ settings: window.__dd.save.settings, firstRun: false, onEnd() {}, seed });
-        r.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 });
-        const ax = { x: 0, y: 0 }; let t = 0;
-        r.input = { axis: () => ax, takeDash: () => false, joy: {}, lastKeyboard: 0 };
-        r.p.inv = 1e9;
-        while (!r.ended && t < 45) {
-          ax.x = Math.cos(t * 0.8); ax.y = Math.sin(t * 0.8);
-          r.update(1 / 60); t += 1 / 60;
-          let on = 0; for (let i = 0; i < r.enemies.n; i++) { const e = r.enemies.items[i]; const sx = e.x - r.cam.x, sy = e.y - r.cam.y; if (e.hp > 0 && sx > -8 && sx < 434 && sy > -8 && sy < 205) on++; }
-          maxOn = Math.max(maxOn, on); if (r.timeLeft > 30) early = Math.max(early, on);
+      const { Stage, newBuild } = await import('/js/run/stage.js');
+      const E = await import('/js/data/enemies.js');
+      const out = {};
+      for (const B of [1, 5]) for (const idx of [0, 1, 3]) {
+        let maxOn = 0, early = 0, kills = 0;
+        for (let seed = 1; seed <= 2; seed++) {
+          const r = new Stage({ bounty: B, index: idx, def: E.STAGES[idx], build: newBuild(), settings: window.__dd.save.settings, seed, biome: E.biomeFor(B), boss: E.bossFor(B) });
+          r.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 });
+          const ax = { x: 0, y: 0 }; let t = 0;
+          r.input = { axis: () => ax, takeDash: () => false, joy: {}, lastKeyboard: 0 };
+          r.cheatGod = true;
+          while (!r.ended && t < 60) {
+            ax.x = Math.cos(t * 0.8); ax.y = Math.sin(t * 0.8);
+            r.update(1 / 60); t += 1 / 60;
+            if (r.pendingLevels) r.pendingLevels = 0;
+            let on = 0; for (let i = 0; i < r.enemies.n; i++) { const e = r.enemies.items[i]; const sx = e.x - r.cam.x, sy = e.y - r.cam.y; if (e.hp > 0 && sx > -8 && sx < 434 && sy > -8 && sy < 205) on++; }
+            maxOn = Math.max(maxOn, on); if (r.def.time - r.timeLeft < 10) early = Math.max(early, on);
+          }
+          kills += r.stageKills;
         }
-        kills += r.kills;
+        out[`B${B}S${idx + 1}`] = { maxOn, early, kills: kills / 2 };
       }
-      return { maxOn, early, kills: kills / 3 };
+      return out;
     });
-    ok(dens.maxOn <= 16, 'Stage 1: never more than ~15 enemies on screen', String(dens.maxOn));
-    ok(dens.early >= 2, 'Stage 1: action from the first seconds', String(dens.early));
-    ok(dens.kills >= 25, 'Stage 1: plenty to shoot (25+ kills a run)', String(dens.kills));
+    ok(dens.B1S1.maxOn <= 16, 'Stage 1: never more than ~15 enemies on screen', JSON.stringify(dens.B1S1));
+    ok(dens.B1S1.early >= 2, 'Stage 1: action from the first seconds', String(dens.B1S1.early));
+    ok(dens.B1S1.kills >= 25, 'Stage 1: plenty to shoot (25+ kills)', String(dens.B1S1.kills));
+    ok(Object.values(dens).every((d) => d.maxOn <= 21) && dens.B1S2.kills >= 25 && dens.B1S4.kills >= 20, 'all fight stages (Bounty 1 + 5): crowd stays readable (<= 21 on screen), plenty to shoot', JSON.stringify(dens));
+    ok(dens.B5S1.kills >= 12, 'Bounty 5 stage 1 is still winnable with a fresh build', String(dens.B5S1.kills));
     await ctx.close();
   }
   /* ---------------- portrait ---------------- */
@@ -505,6 +727,11 @@ async function main() {
     const d = await page.evaluate(() => ({ rotate: getComputedStyle(document.getElementById('rotate')).display, h: document.getElementById('game').height, inRun: window.__dd.state.inRun }));
     ok(d.rotate === 'none', 'no rotate screen on desktop');
     ok(d.h >= 180 && d.h <= 216 && d.inRun, 'desktop game canvas height in 180-216', String(d.h));
+    ok(await page.evaluate(() => window.__dd.bounty.mode === 'trail'), 'run opens on the bounty trail');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.__dd.run, null, { timeout: 3000 }).catch(() => {});
+    ok(await page.evaluate(() => !!window.__dd.run), 'Space skips the trail');
+    await page.waitForTimeout(1000);
     await page.evaluate(() => window.__dd.cheat({ god: true }));
     const a = await page.evaluate(() => window.__dd.debug());
     await page.keyboard.down('KeyA'); await page.keyboard.down('KeyW'); await page.waitForTimeout(800);
@@ -573,7 +800,7 @@ async function main() {
     await page.waitForTimeout(800);
     const v = await page.evaluate(() => document.getElementById('ver').textContent);
     ok(/^v\d/.test(v), 'app loads offline from cache', v);
-    await page.click('#btn-play'); await page.waitForTimeout(1500);
+    await page.click('#btn-play'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(1200);
     ok(await page.evaluate(() => window.__dd.state.inRun && window.__dd.debug().phase === 'play'), 'a run plays offline');
     await page.goto(BASE + 'gallery.html');
     const g = await page.waitForFunction(() => window.__gallery, null, { timeout: 5000 }).then(() => true).catch(() => false);
@@ -629,7 +856,7 @@ async function main() {
     ok(await page.evaluate(() => window.__dd.state.inRun && !window.__dd.state.paused), 'mid-run: run keeps going');
     if (shotsDir && banner) await snap(page, { path: path.join(shotsDir, '30-update-banner-midrun.png') });
     // finish the run; the update installs when leaving the results screen
-    await page.evaluate(() => window.__dd.cheat({ time: 0.2 }));
+    await page.evaluate(() => window.__dd.bounty.quit());
     await page.waitForSelector('#results', { timeout: 8000 });
     ok(await page.evaluate(() => !!window.__dd.save.marker && window.__dd.save.records.totalRuns === 1), 'run result saved before updating');
     await Promise.all([page.waitForNavigation({ timeout: 20000 }), page.click('#res-menu')]);
