@@ -54,7 +54,7 @@ export const BOSSES = {
     ring: { every: 3.4, count: 14, speed: 78, windup: 0.6 }, burst: { every: 2.2, shots: 3, gap: 0.14, speed: 120 } },
   undertaker: { name: 'THE UNDERTAKER', title: 'DIGS A GRAVE FOR EVERYONE', hp: 1600, speed: 26, dmg: 14, radius: 12, contact: 16,
     summon: { every: 5.5, count: 4, windup: 1.0 }, slam: { range: 46, windup: 0.8, radius: 38, every: 3 } },
-  ironhorse: { name: 'THE IRON HORSE', title: 'RUNAWAY DEATH ENGINE', hp: 1150, speed: 0, dmg: 22, radius: 16, contact: 22,
+  ironhorse: { name: 'THE IRON HORSE', title: 'RUNAWAY DEATH ENGINE', hp: 1150, speed: 0, dmg: 22, radius: 22, contact: 22,
     charge: { windup: 1.2, speed: 270, rest: 2.2 }, trail: { gap: 34, fuse: 1.5, blast: 22, dmg: 14 } },
 };
 export const BOSS_ORDER = ['bart', 'undertaker', 'ironhorse'];

@@ -1,7 +1,14 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "date": "2026-12-10",
   "changelog": [
+    {
+      "version": "0.3.1",
+      "date": "2026-12-10",
+      "notes": [
+        "The Iron Horse is bigger now (a bit larger than Black Bart), with a matching hitbox and charge lane"
+      ]
+    },
     {
       "version": "0.3.0",
       "date": "2026-12-10",

@@ -499,37 +499,82 @@ const UND_CAST = withRows(UND, {
 export const UNDERTAKER_MATS = { K: '#221d29', s: '#cfc6b8', p: '#2c2733', B: '#1a1418', r: '#8a1f2a' };
 export const UNDERTAKER = { idle: [UND, shiftDown(UND, 0, 25, 1)], walk: [UND, shiftDown(UND, 0, 25, 1)], shoot: [UND_CAST] };
 
-// The Iron Horse 48x19: runaway locomotive (faces right). Two wheel frames.
-const TRAIN_TOP = [
-  //012345678901234567890123456789012345678901234567
-  '..................................KKKK..........', // 0
-  '...................................KK...........', // 1
-  '...................................KK...........', // 2
-  '..KKKKKKKKKK.......................KK...........', // 3
-  '..KWWWWWWWWK..........SS...........KK.....SS....', // 4
-  '..KW.YYYY.WK.....KKKKKKKKKKKKKKKKKKKKKKKKKKKK...', // 5
-  '..KW.YYYY.WK....KKSKKKKKKKSKKKKKKKKKSKKKKKKKKK..', // 6
-  '..KW.YYYY.WK....KKSKKKKKKKSKKKKKKKKKSKKKKKKKKKE.', // 7
-  '..KWWWWWWWWK....KKSKKKKKKKSKKKKKKKKKSKKKKKKKKKE.', // 8
-  '..KWWWWWWWWKKKKKKKSKKKKKKKSKKKKKKKKKSKKKKKKKKK..', // 9
-  '..KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK..', // 10
-  '..RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRmm', // 11
-  '...mmmm......mmmmmm......mmmmmm.......mmmm...mmm', // 12
+// The Iron Horse 64x34: runaway locomotive (faces right), a touch bigger than
+// Black Bart. Two wheel frames (spokes + connecting rod).
+const TRAIN_A = [
+  '.............................................KKKKKKKKKK.........', // 0
+  '.............................................SSSSSSSSSS.........', // 1
+  '..............................................KKKKKKKK..........', // 2
+  '.RRRRRRRRRRRRRRRRRRR...........................KKKKKK...........', // 3
+  '.KKKKKKKKKKKKKKKKKKK............................KKKK............', // 4
+  '..XWWWWWWWWWWWWWWWX.............................KKKK............', // 5
+  '..XWWWWWWWWWWWWWWWX.............................KKKK..KKKKKK....', // 6
+  '..XWWWWWWWWWWWWWWWX...S...........SSSS..........SSSS..KKYYYY....', // 7
+  '..XWWXXXXXXXXXXXWWX...m....KK....SSSSSS.........KKKK..KKYYYz....', // 8
+  '..XWWXYYYYXYYYYXWWX...m...KKKK...SSSSSS.........KKKK..KKYYYY....', // 9
+  '..XWWXYYYYXYYYYXWWX...m...KKKK...SSSSSS.........KKKK..KKYYYY....', // 10
+  '..XWWXYYYYXYYYYXWWX...m...KKKK...SSSSSS.........KKKK..KKKKKK....', // 11
+  '..XWWXYYYYXYYYYXWWXooooooSoooooooooSoooooooooSooooooooo..KK.....', // 12
+  '..XWWXYYYYXYYYYXWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 13
+  '..XWWXXXXXXXXXXXWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 14
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 15
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 16
+  '..XXXXXXXXXXXXXXXXXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 17
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkE.....', // 18
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 19
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 20
+  '..XXXXXXXXXXXXXXXXXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 21
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 22
+  '..XWWWWWWWWWWWWWWWXKmmmmmmKKKKKKKmmmmmmKKKKKKSKKKKKKKKKkkkk.....', // 23
+  '..XWWWWWWWWWWWWWWWXmmkkRkmmKKKKKmmkkRkmmKKKKKSKKKKKKKKKkkkk.....', // 24
+  '.RRRRRmmmmmmRRRRRRmmkkkRkkmmRRRmmkkkRkkmmRRRRRRRRRRRRRRRmGmRR...', // 25
+  '.oooommkkRkmmooooomkkkkRkkkmooomkkkkRkkkmooooooooooooooomGmoo...', // 26
+  '.....mkkkRkkm.....mkkkRRkkkm...mkkkRRkkkm....SSSSSSSSSS.mGmG....', // 27
+  '.....mkkRRkkm.....mRRSSSSSSSSSSSSSSSSSSSSSSSSSmmmmmmmmm.mGmG....', // 28
+  '.....mRRRRRRR.....mkkkkRkkkm...mkkkkRkkkm....mmmmmmmmmm.mGmGm...', // 29
+  '.....mkkkRkkm.....mmkkkRkkmm...mmkkkRkkmm.......mRRm....mGmGmG..', // 30
+  '.....mmkkRkmm......mmkkRkmm.....mmkkRkmm........mRRR....mGmGmG..', // 31
+  '......mmmRmm........mmmRmm.......mmmRmm.........mmRm....mGmGmGm.', // 32
+  '........................................................mGmGmGmG', // 33
 ];
-const WHEELS_A = [
-  '..mkRkm.....mkkRkkm....mkkRkkm.......mkRkm..mmmm', // 13
-  '..mRRRm.....mkRRRkm....mkRRRkm.......mRRRm.mmmmm', // 14
-  '..mkRkm.....mkkRkkm....mkkRkkm.......mkRkm......', // 15
-  '...mmmm......mmmmmm......mmmmmm.......mmmm......', // 16
-];
-const WHEELS_B = [
-  '..mRkRm.....mkRkRkm....mkRkRkm.......mRkRm..mmmm',
-  '..mkRkm.....mkkRkkm....mkkRkkm.......mkRkm.mmmmm',
-  '..mRkRm.....mkRkRkm....mkRkRkm.......mRkRm......',
-  '...mmmm......mmmmmm......mmmmmm.......mmmm......',
+const TRAIN_B = [
+  '.............................................KKKKKKKKKK.........', // 0
+  '.............................................SSSSSSSSSS.........', // 1
+  '..............................................KKKKKKKK..........', // 2
+  '.RRRRRRRRRRRRRRRRRRR...........................KKKKKK...........', // 3
+  '.KKKKKKKKKKKKKKKKKKK............................KKKK............', // 4
+  '..XWWWWWWWWWWWWWWWX.............................KKKK............', // 5
+  '..XWWWWWWWWWWWWWWWX.............................KKKK..KKKKKK....', // 6
+  '..XWWWWWWWWWWWWWWWX...S...........SSSS..........SSSS..KKYYYY....', // 7
+  '..XWWXXXXXXXXXXXWWX...m....KK....SSSSSS.........KKKK..KKYYYz....', // 8
+  '..XWWXYYYYXYYYYXWWX...m...KKKK...SSSSSS.........KKKK..KKYYYY....', // 9
+  '..XWWXYYYYXYYYYXWWX...m...KKKK...SSSSSS.........KKKK..KKYYYY....', // 10
+  '..XWWXYYYYXYYYYXWWX...m...KKKK...SSSSSS.........KKKK..KKKKKK....', // 11
+  '..XWWXYYYYXYYYYXWWXooooooSoooooooooSoooooooooSooooooooo..KK.....', // 12
+  '..XWWXYYYYXYYYYXWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 13
+  '..XWWXXXXXXXXXXXWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 14
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 15
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 16
+  '..XXXXXXXXXXXXXXXXXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 17
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkE.....', // 18
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 19
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 20
+  '..XXXXXXXXXXXXXXXXXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 21
+  '..XWWWWWWWWWWWWWWWXKKKKKKSKKKKKKKKKSKKKKKKKKKSKKKKKKKKKkkkk.....', // 22
+  '..XWWWWWWWWWWWWWWWXKmmmmmmKKKKKKKmmmmmmKKKKKKSKKKKKKKKKkkkk.....', // 23
+  '..XWWWWWWWWWWWWWWWXmmkkkkmmKKKKKmmkkkkmmKKKKKSKKKKKKKKKkkkk.....', // 24
+  '.RRRRRmmmmmmRRRRRRmmRkkkkkRmRRRmmRkkkkkRmRRRRRRRRRRRRRRRmGmRR...', // 25
+  '.oooommkkkkmmooooomkkRkkkRkmooomkkRkkkRkmooooooooooooooomGmoo...', // 26
+  '.....mkRkkkRm.....mkkkRRRkkm...mkkkRRRkkm....SSSSSSSSSS.mGmG....', // 27
+  '.....mkkRRRkm.....mkkkRRkkkm...mkkkRRkkSSSSSSSmmmmmmmmm.mGmG....', // 28
+  '.....mkkRRkkm.....mkkkRkRkkm...mkkkRkRkkm....mmmmmmmmmm.mGmGm...', // 29
+  '.....mkkRkRkm.....mmkSSSSSSSSSSSSSSSSSSmm.......mRRm....mGmGmG..', // 30
+  '.....mmRkkkRm......mRkkkkmR.....mRkkkkmR........mRRm....mGmGmG..', // 31
+  '......mmmmmm........mmmmmm.......mmmmmm.........mmmm....mGmGmGm.', // 32
+  '........................................................mGmGmGmG', // 33
 ];
 export const TRAIN_MATS = { K: '#2a2630', S: '#c9a64a', W: '#6a3a22', R: '#b02a22' };
-export const IRONHORSE = { walk: [[...TRAIN_TOP, ...WHEELS_A], [...TRAIN_TOP, ...WHEELS_B]] };
+export const IRONHORSE = { walk: [TRAIN_A, TRAIN_B] };
 export const STEAM = ['.LL.', 'LLLL', 'LLLL', '.LL.'];
 
 // Perk icons 12x12

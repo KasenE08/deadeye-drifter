@@ -237,9 +237,8 @@ export const RENDER = {
       R(cx, x - bw / 2, by, Math.max(1, bw * e.hp / e.maxHp), 2, e.elite || e.type === 'golden' ? C.gold : C.hp);
     }
     if (e.boss && e.type === 'ironhorse' && (e.st === 'charge' || e.st === 'warn')) {
-      const sx = x - e.side * 10;
-      if (((this.t * 12) | 0) % 2) drawSprite(cx, this.spr.steam, sx + e.side * 14, y - fr.h - 2);
-      if (e.st === 'warn') glow(cx, this.st, x + e.side * 22, y - 9, 12, '#fff27a', 0.8);
+      if (((this.t * 12) | 0) % 2) drawSprite(cx, this.spr.steam, x + e.side * 18, y - fr.h + 1);
+      if (e.st === 'warn') glow(cx, this.st, x + e.side * 25, y - 27, 14, '#fff27a', 0.8);
     }
   },
 
@@ -307,7 +306,7 @@ export const RENDER = {
   drawLaneWarn(cx, camX, camY) {
     const e = this.boss;
     if (!e || e.type !== 'ironhorse' || e.st !== 'warn' || e.hp <= 0) return;
-    const C = this.col, y0 = Math.round(e.ty - 13 - camY), h = 22;
+    const C = this.col, y0 = Math.round(e.ty - 16 - camY), h = 26;
     const k = 1 - e.wt / e.def.charge.windup;
     cx.globalAlpha = 0.12 + k * 0.18; R(cx, 0, y0, this.w, h, C.warn); cx.globalAlpha = 1;
     if (((this.t * (k > 0.7 ? 16 : 8)) | 0) % 2) { R(cx, 0, y0, this.w, 1, C.warn); R(cx, 0, y0 + h - 1, this.w, 1, C.warn); }

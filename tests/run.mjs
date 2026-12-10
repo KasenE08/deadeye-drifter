@@ -585,7 +585,7 @@ async function main() {
       const s3 = mk(3, 3);
       run(s3, 1.5);
       s3.enemies.clear();
-      for (const t of ['bandit', 'bandit', 'dan', 'dan', 'vulture', 'vulture']) { const e = s3.spawn(t, Math.random() * 6.28); e.x = s3.p.x + (Math.random() - 0.5) * 200; e.y = s3.p.y + (Math.random() - 0.5) * 120; e.spawnT = 1; }
+      for (const t of ['bandit', 'bandit', 'dan', 'dan', 'vulture', 'vulture']) { const e = s3.spawn(t, Math.random() * 6.28); e.x = s3.p.x + (Math.random() - 0.5) * 200; e.y = s3.p.y + (Math.random() - 0.5) * 120; e.spawnT = 1; if (t === 'vulture') e.hp = e.maxHp = 1e6; } // vultures must live long enough to dive
       s3.spawnT = 99; s3.def = { ...s3.def, interval: [99, 99], eliteEvery: 0 };
       let eb = 0, hz = 0, dive = false, aim = false, hits = 0; const hp0 = s3.hurtPlayer.bind(s3); s3.hurtPlayer = (...a) => { hits++; hp0(...a); };
       s3.cheatGod = false; s3.b.hp = 1e9; s3.p.inv = 0;

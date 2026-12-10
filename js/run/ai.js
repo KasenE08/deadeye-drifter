@@ -257,32 +257,32 @@ function ironHorse(s, e, dt, play, rage) {
   // Ping-pongs across the arena: whistle + lane telegraph, charge (dropping
   // dynamite), then a steaming rest at the far side where it's open to fire.
   const def = e.def, C = def.charge, T = def.trail, p = s.p;
-  const edgeL = 26, edgeR = s.W - 26;
+  const edgeL = 36, edgeR = s.W - 36; // half the 64px engine + a little
   if (e.st === 'away') { // only at the very start: roll in from off-screen
     e.n -= dt;
     if (e.n <= 0 && (play || s.phase === 'intro')) startWarn(s, e, rage, -1);
   } else if (e.st === 'rest') {
     e.n -= dt;
-    if (s.r() < dt * 6) s.part(e.x + (s.r() - 0.5) * 30, e.y - 22, (s.r() - 0.5) * 10, -18, 1, s.col.smoke, 2);
+    if (s.r() < dt * 6) s.part(e.x + e.face * 18 + (s.r() - 0.5) * 8, e.y - 36, (s.r() - 0.5) * 10, -18, 1, s.col.smoke, 2);
     if (play && s.r() < dt * 0.35 && s.enemies.n < 5) s.spawn('coyote', s.r() * 6.28);
     if (e.n <= 0 && play) startWarn(s, e, rage, e.x < s.W / 2 ? 1 : -1);
   } else if (e.st === 'warn') {
     e.wt -= dt;
     e.y += Math.max(-60 * dt, Math.min(60 * dt, e.ty - e.y)); // line up with the lane
-    if (s.r() < dt * 20) s.part(e.x + e.side * 12, e.y - 26, (s.r() - 0.5) * 12, -24, 0.8, s.col.smoke, 2);
+    if (s.r() < dt * 20) s.part(e.x + e.side * 18, e.y - 36, (s.r() - 0.5) * 12, -24, 0.8, s.col.smoke, 2);
     if (e.wt <= 0) { e.st = 'charge'; e.tx = 0; e.y = e.ty; s.shakeBy(2); }
   } else if (e.st === 'charge') {
     const sp = C.speed * (rage ? 1.15 : 1);
     e.x += e.side * sp * dt;
     e.tx += sp * dt;
     e.ph += dt * 3;
-    if (s.r() < dt * 30) s.part(e.x - e.side * 12, e.y - 26, -e.side * 30, -30, 0.7, s.col.smoke, 2);
-    if (e.tx >= T.gap) { e.tx -= T.gap; s.throwDynamite('e', e.x - e.side * 20, e.y - 4, e.x - e.side * 20, e.y + (s.r() - 0.5) * 14, 0.05, T.fuse, T.blast, Math.round(T.dmg * s.scale.dmg)); }
-    if (Math.abs(p.x - e.x) < 24 && Math.abs(p.y - e.y + 2) < 11 && p.inv <= 0 && p.rollT <= 0 && s.phase === 'play') { s.hurtPlayer(e.dmg, e.x, e.y); p.vy += (p.y < e.y ? -1 : 1) * 200; }
+    if (s.r() < dt * 30) s.part(e.x + e.side * 14, e.y - 36, -e.side * 30, -30, 0.7, s.col.smoke, 2);
+    if (e.tx >= T.gap) { e.tx -= T.gap; s.throwDynamite('e', e.x - e.side * 30, e.y - 4, e.x - e.side * 30, e.y + (s.r() - 0.5) * 14, 0.05, T.fuse, T.blast, Math.round(T.dmg * s.scale.dmg)); }
+    if (Math.abs(p.x - e.x) < 32 && Math.abs(p.y - e.y + 3) < 13 && p.inv <= 0 && p.rollT <= 0 && s.phase === 'play') { s.hurtPlayer(e.dmg, e.x, e.y); p.vy += (p.y < e.y ? -1 : 1) * 200; }
     if ((e.side > 0 && e.x >= edgeR) || (e.side < 0 && e.x <= edgeL)) {
       e.x = e.side > 0 ? edgeR : edgeL;
       s.shakeBy(2.5); sfx('slam');
-      for (let k = 0; k < 14; k++) s.part(e.x + e.side * 20, e.y, (s.r() - 0.5) * 60, -s.r() * 50, 0.6, s.col.dustDk, 2);
+      for (let k = 0; k < 14; k++) s.part(e.x + e.side * 30, e.y, (s.r() - 0.5) * 60, -s.r() * 50, 0.6, s.col.dustDk, 2);
       if (rage && !e.life) { e.life = 1; startWarn(s, e, rage, -e.side, 0.55); } // enraged: double charge
       else { e.life = 0; e.st = 'rest'; e.n = C.rest * (rage ? 0.75 : 1); }
     }
@@ -291,7 +291,7 @@ function ironHorse(s, e, dt, play, rage) {
 function startWarn(s, e, rage, side, k = 1) {
   const C = e.def.charge;
   e.side = side; e.face = side;
-  if (e.st === 'away') { e.x = side > 0 ? 26 : s.W - 26; e.y = s.p.y; }
+  if (e.st === 'away') { e.x = side > 0 ? 36 : s.W - 36; e.y = s.p.y; }
   e.ty = Math.max(50, Math.min(s.H - 20, s.p.y + (s.r() - 0.5) * 16));
   e.st = 'warn'; e.wt = C.windup * (rage ? 0.8 : 1) * k; e.tx = 0;
   sfx('whistle');
