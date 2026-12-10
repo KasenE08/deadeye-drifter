@@ -1,0 +1,100 @@
+/* Deadeye Drifter service worker.
+ * Cache-first for app assets, network-only for version.json.
+ * VERSION and ASSETS are rewritten by tools/bump.mjs on every release. */
+const VERSION = '0.1.0';
+const CACHE = 'deadeye-' + VERSION;
+const ASSETS = [
+  /*ASSETS-START*/
+  './',
+  './css/fonts.css',
+  './css/gallery.css',
+  './css/main.css',
+  './css/ui.css',
+  './fonts/LICENSE-PixelifySans.txt',
+  './fonts/LICENSE-PressStart2P.txt',
+  './fonts/pixelify-sans-latin-400-normal.woff2',
+  './fonts/pixelify-sans-latin-700-normal.woff2',
+  './fonts/press-start-2p-latin-400-normal.woff2',
+  './gallery.html',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './index.html',
+  './js/data/sprites.js',
+  './js/data/styles.js',
+  './js/engine/color.js',
+  './js/engine/font.js',
+  './js/engine/fx.js',
+  './js/engine/pixel.js',
+  './js/gallery/arena.js',
+  './js/gallery/gallery.js',
+  './js/gallery/scenes.js',
+  './js/gallery/uikit.js',
+  './js/main.js',
+  './js/meta/save.js',
+  './js/ui/dom.js',
+  './js/update.js',
+  './js/version.js',
+  './manifest.json',
+  /*ASSETS-END*/
+];
+
+self.addEventListener('install', (event) => {
+  // Fetch every asset fresh from the network (bypass HTTP cache) so a new
+  // release never precaches stale files. Do NOT skipWaiting here: the page
+  // decides when to activate (UPDATE NOW), so a run is never interrupted.
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(ASSETS.map(async (url) => {
+      const res = await fetch(new Request(url, { cache: 'reload' }));
+      if (!res.ok) throw new Error('precache failed: ' + url + ' ' + res.status);
+      await cache.put(url, res);
+    }));
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith('deadeye-') && k !== CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  const msg = event.data || {};
+  if (msg.type === 'SKIP_WAITING') self.skipWaiting();
+  if (msg.type === 'GET_VERSION' && event.ports[0]) event.ports[0].postMessage({ version: VERSION });
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  // version.json: always network, never cached.
+  if (url.pathname.endsWith('/version.json')) {
+    event.respondWith(fetch(req, { cache: 'no-store' }).catch(() =>
+      new Response('{"offline":true}', { status: 503, headers: { 'Content-Type': 'application/json' } })));
+    return;
+  }
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    let hit = await cache.match(req, { ignoreSearch: true });
+    if (!hit && req.mode === 'navigate') hit = await cache.match('./index.html');
+    if (hit) return hit;
+    try {
+      const res = await fetch(req);
+      if (res.ok && res.type === 'basic') cache.put(req, res.clone());
+      return res;
+    } catch (e) {
+      if (req.mode === 'navigate') {
+        const fallback = await cache.match('./index.html');
+        if (fallback) return fallback;
+      }
+      throw e;
+    }
+  })());
+});

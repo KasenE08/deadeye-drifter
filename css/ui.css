@@ -1,0 +1,97 @@
+/* Shared pixel UI: panels, buttons, modals, toast, update banner.
+ * Neutral western look until the art direction is locked in. */
+:root {
+  --ink: #1a0f0a;
+  --wood: #6b3f22;
+  --wood-hi: #a0643a;
+  --wood-lo: #3d2213;
+  --paper: #f1dfb8;
+  --paper-lo: #d4b886;
+  --gold: #f2b636;
+  --red: #c4372c;
+  --px: 3px;
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+}
+
+.px-panel {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Pixelify Sans', monospace;
+  /* stepped pixel border: ink outline, wood frame, highlight */
+  box-shadow:
+    0 calc(var(--px) * -1) 0 0 var(--ink), 0 var(--px) 0 0 var(--ink),
+    calc(var(--px) * -1) 0 0 0 var(--ink), var(--px) 0 0 0 var(--ink),
+    inset 0 0 0 var(--px) var(--wood), inset 0 0 0 calc(var(--px) * 2) var(--wood-hi),
+    0 calc(var(--px) * 3) 0 0 rgba(0, 0, 0, .45);
+  padding: calc(var(--px) * 5) calc(var(--px) * 6);
+  image-rendering: pixelated;
+}
+.px-title {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+  margin-bottom: 10px;
+  text-align: center;
+}
+.px-body { font-size: 16px; line-height: 1.3; }
+.px-btns { display: flex; gap: 14px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+
+.px-btn {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 11px;
+  color: var(--paper);
+  background: var(--wood);
+  border: none;
+  padding: 10px 14px 9px;
+  cursor: pointer;
+  box-shadow:
+    0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink),
+    inset 0 3px 0 0 var(--wood-hi), inset 0 -3px 0 0 var(--wood-lo);
+  min-height: 36px;
+  touch-action: manipulation;
+}
+.px-btn:active { transform: translateY(2px); box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink), inset 0 3px 0 0 var(--wood-lo); }
+.px-btn.primary { background: var(--red); box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink), inset 0 3px 0 0 #e8664f, inset 0 -3px 0 0 #7d1f18; }
+.px-btn.danger { background: #3a1010; }
+
+.modal-back {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(10, 5, 3, .72);
+  display: flex; align-items: center; justify-content: center;
+  padding: 12px calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l));
+  animation: fadein .15s steps(3);
+}
+.modal-panel { max-width: min(560px, 92vw); max-height: 88vh; overflow: auto; animation: pop .22s steps(4); }
+.modal-panel.wide { max-width: min(760px, 94vw); }
+@keyframes fadein { from { opacity: 0; } }
+@keyframes pop { from { transform: scale(.6); } 60% { transform: scale(1.06); } }
+
+.upd-sub { margin: 0 0 8px; opacity: .8; text-align: center; }
+.upd-notes { background: var(--paper-lo); padding: 8px 12px; max-height: 40vh; overflow: auto; }
+.upd-ver { font-family: 'Press Start 2P', monospace; font-size: 10px; margin: 4px 0; color: var(--wood-lo); }
+.upd-notes ul { margin: 0 0 6px; padding-left: 18px; }
+.upd-notes li { margin: 2px 0; }
+
+.upd-banner {
+  position: fixed; z-index: 40; left: 50%; transform: translateX(-50%);
+  top: calc(4px + var(--safe-t));
+  font-family: 'Press Start 2P', monospace; font-size: 8px;
+  background: var(--gold); color: var(--ink); padding: 5px 8px;
+  box-shadow: 0 0 0 2px var(--ink);
+  pointer-events: none;
+}
+
+.px-toast {
+  position: fixed; z-index: 60; left: 50%; bottom: calc(16px + var(--safe-b));
+  transform: translate(-50%, 40px); opacity: 0;
+  font-family: 'Press Start 2P', monospace; font-size: 10px;
+  background: var(--ink); color: var(--paper); padding: 8px 12px;
+  box-shadow: 0 0 0 3px var(--wood);
+  transition: transform .2s steps(4), opacity .2s steps(4);
+  pointer-events: none; white-space: nowrap;
+}
+.px-toast.show { transform: translate(-50%, 0); opacity: 1; }

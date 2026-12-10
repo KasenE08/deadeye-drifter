@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Deadeye">
+<meta name="theme-color" content="#140b08">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/ui.css">
+<link rel="stylesheet" href="css/main.css">
+<title>Deadeye Drifter</title>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="app">
+  <div id="title">
+    <div class="logo"><span>DEADEYE</span><span>DRIFTER</span></div>
+    <div class="sub">PHASE 1 · PICK AN ART DIRECTION</div>
+    <div class="menu">
+      <a class="px-btn primary" id="btn-gallery" href="gallery.html">ART GALLERY &gt;</a>
+      <button class="px-btn" id="btn-news">WHAT'S NEW</button>
+      <button class="px-btn" id="btn-check">CHECK FOR UPDATES</button>
+    </div>
+  </div>
+  <div id="corner"><span id="ver">v—</span></div>
+</div>
+<div id="rotate"><canvas id="rotate-cv" width="48" height="40"></canvas><p>ROTATE YOUR PHONE</p><small>Deadeye Drifter plays in landscape</small></div>
+<div id="modal-root"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

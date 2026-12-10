@@ -1,0 +1,15 @@
+@font-face {
+  font-family: 'Press Start 2P';
+  font-style: normal; font-weight: 400; font-display: block;
+  src: url('../fonts/press-start-2p-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal; font-weight: 400; font-display: block;
+  src: url('../fonts/pixelify-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal; font-weight: 700; font-display: block;
+  src: url('../fonts/pixelify-sans-latin-700-normal.woff2') format('woff2');
+}
