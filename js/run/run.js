@@ -23,6 +23,7 @@ class Pool {
 }
 
 const SHAKE_MULT = { on: 1, reduced: 0.4, off: 0 };
+const JOY_RADIUS = 44; // game px at size 100% (fixed stick, bottom corner)
 
 export class Run {
   /**
@@ -114,9 +115,9 @@ export class Run {
   }
   computeLayout() {
     const s = this.safe, w = this.w, h = this.h, lh = !!this.settings.leftHanded;
-    const joyR = Math.round(20 * (this.settings.joySize || 1));
+    const joyR = Math.round(JOY_RADIUS * (this.settings.joySize || 1));
     const dashX = lh ? s.l + 30 : w - s.r - 30, dashY = h - s.b - 30;
-    const baseX = lh ? w - s.r - joyR - 18 : s.l + joyR + 18, baseY = h - s.b - joyR - 14;
+    const baseX = lh ? w - s.r - joyR - 12 : s.l + joyR + 12, baseY = h - s.b - joyR - 8;
     return { joyR, joyLeft: !lh, dash: { x: dashX, y: dashY, r: 15 }, pause: { x: w - s.r - 14, y: s.t + 2, w: 14, h: 14 }, fixedBase: { x: baseX, y: baseY } };
   }
 
@@ -547,9 +548,14 @@ export class Run {
         const kb = this.input && this.input.lastKeyboard > 0 && performance.now() - this.input.lastKeyboard < 3000;
         const touch = !kb && (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
         const txt = touch ? `${this.settings.leftHanded ? 'RIGHT' : 'LEFT'} SIDE TO MOVE • YOU SHOOT AUTOMATICALLY` : 'WASD / ARROWS TO MOVE • YOU SHOOT AUTOMATICALLY';
-        const tw = textWidth(txt), hy = H - this.safe.b - 40;
-        R(cx, (W - tw) / 2 - 5, hy - 3, tw + 10, 13, C.ink);
-        drawText(cx, txt, W / 2, hy, { align: 'c', color: C.txt });
+        // sit between the stick and the dash button; if it doesn't fit, go under the HUD
+        const tw = textWidth(txt), L = this.layout;
+        const x0 = L.joyLeft ? L.fixedBase.x + L.joyR + 4 : L.dash.x + L.dash.r + 4;
+        const x1 = L.joyLeft ? L.dash.x - L.dash.r - 4 : L.fixedBase.x - L.joyR - 4;
+        const fits = x1 - x0 >= tw + 10;
+        const hx = fits ? Math.round((x0 + x1) / 2) : W / 2, hy = fits ? H - this.safe.b - 40 : this.safe.t + 30;
+        R(cx, hx - tw / 2 - 5, hy - 3, tw + 10, 13, C.ink);
+        drawText(cx, txt, hx, hy, { align: 'c', color: C.txt });
         cx.globalAlpha = 1;
       }
     }
@@ -667,8 +673,12 @@ export class Run {
       if (show) {
         const bx = j.active ? j.bx : L.fixedBase.x, by = j.active ? j.by : L.fixedBase.y;
         const kx = j.active ? j.kx : bx, ky = j.active ? j.ky : by;
-        cx.globalAlpha = 0.5; ring(cx, bx, by, L.joyR, C.txt); ring(cx, bx, by, L.joyR - 1, C.ink);
-        cx.globalAlpha = 0.6; disc(cx, Math.round(kx), Math.round(ky), Math.round(L.joyR * 0.42), C.txt); cx.globalAlpha = 1;
+        const R0 = L.joyR;
+        cx.globalAlpha = 0.18; disc(cx, bx, by, R0, C.ink);
+        cx.globalAlpha = 0.55; ring(cx, bx, by, R0 + 1, C.ink); ring(cx, bx, by, R0, C.txt); ring(cx, bx, by, R0 - 1, C.txt); ring(cx, bx, by, R0 - 2, C.ink);
+        const kr = Math.round(R0 * 0.4);
+        cx.globalAlpha = 0.7; disc(cx, Math.round(kx), Math.round(ky), kr + 1, C.ink); disc(cx, Math.round(kx), Math.round(ky), kr, C.txt);
+        cx.globalAlpha = 1;
       }
     }
     // dash button with cooldown fill

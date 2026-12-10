@@ -1,7 +1,15 @@
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "date": "2026-12-10",
   "changelog": [
+    {
+      "version": "0.2.1",
+      "date": "2026-12-10",
+      "notes": [
+        "Joystick is now a big fixed stick in the bottom-left (2.2x bigger)",
+        "Floating stick still available in Settings; size slider scales the new stick"
+      ]
+    },
     {
       "version": "0.2.0",
       "date": "2026-12-10",

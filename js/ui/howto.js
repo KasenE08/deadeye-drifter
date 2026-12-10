@@ -9,7 +9,7 @@ import { sfx } from '../engine/audio.js';
 
 const W = 160, H = 90;
 const PAGES = [
-  { title: 'MOVE', text: ['Touch and drag anywhere on the LEFT half of the screen to move.', 'The stick appears under your thumb. Keyboard: WASD or arrows.', 'Left-handed? Flip it in Settings.'] },
+  { title: 'MOVE', text: ['Put your thumb on the big stick in the bottom-left corner and drag to move.', 'Keyboard: WASD or arrows.', 'Left-handed? Flip sides in Settings. You can also resize the stick there.'] },
   { title: 'SHOOT', text: ['Your revolver fires on its own at the nearest enemy in range.', 'Six shots, then a reload. Stop moving for a moment and you top up early.', 'Just keep moving and stay out of reach.'] },
   { title: 'DASH', text: ['Tap DASH (right side) to roll. You are untouchable mid-roll.', 'Roll THROUGH a pack to escape. It recharges in about a second.', 'Keyboard: Space or Shift.'] },
   { title: 'LOOT & LEVEL UP', text: ['Enemies drop blue XP gems and gold coins. Walk near to pull them in.', 'Fill the XP bar to level up: more damage and a quick heal.', 'Clear the stage to keep 100% of your gold. Die and you keep half.'] },
@@ -86,10 +86,10 @@ export class HowTo {
   pMove(cx, t, C) {
     const a = t * 1.6, dx = Math.cos(a), dy = Math.sin(a) * 0.6;
     this.cow(100 + dx * 30, 56 + dy * 22, t, true, -Math.sin(a) >= 0 ? 1 : -1);
-    const bx = 26, by = 66, R = 13;
+    const bx = 26, by = 64, R = 20;
     cx.globalAlpha = 0.6; ring(cx, bx, by, R, C.txt); cx.globalAlpha = 1;
-    const kx = bx - Math.sin(a) * 9, ky = by + Math.cos(a) * 6;
-    disc(cx, kx, ky, 5, C.txt);
+    const kx = bx - Math.sin(a) * 13, ky = by + Math.cos(a) * 9;
+    disc(cx, kx, ky, 8, C.txt);
     // thumb
     this.box(kx + 2, ky + 2, 6, 9, '#e8b48a'); this.box(kx + 2, ky + 2, 6, 2, '#f5d0a8'); this.box(kx + 8, ky + 4, 1, 7, C.ink);
     this.box(80, 0, 1, H, 'rgba(255,255,255,.18)');

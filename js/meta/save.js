@@ -2,7 +2,7 @@
 // Everything lives in localStorage. Never throws on bad data: falls back to
 // backups, then to a fresh save.
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -15,7 +15,7 @@ export function defaultSettings() {
     damageNumbers: true,
     showFps: false,
     joySize: 1,           // 0.75 .. 1.25
-    joyMode: 'floating',  // floating | fixed
+    joyMode: 'fixed',     // fixed | floating
     leftHanded: false,
     fpsCap: 60,
   };
@@ -43,6 +43,8 @@ const MIGRATIONS = {
   // 2: adds profile / currency / records / tutorial / run (filled from defaults by fillDefaults).
   //    v1 had no gameplay, so the first run still plays.
   2: (d) => ({ ...d }),
+  // 3: the joystick is now a big fixed stick by default (player's request).
+  3: (d) => ({ ...d, settings: { ...(d.settings || {}), joyMode: 'fixed' } }),
 };
 
 function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }

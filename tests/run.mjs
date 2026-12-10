@@ -86,6 +86,7 @@ async function main() {
       // migration from pre-schema data
       const m = S.migrate({ createdAt: 5, settings: { sfx: 0.1 } });
       out.mig = { schema: m.schema, sfx: m.settings.sfx, music: m.settings.music, created: m.createdAt };
+      out.joyMig = S.migrate({ schema: 2, settings: { joyMode: 'floating', sfx: 0.4 } }).settings;
       try { S.migrate({ schema: 999 }); out.newer = 'no-throw'; } catch { out.newer = 'threw'; }
       try { S.migrate('garbage'); out.garbage = 'no-throw'; } catch { out.garbage = 'threw'; }
       // backups rotate (max 3, min gap)
@@ -114,7 +115,8 @@ async function main() {
     });
     ok(JSON.stringify(r.cmp) === JSON.stringify([1, 0, 1, 1, -1]), 'compareVersions', JSON.stringify(r.cmp));
     ok(JSON.stringify(r.notes) === '["0.1.2","0.1.1"]', 'notesSince returns only newer entries');
-    ok(r.mig.schema === 2 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
+    ok(r.mig.schema === 3 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
+    ok(r.joyMig.joyMode === 'fixed' && r.joyMig.sfx === 0.4, 'schema 3: existing saves switch to the fixed stick, keep other settings');
     ok(r.newer === 'threw', 'migrate rejects newer schema');
     ok(r.garbage === 'threw', 'migrate rejects non-object');
     ok(r.backups === 3 && r.backupNewest, 'rolling backups capped at 3, newest first', String(r.backups));
@@ -144,27 +146,31 @@ async function main() {
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '10-first-run-hint.png') });
     await page.evaluate(() => window.__dd.cheat({ god: true }));
     const sc = 2;
-    const L = await page.evaluate(() => { const l = window.__dd.run.layout; return { dash: l.dash, pause: l.pause }; });
-    // joystick: drag right from a point on the left half
+    const L = await page.evaluate(() => { const l = window.__dd.run.layout; return { dash: l.dash, pause: l.pause, base: l.fixedBase }; });
+    const BX = L.base.x * sc, BY = L.base.y * sc;
+    // joystick: touch off-centre on the stick, drag right
     const p0 = await page.evaluate(() => window.__dd.debug());
-    await touch(page, 'down', 11, 150, 260);
-    for (let i = 1; i <= 6; i++) await touch(page, 'move', 11, 150 + i * 10, 260);
+    await touch(page, 'down', 11, BX - 20, BY + 10);
+    for (let i = 1; i <= 6; i++) await touch(page, 'move', 11, BX + i * 14, BY);
     await page.waitForTimeout(900);
-    const joy = await page.evaluate(() => ({ ...window.__dd.run.input.joy }));
-    ok(joy.active, 'floating joystick appears under the thumb');
+    const joy = await page.evaluate(() => ({ ...window.__dd.run.input.joy, L: window.__dd.run.layout, mode: window.__dd.run.input.layout.mode }));
+    ok(joy.active && joy.mode === 'fixed', 'joystick is fixed by default');
+    ok(joy.L.joyR === 44, 'big stick: radius 44 game px (2.2x the old 20)', String(joy.L.joyR));
+    ok(joy.bx === joy.L.fixedBase.x && joy.by === joy.L.fixedBase.y, 'stick stays in its set spot wherever the thumb lands');
+    ok(joy.L.fixedBase.x - joy.L.joyR >= 8 && joy.L.fixedBase.y + joy.L.joyR <= 197, 'stick fully on screen', JSON.stringify(joy.L.fixedBase));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '11-joystick-move.png') });
-    await touch(page, 'up', 11, 210, 260);
+    await touch(page, 'up', 11, BX + 84, BY);
     const p1 = await page.evaluate(() => window.__dd.debug());
     ok(p1.x - p0.x > 30 && Math.abs(p1.y - p0.y) < 15, 'drag right moves the cowboy right', `${p0.x.toFixed(0)} -> ${p1.x.toFixed(0)}`);
     // drag up-left
-    await touch(page, 'down', 12, 200, 250);
-    for (let i = 1; i <= 6; i++) await touch(page, 'move', 12, 200 - i * 8, 250 - i * 8);
+    await touch(page, 'down', 12, BX, BY);
+    for (let i = 1; i <= 6; i++) await touch(page, 'move', 12, BX - i * 12, BY - i * 12);
     await page.waitForTimeout(700);
-    await touch(page, 'up', 12, 150, 200);
+    await touch(page, 'up', 12, BX - 72, BY - 72);
     const p2 = await page.evaluate(() => window.__dd.debug());
     ok(p2.x < p1.x - 10 && p2.y < p1.y - 10, 'drag up-left moves up-left');
     // dash button (second finger while the joystick is held)
-    await touch(page, 'down', 13, 150, 260); await touch(page, 'move', 13, 190, 260);
+    await touch(page, 'down', 13, BX, BY); await touch(page, 'move', 13, BX + 60, BY);
     await page.waitForTimeout(1300);
     const d0 = await page.evaluate(() => window.__dd.debug());
     await touch(page, 'down', 14, L.dash.x * sc, L.dash.y * sc);
@@ -173,7 +179,7 @@ async function main() {
     await touch(page, 'up', 14, L.dash.x * sc, L.dash.y * sc);
     await page.waitForTimeout(400);
     const d2 = await page.evaluate(() => window.__dd.debug());
-    await touch(page, 'up', 13, 190, 260);
+    await touch(page, 'up', 13, BX + 60, BY);
     ok(d2.dashes === d0.dashes + 1, 'DASH button rolls (multi-touch with joystick held)', `${d0.dashes}->${d2.dashes}`);
     ok(d1.rolling, 'rolling state during dash');
     ok(d2.x - d0.x > 50, 'dash covers ground', (d2.x - d0.x).toFixed(0));
@@ -307,20 +313,20 @@ async function main() {
     await page.click('#set-dmg button[data-v="false"]');
     await page.click('#set-fps button[data-v="true"]');
     await page.click('#set-cap button[data-v="30"]');
-    await page.click('#set-joymode button[data-v="fixed"]');
+    await page.click('#set-joymode button[data-v="floating"]');
     await page.click('#set-lefty button[data-v="true"]');
     await page.$eval('#set-sfx', (e) => { e.value = '0.25'; e.dispatchEvent(new Event('input')); });
     await page.$eval('#set-joysize', (e) => { e.value = '1.2'; e.dispatchEvent(new Event('input')); });
     await page.click('#settings-back');
     await page.reload(); await page.waitForTimeout(600);
     const s1 = await page.evaluate(() => window.__dd.save.settings);
-    ok(s1.shake === 'off' && s1.damageNumbers === false && s1.showFps === true && s1.fpsCap === 30 && s1.joyMode === 'fixed' && s1.leftHanded === true && s1.sfx === 0.25 && s1.joySize === 1.2, 'settings persist across reload', JSON.stringify(s1));
+    ok(s1.shake === 'off' && s1.damageNumbers === false && s1.showFps === true && s1.fpsCap === 30 && s1.joyMode === 'floating' && s1.leftHanded === true && s1.sfx === 0.25 && s1.joySize === 1.2, 'settings persist across reload', JSON.stringify(s1));
     ok(fits.sh <= fits.ch + 40, 'settings fit the landscape screen (little/no scroll)', JSON.stringify(fits));
     // settings take effect in a run: left-handed dash on the left, fixed stick, 30fps cap
     await page.tap('#btn-play'); await page.waitForTimeout(1600);
     const lay = await page.evaluate(() => ({ dash: window.__dd.run.layout.dash, w: window.__dd.state.w, joyR: window.__dd.run.layout.joyR, fps: window.__dd.state.fps, mode: window.__dd.run.input.layout.mode }));
     ok(lay.dash.x < lay.w / 2, 'left-handed: dash moves to the left side');
-    ok(lay.joyR === 24 && lay.mode === 'fixed', 'joystick size + fixed mode applied', JSON.stringify(lay));
+    ok(lay.joyR === 53 && lay.mode === 'floating', 'joystick size + floating mode applied', JSON.stringify(lay));
     ok(lay.fps >= 24 && lay.fps <= 36, '30fps cap holds', String(lay.fps));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '18-lefty-fixed-fps.png') });
     // live change from the pause menu
@@ -372,7 +378,7 @@ async function main() {
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     ok(fname === `deadeye-save-${today}.json`, 'export file named deadeye-save-YYYY-MM-DD.json (local date)', fname);
     const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 2 && exp.exportedAt, 'export contains the save + metadata');
+    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 3 && exp.exportedAt, 'export contains the save + metadata');
     // change state, then import the exported file
     await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 5; window.__dd.Save.save(s); });
     const tmpf = path.join(os.tmpdir(), 'dd-import-' + Date.now() + '.json');
