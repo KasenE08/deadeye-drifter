@@ -1,7 +1,17 @@
 {
-  "version": "0.1.1",
+  "version": "0.2.0",
   "date": "2026-12-10",
   "changelog": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-10",
+      "notes": [
+        "First playable: Stage 1 desert fight. Coyotes, rattlesnakes, auto-firing revolver, dash roll",
+        "XP gems, gold coins, level ups, screen shake, hit-stop, damage numbers, 8-bit sounds",
+        "Title menu: Settings, Save Data (export/import file, 3 auto-backups, reset), How to Play, What's New, Credits",
+        "Pause menu, results screen, first-run hint"
+      ]
+    },
     {
       "version": "0.1.1",
       "date": "2026-12-10",

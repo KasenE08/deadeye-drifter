@@ -19,18 +19,23 @@
 </head>
 <body>
 <canvas id="bg"></canvas>
+<canvas id="game"></canvas>
 <div id="app">
   <div id="title">
     <div class="logo"><span>DEADEYE</span><span>DRIFTER</span></div>
-    <div class="sub">ART LOCKED: FRONTIER 16 · CORE RUN COMING IN PHASE 2</div>
-    <div class="menu">
-      <a class="px-btn primary" id="btn-gallery" href="gallery.html">ART GALLERY &gt;</a>
+    <button class="px-btn primary play" id="btn-play">PLAY</button>
+    <div class="menu-grid">
+      <button class="px-btn" id="btn-settings">SETTINGS</button>
+      <button class="px-btn" id="btn-save">SAVE DATA</button>
+      <button class="px-btn" id="btn-howto">HOW TO PLAY</button>
       <button class="px-btn" id="btn-news">WHAT'S NEW</button>
-      <button class="px-btn" id="btn-check">CHECK FOR UPDATES</button>
+      <button class="px-btn" id="btn-credits">CREDITS</button>
     </div>
+    <div class="stats" id="title-stats"></div>
   </div>
-  <div id="corner"><span id="ver">v—</span></div>
+  <div id="corner"><span id="ver">v—</span><button class="px-btn small-btn" id="btn-check">CHECK FOR UPDATES</button></div>
 </div>
+<div id="safe-probe"></div>
 <div id="rotate"><canvas id="rotate-cv" width="48" height="40"></canvas><p>ROTATE YOUR PHONE</p><small>Deadeye Drifter plays in landscape</small></div>
 <div id="modal-root"></div>
 <script type="module" src="js/main.js"></script>

@@ -6,15 +6,25 @@ html, body {
 }
 body { position: fixed; inset: 0; font-family: 'Pixelify Sans', monospace; }
 #bg { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+#game { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; display: none; touch-action: none; }
+body.in-run #game { display: block; }
+body.in-run #bg, body.in-run #app { display: none; }
 #app { position: absolute; inset: 0; padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
-#title { position: absolute; left: calc(var(--safe-l) + 24px); top: calc(var(--safe-t) + 18px); display: flex; flex-direction: column; gap: 10px; }
+#title { position: absolute; left: calc(var(--safe-l) + 24px); top: calc(var(--safe-t) + 16px); display: flex; flex-direction: column; gap: 12px; animation: fadein .25s steps(4); }
+#title .play { font-size: 20px; padding: 16px 28px 15px; align-self: flex-start; animation: playpulse 1.6s steps(2) infinite; }
+@keyframes playpulse { 50% { filter: brightness(1.12); } }
+.menu-grid { display: grid; grid-template-columns: repeat(3, auto); gap: 10px; justify-content: start; }
+.menu-grid .px-btn { font-size: 10px; padding: 10px 10px 9px; min-height: 34px; }
+.stats { font-family: 'Press Start 2P', monospace; font-size: 8px; color: #fff4dc; text-shadow: 2px 2px 0 #1a0f0a; line-height: 1.6; }
+#safe-probe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 .logo { font-family: 'Press Start 2P', monospace; font-size: clamp(22px, 6.2vh, 44px); line-height: 1.15; color: #f2b636; display: flex; flex-direction: column;
   text-shadow: 3px 3px 0 #7d1f18, 6px 6px 0 #1a0f0a; letter-spacing: 2px; }
 .logo span:last-child { color: #f1dfb8; padding-left: 0.6em; }
 .sub { font-family: 'Press Start 2P', monospace; font-size: 9px; color: #fff4dc; text-shadow: 2px 2px 0 #1a0f0a; }
 .menu { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; margin-top: 6px; }
 .menu .px-btn { text-decoration: none; display: inline-block; }
-#corner { position: absolute; right: calc(var(--safe-r) + 10px); bottom: calc(var(--safe-b) + 8px); font-family: 'Press Start 2P', monospace; font-size: 9px; color: #fff4dc; text-shadow: 2px 2px 0 #1a0f0a; }
+#corner { position: absolute; right: calc(var(--safe-r) + 10px); bottom: calc(var(--safe-b) + 8px); font-family: 'Press Start 2P', monospace; font-size: 9px; color: #fff4dc; text-shadow: 2px 2px 0 #1a0f0a; display: flex; align-items: center; gap: 10px; }
 #rotate { display: none; position: fixed; inset: 0; z-index: 100; background: #140b08; color: #f1dfb8; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
 #rotate canvas { width: 192px; height: 160px; image-rendering: pixelated; }
 #rotate p { font-family: 'Press Start 2P', monospace; font-size: 14px; margin: 0; color: #f2b636; text-shadow: 2px 2px 0 #7d1f18; }

@@ -2,7 +2,7 @@
 // Everything lives in localStorage. Never throws on bad data: falls back to
 // backups, then to a fresh save.
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -28,6 +28,11 @@ export function defaultSave(now = Date.now()) {
     updatedAt: now,
     lastSeenVersion: null,
     settings: defaultSettings(),
+    profile: { rank: 1, rankXp: 0 },
+    currency: { gold: 0, nuggets: 0 },
+    records: { bestBounty: 0, bestStage: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0 },
+    tutorial: { firstRunDone: false },
+    run: null, // in-progress run snapshot (Phase 3)
   };
 }
 
@@ -35,6 +40,9 @@ export function defaultSave(now = Date.now()) {
 const MIGRATIONS = {
   // 1: from pre-schema (0) data
   1: (d) => ({ ...defaultSave(d.createdAt || Date.now()), ...d, schema: 1 }),
+  // 2: adds profile / currency / records / tutorial / run (filled from defaults by fillDefaults).
+  //    v1 had no gameplay, so the first run still plays.
+  2: (d) => ({ ...d }),
 };
 
 function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
