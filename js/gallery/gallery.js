@@ -11,6 +11,7 @@ import * as SP from '../data/sprites.js';
 import { el } from '../ui/dom.js';
 import { initUpdates } from '../update.js';
 import { APP_VERSION } from '../version.js';
+import { ART_STYLE_ID } from '../data/art.js';
 
 const views = []; // {canvas, ctx, visible, draw(t, dt)}
 
@@ -109,6 +110,7 @@ function buildSection(st) {
   const sw = (st.swatches || [u.frame, u.frameHi, u.fill, u.fill2, u.text, u.accent, ...st.rarity]).map((c) => el('i', { style: { background: c } }));
   sec.appendChild(el('header', { class: 'dir-head' }, [
     el('div', { class: 'dir-num' }, String(st.num).padStart(2, '0')),
+    st.id === ART_STYLE_ID ? el('div', { class: 'chosen' }, 'CHOSEN') : null,
     el('div', { class: 'dir-title' }, [el('h2', {}, st.name), el('div', { class: 'dir-tag' }, st.tag), el('p', {}, st.desc)]),
     el('div', { class: 'swatches' }, sw),
   ]));
@@ -164,10 +166,10 @@ function main() {
   root.appendChild(el('div', { class: 'top' }, [
     el('a', { href: './', class: 'back' }, '< BACK'),
     el('h1', {}, 'ART DIRECTIONS'),
-    el('div', { class: 'nav' }, STYLES.map((s) => el('a', { href: '#dir-' + s.id, title: s.name }, String(s.num)))),
+    el('div', { class: 'nav' }, STYLES.map((s) => el('a', { href: '#dir-' + s.id, title: s.name, class: s.id === ART_STYLE_ID ? 'on' : null }, String(s.num)))),
     el('span', { class: 'ver' }, 'v' + APP_VERSION),
   ]));
-  root.appendChild(el('p', { class: 'intro' }, 'Ten pixel-art directions for Deadeye Drifter. Every sprite, tile and panel below is drawn in code from the same pixel maps, re-shaded and re-graded per style. Pick one (or a mix) and tell Claude.'));
+  root.appendChild(el('p', { class: 'intro' }, 'Ten pixel-art directions for Deadeye Drifter, all drawn in code from the same pixel maps. Locked choice: #3 FRONTIER 16, standard proportions. The rest stay here for reference.'));
   for (const st of STYLES) {
     const sec = buildSection(st);
     root.appendChild(sec);

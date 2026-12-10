@@ -1,7 +1,15 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "date": "2026-12-10",
   "changelog": [
+    {
+      "version": "0.1.1",
+      "date": "2026-12-10",
+      "notes": [
+        "Art direction locked: Frontier 16 (rich 16-bit), standard proportions",
+        "Gallery marks the chosen style; other 9 kept for reference"
+      ]
+    },
     {
       "version": "0.1.0",
       "date": "2026-12-10",

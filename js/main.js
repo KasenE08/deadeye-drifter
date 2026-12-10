@@ -4,7 +4,7 @@ import { APP_VERSION } from './version.js';
 import { initUpdates, checkForUpdate, fetchVersionInfo, notesSince, updateState, flushDeferred } from './update.js';
 import * as Save from './meta/save.js';
 import { el, modal, toast } from './ui/dom.js';
-import { styleById } from './data/styles.js';
+import { ART } from './data/art.js';
 import { Vista, SETTINGS } from './gallery/scenes.js';
 import { buildSprite, ctx2d } from './engine/pixel.js';
 import { PHONE } from './data/sprites.js';
@@ -62,7 +62,7 @@ async function showWhatsNew() {
 function startBackdrop() {
   const cv = document.getElementById('bg');
   const cx = ctx2d(cv);
-  const style = styleById('snes');
+  const style = ART;
   let vista = null, idx = 0, built = '';
   const resize = () => {
     const scale = Math.max(1, Math.floor(window.innerHeight / 180));
@@ -87,7 +87,7 @@ function startBackdrop() {
 function drawRotate() {
   const cv = document.getElementById('rotate-cv');
   const cx = ctx2d(cv);
-  const st = styleById('snes');
+  const st = ART;
   const p = buildSprite(PHONE.portrait, st, { key: 'phone-p' });
   const l = buildSprite(PHONE.landscape, st, { key: 'phone-l' });
   let f = 0;
