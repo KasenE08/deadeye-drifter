@@ -442,8 +442,10 @@ export class Run {
     this.spawnT -= dt;
     if (this.spawnT > 0) return;
     const k = Math.min(1, elapsed / S.time);
+    const cap = Math.round(S.alive[0] + (S.alive[1] - S.alive[0]) * k);
+    if (this.enemies.n >= cap) { this.spawnT = 0.15; return; }
     this.spawnT = (S.interval[0] + (S.interval[1] - S.interval[0]) * k) * gentle;
-    const group = (elapsed < 3 ? 2 : 1) + Math.floor(elapsed / 12) + (this.r() < 0.35 ? 1 : 0);
+    const group = Math.min(cap - this.enemies.n, (elapsed < 2 ? 2 : 1) + (elapsed > 25 && this.r() < 0.3 ? 1 : 0));
     const a = this.r() * 6.28;
     for (let i = 0; i < group; i++) {
       const type = elapsed > S.snakeFrom && this.r() < S.snakeChance ? 'snake' : 'coyote';

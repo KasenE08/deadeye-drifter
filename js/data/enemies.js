@@ -38,12 +38,13 @@ export const STAGE1 = {
   label: 'FIGHT',
   time: 40,
   world: { w: 960, h: 640 },
-  maxEnemies: 60,
-  interval: [0.8, 0.3],      // spawn interval start -> end
+  maxEnemies: 60,            // pool safety cap (never reached in Stage 1)
+  alive: [7, 14],            // max enemies alive at once, ramps start -> end of stage
+  interval: [0.85, 0.55],      // spawn interval start -> end
   snakeFrom: 8,               // seconds before snakes appear
   snakeChance: 0.25,
   packAt: 20,                 // mid-stage coyote pack
-  packSize: 9,
+  packSize: 7,               // the pack may briefly go over the alive cap
 };
 
 /** XP needed to go from level L to L+1 (fast early levels). */

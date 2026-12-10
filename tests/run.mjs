@@ -445,14 +445,37 @@ async function main() {
     const perf = await page.evaluate(() => {
       const r = window.__dd.run;
       window.__dd.pause(); // stop the live loop; drive frames by hand
-      r.timeLeft = 30; // later, busier spawn curve
+      r.timeLeft = 30;
+      for (let i = 0; i < 50; i++) r.spawn(i % 5 ? 'coyote' : 'snake', i / 50 * 6.28); // stress crowd, well above Stage 1 numbers
       const cv = document.createElement('canvas'); cv.width = 426; cv.height = 197; const cx = cv.getContext('2d');
-      let max = 0; const t0 = performance.now();
-      for (let i = 0; i < 900; i++) { const a = performance.now(); r.update(1 / 60); r.draw(cx, 60); max = Math.max(max, performance.now() - a); }
-      return { avg: (performance.now() - t0) / 900, max, enemies: r.enemies.n, parts: r.parts.n, kills: r.kills };
+      let max = 0, peak = 0; const t0 = performance.now();
+      for (let i = 0; i < 600; i++) { const a = performance.now(); r.update(1 / 60); r.draw(cx, 60); peak = Math.max(peak, r.enemies.n); max = Math.max(max, performance.now() - a); }
+      return { avg: (performance.now() - t0) / 600, max, peak };
     });
-    ok(perf.avg < 6, `update+draw avg ${perf.avg.toFixed(2)}ms/frame (${perf.enemies} enemies, ${perf.parts} particles)`);
-    ok(perf.kills >= 10, 'busy fight while measuring', String(perf.kills));
+    ok(perf.avg < 6, `stress: update+draw avg ${perf.avg.toFixed(2)}ms/frame with ${perf.peak} enemies`);
+    // Stage 1 crowd size: simulate whole runs (god mode), count enemies on screen
+    const dens = await page.evaluate(async () => {
+      const { Run } = await import('/js/run/run.js');
+      let maxOn = 0, early = 0, kills = 0;
+      for (let seed = 1; seed <= 3; seed++) {
+        const r = new Run({ settings: window.__dd.save.settings, firstRun: false, onEnd() {}, seed });
+        r.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 });
+        const ax = { x: 0, y: 0 }; let t = 0;
+        r.input = { axis: () => ax, takeDash: () => false, joy: {}, lastKeyboard: 0 };
+        r.p.inv = 1e9;
+        while (!r.ended && t < 45) {
+          ax.x = Math.cos(t * 0.8); ax.y = Math.sin(t * 0.8);
+          r.update(1 / 60); t += 1 / 60;
+          let on = 0; for (let i = 0; i < r.enemies.n; i++) { const e = r.enemies.items[i]; const sx = e.x - r.cam.x, sy = e.y - r.cam.y; if (e.hp > 0 && sx > -8 && sx < 434 && sy > -8 && sy < 205) on++; }
+          maxOn = Math.max(maxOn, on); if (r.timeLeft > 30) early = Math.max(early, on);
+        }
+        kills += r.kills;
+      }
+      return { maxOn, early, kills: kills / 3 };
+    });
+    ok(dens.maxOn <= 16, 'Stage 1: never more than ~15 enemies on screen', String(dens.maxOn));
+    ok(dens.early >= 2, 'Stage 1: action from the first seconds', String(dens.early));
+    ok(dens.kills >= 25, 'Stage 1: plenty to shoot (25+ kills a run)', String(dens.kills));
     await ctx.close();
   }
   /* ---------------- portrait ---------------- */

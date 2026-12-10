@@ -1,7 +1,15 @@
 {
-  "version": "0.2.1",
+  "version": "0.2.2",
   "date": "2026-12-10",
   "changelog": [
+    {
+      "version": "0.2.2",
+      "date": "2026-12-10",
+      "notes": [
+        "Stage 1 calmed down: at most ~13 enemies on screen (was 40-60 late in the stage)",
+        "Spawns ramp gently; coyote pack is 7 instead of 9"
+      ]
+    },
     {
       "version": "0.2.1",
       "date": "2026-12-10",
