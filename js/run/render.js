@@ -4,6 +4,7 @@ import * as SP from '../data/sprites.js';
 import { drawSprite, silhouette, flipped, makeCanvas, ctx2d } from '../engine/pixel.js';
 import { glow } from '../engine/fx.js';
 import { drawText, textWidth } from '../engine/font.js';
+import { itemName as SP_NAME } from '../data/loot.js';
 
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 function disc(cx, x, y, r, c) { cx.fillStyle = c; for (let dy = -r; dy <= r; dy++) { const hw = Math.floor(Math.sqrt(r * r - dy * dy) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
@@ -30,12 +31,14 @@ export const RENDER = {
     cx.globalAlpha = 1;
 
     this.drawMarks(cx, camX, camY);
+    if (this.venom.n) this.drawVenom(cx, camX, camY);
     this.drawHazards(cx, camX, camY, false);
 
     // y-sorted list
     const rl = this.rl; rl.length = 0;
     for (const pr of this.props) { const sx = pr.x - camX, sy = pr.y - camY; if (sx > -24 && sx < W + 24 && sy > -4 && sy < H + 30) rl.push(pr); }
     for (let i = 0; i < this.pickups.n; i++) rl.push(this.pickups.items[i]);
+    for (let i = 0; i < this.drops.length; i++) rl.push(this.drops[i]);
     for (let i = 0; i < this.enemies.n; i++) rl.push(this.enemies.items[i]);
     rl.push(p);
     rl.sort(byY);
@@ -44,6 +47,7 @@ export const RENDER = {
       if (o === p) this.drawPlayer(cx, camX, camY);
       else if (o.kind === 'prop') { const x = o.x - camX, y = o.y - camY; cx.globalAlpha = 0.22; R(cx, x - (o.spr.w >> 1) + 1, y - 2, o.spr.w - 2, 2, C.shadow); cx.globalAlpha = 1; drawSprite(cx, o.spr, x, y); }
       else if (o.def) this.drawEnemy(cx, o, camX, camY);
+      else if (o.kind === 'item') this.drawDrop(cx, o, camX, camY);
       else this.drawPickup(cx, o, camX, camY);
     }
     // flying stuff (vultures above everything on the ground)
@@ -63,7 +67,20 @@ export const RENDER = {
       const l = Math.hypot(b.vx, b.vy), ux = b.vx / l, uy = b.vy / l;
       R(cx, x - ux * 4 - 1, y - uy * 4 - 1, 2, 2, C.bulletTail);
       R(cx, x - ux * 2 - 1, y - uy * 2 - 1, 2, 2, C.bullet);
-      R(cx, x - 1, y - 1, b.crit ? 3 : 2, b.crit ? 3 : 2, b.crit ? C.white : C.bullet);
+      if (b.big) { R(cx, x - ux * 6 - 1, y - uy * 6 - 1, 2, 2, C.bulletTail); R(cx, x - 2, y - 2, 4, 4, C.ink); R(cx, x - 1, y - 1, 3, 3, b.crit ? C.white : C.gold); }
+      else R(cx, x - 1, y - 1, b.crit ? 3 : 2, b.crit ? 3 : 2, b.crit ? C.white : C.bullet);
+    }
+    // chain lightning
+    for (let i = 0; i < this.bolts.n; i++) {
+      const g = this.bolts.items[i], n = 6;
+      let px = g.x0 - camX, py = g.y0 - camY;
+      for (let k = 1; k <= n; k++) {
+        const t = k / n, jx = k < n ? (this.r() - 0.5) * 8 : 0, jy = k < n ? (this.r() - 0.5) * 8 : 0;
+        const nx = g.x0 + (g.x1 - g.x0) * t - camX + jx, ny = g.y0 + (g.y1 - g.y0) * t - camY + jy;
+        const steps = Math.max(1, Math.ceil(Math.hypot(nx - px, ny - py)));
+        for (let q = 0; q <= steps; q++) { const xx = px + (nx - px) * q / steps, yy = py + (ny - py) * q / steps; R(cx, xx, yy, 1, 1, ((this.t * 30) | 0) % 2 ? C.white : C.gemC); }
+        px = nx; py = ny;
+      }
     }
     // particles + flashes
     for (let i = 0; i < this.parts.n; i++) { const q = this.parts.items[i]; const s = q.life / q.max > 0.4 ? q.s : 1; R(cx, q.x - camX, q.y - camY, s, s, q.c); }
@@ -81,8 +98,8 @@ export const RENDER = {
       const n = this.nums.items[i], k = 1 - n.life / 0.8;
       const pop = n.crit && k < 0.18 ? 2 : 1;
       const y = n.y - camY - k * 16 - (k < 0.12 ? (0.12 - k) * 30 : 0);
-      const color = n.heal ? C.xp : n.hurt ? C.hp : n.crit ? C.gold : C.white;
-      const txt = n.heal ? '+' + n.v : n.hurt ? '-' + n.v : String(n.v);
+      const color = n.txt ? C.white : n.heal ? C.xp : n.hurt ? C.hp : n.crit ? C.gold : C.white;
+      const txt = n.txt || (n.heal ? '+' + n.v : n.hurt ? '-' + n.v : String(n.v));
       if (n.life < 0.15 && ((n.life * 40) | 0) % 2) continue;
       drawText(cx, txt, n.x - camX, y, { align: 'c', color, outline: C.ink, scale: pop });
     }
@@ -99,6 +116,7 @@ export const RENDER = {
     this.drawHUD(cx);
     this.drawControls(cx);
     this.drawBanner(cx);
+    this.drawLootMsg(cx);
     this.drawHint(cx);
     if (fps) drawText(cx, fps + ' FPS', this.safe.l + 12, this.safe.t + 21, { font: 'small', color: C.txt, outline: C.ink });
   },
@@ -242,6 +260,51 @@ export const RENDER = {
     }
   },
 
+  /** Loot on the ground: rarity light beam, bobbing icon, sparkles. */
+  drawDrop(cx, d, camX, camY) {
+    const x = Math.round(d.x - camX), y = Math.round(d.y - camY), it = d.it, C = this.col;
+    if (x < -30 || x > this.w + 30 || y < -80 || y > this.h + 30) return;
+    const col = this.st.rarity[it.rarity], rr = it.rarity + (it.uniq ? 1 : 0);
+    const bh = 26 + rr * 12, bw = rr >= 3 ? 5 : 3, pulse = 0.25 + Math.sin(this.t * 5 + d.x) * 0.08;
+    glow(cx, this.st, x, y - 2, 10 + rr * 3, col, 0.55 + pulse);
+    cx.globalAlpha = pulse; R(cx, x - (bw >> 1), y - bh, bw, bh, col);
+    cx.globalAlpha = pulse * 0.6; R(cx, x - (bw >> 1) - 2, y - bh * 0.7, bw + 4, bh * 0.7, col);
+    cx.globalAlpha = 0.35; ellipse(cx, x, y, 8, 3, C.shadow); cx.globalAlpha = 1;
+    const bob = Math.round(Math.sin(this.t * 4 + d.x) * 1.5);
+    drawSprite(cx, d.spr, x, y - Math.round(d.h) + bob);
+    if (((this.t * 3 + d.x) | 0) % 5 === 0) { R(cx, x + 5, y - 17 + bob, 1, 3, C.white); R(cx, x + 4, y - 16 + bob, 3, 1, C.white); }
+  },
+  drawStar(cx, x, y) {
+    const C = this.col;
+    R(cx, x - 1, y - 3, 3, 7, C.gold); R(cx, x - 3, y - 1, 7, 3, C.gold); R(cx, x, y - 4, 1, 9, C.gold); R(cx, x - 4, y, 9, 1, C.gold); R(cx, x, y, 1, 1, C.white);
+    R(cx, x + 3, y - 6, 1, 1, C.white); R(cx, x + 5, y - 9, 1, 1, C.gold);
+  },
+  drawVenom(cx, camX, camY) {
+    const V = this.venom;
+    for (let i = 0; i < V.n; i++) {
+      const v = V.items[i], k = Math.min(1, v.life / 0.6);
+      cx.globalAlpha = 0.5 * k; ellipse(cx, Math.round(v.x - camX), Math.round(v.y - camY), 4, 2, '#5a8a2a');
+      cx.globalAlpha = 0.7 * k; R(cx, Math.round(v.x - camX) - 1, Math.round(v.y - camY), 2, 1, '#8fbf58');
+    }
+    cx.globalAlpha = 1;
+  },
+  /** "Picked up" toast under the HUD, coloured by rarity. */
+  drawLootMsg(cx) {
+    const m = this.lootMsg; if (!m) return;
+    const C = this.col, it = m.it, col = this.st.rarity[it.rarity];
+    const a = m.t < 1.8 ? 1 : 1 - (m.t - 1.8) / 0.4;
+    const y = this.h - this.safe.b - 44 + (m.t < 0.15 ? (0.15 - m.t) * 60 : 0); // bottom-centre, clear of the stage banners
+    cx.globalAlpha = Math.max(0, a);
+    const name = SP_NAME(it), tag = (it.uniq ? 'UNIQUE ' : '') + ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'][it.rarity];
+    const tw = Math.max(textWidth(name), textWidth(tag, 'small')) + 36;
+    R(cx, this.w / 2 - tw / 2, y - 3, tw, 22, C.ink); R(cx, this.w / 2 - tw / 2, y - 3, tw, 1, col); R(cx, this.w / 2 - tw / 2, y + 18, tw, 1, col);
+    drawText(cx, name, this.w / 2 + 9, y, { align: 'c', color: col, outline: C.ink });
+    drawText(cx, tag, this.w / 2 + 9, y + 10, { align: 'c', font: 'small', color: C.txt, outline: C.ink });
+    if (!m.spr) m.spr = this.itemSprite(it);
+    cx.drawImage(m.spr.c, Math.round(this.w / 2 - tw / 2 + 2), Math.round(y - 2));
+    cx.globalAlpha = 1;
+  },
+
   drawPickup(cx, k, camX, camY) {
     const x = k.x - camX, y = k.y - camY + Math.round(Math.sin(k.t * 7 + k.x) * 1);
     if (x < -8 || x > this.w + 8 || y < -8 || y > this.h + 8) return;
@@ -286,6 +349,7 @@ export const RENDER = {
       }
       x = Math.round(x - camX); y = Math.round(y - camY);
       if (x < -20 || x > this.w + 20 || y < -30 || y > this.h + 20) continue;
+      if (z.kind === 'star') { this.drawStar(cx, x, y - 4); continue; }
       drawSprite(cx, this.spr.dyn, x, y);
       if (!flying && ((this.t * 20) | 0) % 2) { R(cx, x + 1, y - 7, 1, 1, this.col.white); R(cx, x + 2, y - 8, 1, 1, this.col.gold); }
     }

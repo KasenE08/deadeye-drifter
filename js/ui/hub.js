@@ -1,0 +1,203 @@
+// The hub (after PLAY): top bar + side tabs. TRAIL (ride out / continue,
+// what's next) and GEAR (paper doll, saddlebag, compare, equip, scrap).
+// Upgrades / Crates / Pass / Shop show as locked tabs until their phases.
+// Also the Unique Codex screen.
+import { el } from './dom.js';
+import { screen, confirmBox } from './screens.js';
+import { sfx } from '../engine/audio.js';
+import { BOSSES, BIOME_NAMES, biomeFor, bossFor, bountyReward, bountyScale } from '../data/enemies.js';
+import { computeStats } from '../data/perks.js';
+import { SLOTS, SLOT_NAMES, UNIQUES } from '../data/loot.js';
+import { RARITY } from '../data/rarity.js';
+import * as Gear from '../meta/gear.js';
+import { tile, emptyTile, detail, cowboyCanvas, iconCanvas, silhouetteCanvas, RCOL } from './gearui.js';
+import { scrapValue } from '../data/loot.js';
+
+let app = null;
+let tab = 'trail';
+let sel = null;          // {from:'bag', id} | {from:'eq', slot}
+let sortBy = 'rarity';   // rarity | slot
+
+export function initHub(a) { app = a; }
+
+const TABS = [
+  ['trail', 'TRAIL'], ['gear', 'GEAR'], ['upgrades', 'UPGRADES', true], ['crates', 'CRATES', true], ['pass', 'PASS', true], ['shop', 'SHOP', true],
+];
+
+export function openHub(which) {
+  if (which) tab = which;
+  document.getElementById('hub')?.remove();
+  const node = el('div', { class: 'screen hub', id: 'hub' });
+  document.body.appendChild(node);
+  renderHub();
+  return node;
+}
+export function closeHub() { document.getElementById('hub')?.remove(); }
+export function refreshHub() { if (document.getElementById('hub')) renderHub(); }
+
+function renderHub() {
+  const node = document.getElementById('hub'); if (!node) return;
+  const s = app.save;
+  const newN = Gear.newCount(s);
+  node.replaceChildren(el('div', { class: 'hub-shell' }, [
+    el('div', { class: 'hub-top' }, [
+      el('div', { class: 'hub-brand' }, 'DEADEYE DRIFTER'),
+      el('div', { class: 'hub-wallet' }, [el('span', { class: 'hw-gold', id: 'hub-gold' }, '$' + s.currency.gold), el('span', { class: 'hw-lv' }, 'BOUNTY LV ' + s.progress.bounty)]),
+      el('button', { class: 'px-btn small-btn', id: 'hub-menu', onClick: () => { sfx('back'); closeHub(); app.toTitle(); } }, 'MENU'),
+    ]),
+    el('div', { class: 'hub-main' }, [
+      el('nav', { class: 'hub-tabs' }, TABS.map(([id, label, locked]) => el('button', {
+        class: 'hub-tab' + (tab === id ? ' on' : '') + (locked ? ' locked' : ''), id: 'hub-tab-' + id,
+        onClick: () => { if (locked) { sfx('deny'); return; } sfx('click'); tab = id; sel = null; renderHub(); },
+      }, [el('span', {}, label), locked ? el('small', {}, 'SOON') : null, id === 'gear' && newN ? el('i', { class: 'tab-dot' }, String(newN)) : null]))),
+      el('div', { class: 'px-panel hub-content', id: 'hub-content' }, tab === 'gear' ? gearTab() : trailTab()),
+    ]),
+  ]));
+}
+
+/* ---------------- TRAIL ---------------- */
+function trailTab() {
+  const s = app.save, B = s.progress.bounty, run = s.run, sc = bountyScale(B);
+  const boss = BOSSES[bossFor(run ? run.B : B)];
+  const S = computeStats([], s.gear.equipped);
+  const left = el('div', { class: 'trail-card' }, [
+    el('div', { class: 'tc-b' }, run ? `BOUNTY ${run.B}` : `BOUNTY ${B}`),
+    el('div', { class: 'tc-biome' }, BIOME_NAMES[biomeFor(run ? run.B : B)] + (bountyScale(run ? run.B : B).mostWanted ? ' · MOST WANTED' : '')),
+    el('div', { class: 'tc-wanted' }, [el('span', {}, 'WANTED'), el('b', {}, boss.name)]),
+    el('div', { class: 'tc-reward' }, `REWARD $${bountyReward(run ? run.B : B)}` + (sc.mostWanted && !run ? ' · 2X LOOT FROM THE BOSS' : '')),
+    run ? el('div', { class: 'run-info', id: 'run-info' }, [
+      el('span', {}, `RUN SAVED: STAGE ${run.index + 1}/5 · $${run.build.gold} · ${(run.build.loot || []).length} ITEMS`),
+    ]) : null,
+    el('div', { class: 'tc-btns' }, [
+      el('button', { class: 'px-btn primary big play', id: 'btn-ride', onClick: () => { sfx('click'); closeHub(); app.startRun({ resume: !!app.save.run }); } }, run ? 'CONTINUE' : 'RIDE OUT'),
+      run ? el('button', { class: 'px-btn small-btn danger', id: 'btn-abandon', onClick: () => app.abandonSaved().then(() => renderHub()) }, 'ABANDON') : null,
+    ]),
+  ]);
+  const right = el('div', { class: 'trail-side' }, [
+    el('div', { class: 'doll-mini' }, [cowboyCanvas(s.gear.equipped, 4)]),
+    el('div', { class: 'kv small-kv' }, statKV(S)),
+    el('button', { class: 'px-btn small-btn', id: 'hub-codex', onClick: () => { sfx('click'); openCodex(); } }, `CODEX ${Gear.codexCount(s)}/${UNIQUES.length}`),
+  ]);
+  return el('div', { class: 'trail-tab' }, [left, right]);
+}
+
+function dpsOf(S) {
+  const per = S.damage * S.dmgMult * S.pellets * (1 + S.crit * (S.critMult - 1));
+  return Math.round(per * S.cylinder / (S.cylinder * S.interval + S.reload));
+}
+function statKV(S) {
+  return [
+    el('span', {}, 'DPS'), el('b', { id: 'stat-dps' }, String(dpsOf(S))),
+    el('span', {}, 'Max HP'), el('b', { id: 'stat-hp' }, String(S.maxHp)),
+    el('span', {}, 'Crit'), el('b', {}, Math.round(S.crit * 100) + '%'),
+    el('span', {}, 'Speed'), el('b', {}, Math.round(S.speed / 74 * 100) + '%'),
+    el('span', {}, 'Luck'), el('b', {}, String(Math.round(S.luck * 10) / 10)),
+    el('span', {}, 'Gold'), el('b', {}, '+' + Math.round((S.goldMult - 1) * 100) + '%'),
+  ];
+}
+
+/* ---------------- GEAR ---------------- */
+function sortedBag(s) {
+  const order = (it) => SLOTS.indexOf(it.slot);
+  return s.gear.bag.slice().sort((a, b) => sortBy === 'slot'
+    ? order(a) - order(b) || b.rarity - a.rarity || b.ilvl - a.ilvl
+    : b.rarity - a.rarity || (b.uniq ? 1 : 0) - (a.uniq ? 1 : 0) || order(a) - order(b) || b.ilvl - a.ilvl);
+}
+
+function gearTab() {
+  const s = app.save, locked = !!s.run, eq = s.gear.equipped;
+  const S = computeStats([], eq);
+  // paper doll
+  const slotTile = (slot) => eq[slot]
+    ? tile(eq[slot], { id: 'eq-' + slot, selected: sel && sel.from === 'eq' && sel.slot === slot, onClick: () => { sfx('click'); sel = { from: 'eq', slot }; renderHub(); } })
+    : emptyTile(slot, { id: 'eq-' + slot, onClick: () => { sfx('click'); sel = { from: 'eq', slot }; renderHub(); } });
+  const doll = el('div', { class: 'doll' }, [
+    el('div', { class: 'doll-col' }, ['hat', 'duster', 'boots'].map((k) => el('div', { class: 'doll-slot' }, [slotTile(k)]))),
+    el('div', { class: 'doll-fig' }, [cowboyCanvas(eq, 4)]),
+    el('div', { class: 'doll-col' }, ['gun', 'charm'].map((k) => el('div', { class: 'doll-slot' }, [slotTile(k)]))),
+  ]);
+  const left = el('div', { class: 'gear-left' }, [doll, el('div', { class: 'kv small-kv' }, statKV(S))]);
+
+  // saddlebag grid
+  const bag = sortedBag(s);
+  const cells = [];
+  for (const it of bag) cells.push(tile(it, { id: 'bag-' + it.id, selected: sel && sel.from === 'bag' && sel.id === it.id, small: true, onClick: () => {
+    sfx('click'); sel = { from: 'bag', id: it.id };
+    if (it.isNew) { Gear.markSeen(s, it.id); app.persist(); }
+    renderHub();
+  } }));
+  for (let i = bag.length; i < s.gear.cap; i++) cells.push(el('div', { class: 'item-tile blank small' }));
+  const mid = el('div', { class: 'gear-mid' }, [
+    el('div', { class: 'bag-head' }, [
+      el('b', { id: 'bag-count' }, `SADDLEBAG ${bag.length}/${s.gear.cap}`),
+      el('button', { class: 'px-btn small-btn', id: 'bag-sort', onClick: () => { sfx('click'); sortBy = sortBy === 'rarity' ? 'slot' : 'rarity'; renderHub(); } }, 'SORT: ' + sortBy.toUpperCase()),
+    ]),
+    el('div', { class: 'bag-cells', id: 'bag-cells' }, cells),
+    el('div', { class: 'bag-foot' }, [el('span', {}, 'SCRAP ALL BELOW'), ...[1, 2, 3].map((r) => {
+      const b = el('button', { class: 'px-btn small-btn rar-btn', id: 'scrap-below-' + r, disabled: locked || null, onClick: () => scrapBelow(r) }, RARITY[r]);
+      b.style.setProperty('--rc', RCOL(r));
+      return b;
+    })]),
+  ]);
+
+  // detail
+  let right;
+  const cur = sel && (sel.from === 'eq' ? eq[sel.slot] : s.gear.bag.find((x) => x.id === sel.id));
+  if (!cur) {
+    right = el('div', { class: 'gear-right empty' }, [el('div', { class: 'muted' }, sel && sel.from === 'eq' ? `No ${SLOT_NAMES[sel.slot].toLowerCase()} equipped. Find one on the trail.` : 'Tap an item to see its stats and compare it with what you wear.'),
+      locked ? el('div', { class: 'det-note' }, 'RUN IN PROGRESS: finish or abandon it to change gear.') : null]);
+  } else if (sel.from === 'eq') {
+    right = el('div', { class: 'gear-right' }, [detail(cur, undefined, {
+      note: locked ? 'RUN IN PROGRESS: gear is locked.' : null,
+      actions: cur.slot !== 'gun' ? [el('button', { class: 'px-btn small-btn', id: 'gear-unequip', disabled: locked || s.gear.bag.length >= s.gear.cap || null, onClick: () => {
+        if (Gear.unequip(s, cur.slot)) { sfx('equip'); app.persist(); sel = null; renderHub(); } else sfx('deny');
+      } }, 'TAKE OFF')] : [],
+    })]);
+  } else {
+    right = el('div', { class: 'gear-right' }, [detail(cur, eq[cur.slot] || null, {
+      note: locked ? 'RUN IN PROGRESS: gear is locked.' : null,
+      actions: [
+        el('button', { class: 'px-btn primary', id: 'gear-equip', disabled: locked || null, onClick: () => { if (Gear.equip(s, cur.id)) { sfx('equip'); app.persist(); sel = { from: 'eq', slot: cur.slot }; renderHub(); } } }, 'EQUIP'),
+        el('button', { class: 'px-btn small-btn danger', id: 'gear-scrap', disabled: locked || null, onClick: () => scrapOne(cur) }, `SCRAP $${scrapValue(cur)}`),
+      ],
+    })]);
+  }
+  return el('div', { class: 'gear-tab' }, [left, mid, right]);
+}
+
+async function scrapOne(it) {
+  const s = app.save;
+  if (it.rarity >= 3 || it.uniq) {
+    const ok = await confirmBox({ id: 'scrap-confirm', title: 'SCRAP IT?', text: `${it.uniq ? 'A Unique! ' : ''}Scrap for $${scrapValue(it)}?`, ok: 'SCRAP', danger: true });
+    if (!ok) return;
+  }
+  const g = Gear.scrap(s, it.id);
+  if (g) { sfx('scrap'); app.persist(); sel = null; renderHub(); }
+}
+async function scrapBelow(r) {
+  const s = app.save, pv = Gear.scrapBelowPreview(s, r);
+  if (!pv.n) { sfx('deny'); return; }
+  const ok = await confirmBox({ id: 'scrapall-confirm', title: 'SCRAP ALL?', text: `Scrap ${pv.n} item${pv.n === 1 ? '' : 's'} below ${RARITY[r]} for $${pv.gold}? Uniques and equipped gear are kept.`, ok: 'SCRAP', danger: true });
+  if (!ok) return;
+  Gear.scrapBelow(s, r);
+  sfx('scrap'); app.persist(); sel = null; renderHub();
+}
+
+/* ---------------- CODEX ---------------- */
+export function openCodex() {
+  const s = app.save;
+  const cards = UNIQUES.map((U) => {
+    const found = !!s.codex.found[U.id];
+    const it = { slot: U.slot, base: U.base, rarity: U.rarity, uniq: U.id, affixes: [], ilvl: 1 };
+    const c = el('div', { class: 'codex-card' + (found ? ' found' : ''), id: 'codex-' + U.id }, [
+      found ? iconCanvas(it, 3) : silhouetteCanvas(it, 3),
+      el('div', { class: 'cx-name', style: found ? { color: RCOL(U.rarity) } : {} }, found ? U.name : '???'),
+      el('div', { class: 'cx-sub' }, `${RARITY[U.rarity]} ${SLOT_NAMES[U.slot]}`),
+      el('div', { class: 'cx-text' }, found ? U.text : 'Not found yet'),
+    ]);
+    c.style.setProperty('--rc', RCOL(U.rarity));
+    return c;
+  });
+  return screen('codex', `CODEX · UNIQUES ${Gear.codexCount(s)}/${UNIQUES.length}`, el('div', { class: 'codex-grid' }, cards));
+}
+

@@ -6,6 +6,7 @@ import { PERK_ICONS } from '../data/sprites.js';
 import { PERK_BY_ID, RARITY, perkText, stacksOf } from '../data/perks.js';
 import { buildSprite } from '../engine/pixel.js';
 import { sfx } from '../engine/audio.js';
+import { openSaddlebag } from './gearui.js';
 
 const RCOL = (r) => ART.rarity[r] || '#fff';
 
@@ -108,13 +109,14 @@ export function openSaloon(shop) {
       ]),
       el('div', { class: 'sal-body' }, [
         el('div', { class: 'sal-goods' }, s.goods.map((g) => el('button', {
-          class: 'px-btn sal-good' + (g.disabled ? ' off' : ''), id: 'sal-' + g.id, disabled: g.disabled || null,
+          class: 'px-btn sal-good' + (g.disabled ? ' off' : ''), id: g.id === 'bag' ? 'sal-mystery' : 'sal-' + g.id, disabled: g.disabled || null,
           onClick: () => { const r = shop.buy(g.id); after(r); },
         }, [el('span', {}, g.label), el('b', {}, g.sold ? 'SOLD' : '$' + g.price)]))),
         el('div', { class: 'cards sal-cards' }, s.perks.map((o, i) => card(o, s.owned, { id: 'sal-perk-' + i, price: o.price, sold: o.sold, onClick: () => { const r = shop.buy('perk', i); after(r); } }))),
       ]),
       el('div', { class: 'sal-msg', id: 'sal-msg' }, s.msg || 'Spend your gold before the boss. It all comes with you.'),
       el('div', { class: 'res-btns' }, [
+        el('button', { class: 'px-btn', id: 'sal-bag', onClick: () => { sfx('click'); openSaddlebag(shop, render); } }, [`SADDLEBAG (${s.loot.length})`, s.loot.some((x) => x.isNew) ? el('i', { class: 'tab-dot' }, '!') : null]),
         el('button', { class: 'px-btn', id: 'sal-reroll', disabled: s.rerollPrice > s.gold || null, onClick: () => after(shop.buy('reroll')) }, `REROLL PERKS $${s.rerollPrice}`),
         el('button', { class: 'px-btn primary big', id: 'sal-go', onClick: () => { sfx('click'); offKeys(); node.remove(); shop.leave(); } }, 'RIDE ON'),
       ]),
@@ -129,5 +131,5 @@ export function openSaloon(shop) {
 
 export function closeRunOverlays() {
   offKeys();
-  for (const id of ['perk-pick', 'revive', 'saloon']) document.getElementById(id)?.remove();
+  for (const id of ['perk-pick', 'revive', 'saloon', 'saddlebag']) document.getElementById(id)?.remove();
 }

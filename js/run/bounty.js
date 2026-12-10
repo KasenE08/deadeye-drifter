@@ -5,6 +5,7 @@
 import { Stage, newBuild, controlsLayout, safeInsets } from './stage.js';
 import { STAGES, STAGE_ICONS, BOSSES, BIOME_NAMES, biomeFor, bossFor, bountyReward, bountyScale } from '../data/enemies.js';
 import { rollChoices, computeStats, applyPerk, PERK_BY_ID } from '../data/perks.js';
+import { itemName } from '../data/loot.js';
 import { Vista } from '../gallery/scenes.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
@@ -16,11 +17,11 @@ import { openPerkPick, openRevive, openSaloon, closeRunOverlays } from '../ui/ru
 
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 const TRAIL_TIME = 2.8;
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2; // 2: build carries gear + loot
 
 export class Bounty {
   /**
-   * @param {{settings:object, firstRun?:boolean, bounty?:number, snapshot?:object, seed?:number,
+   * @param {{settings:object, firstRun?:boolean, bounty?:number, snapshot?:object, seed?:number, gear?:object, lootBoost?:boolean,
    *   hooks:{onEnd:(sum)=>void, saveSnapshot:(snap|null)=>void, music?:(name)=>void}}} o
    */
   constructor(o) {
@@ -32,8 +33,12 @@ export class Bounty {
       this.B = snap.B; this.index = snap.index; this.build = structuredClone(snap.build);
       this.seed = snap.seed; this.revives = snap.revives || 0; this.firstRun = !!snap.firstRun; this.resumed = true;
       this.stats = { ...snap.stats };
+      this.deadmansUsed = !!snap.deadmansUsed;
+      if (!this.build.gear) this.build.gear = structuredClone(o.gear || newBuild().gear); // v1 snapshots
+      if (!this.build.loot) this.build.loot = [];
     } else {
-      this.B = Math.max(1, o.bounty || 1); this.index = 0; this.build = newBuild();
+      this.B = Math.max(1, o.bounty || 1); this.index = 0; this.build = newBuild(o.gear);
+      this.deadmansUsed = false;
       this.seed = o.seed ?? ((Date.now() ^ (Math.random() * 1e9)) & 0x7fffffff);
       this.revives = 0; this.firstRun = !!o.firstRun; this.resumed = false;
       this.stats = { stagesCleared: 0 };
@@ -52,7 +57,6 @@ export class Bounty {
       elite: buildSprite(SP.PROPS.skull, ART, { key: 'p-skull-gold', outline: '#ffd23a' }),
       saloon: buildSprite(SP.MUG, ART, { key: 'mug' }),
       boss: buildSprite(SP.BOSS_SKULL, ART, { key: 'boss-skull', outline: '#ff3b30' }),
-      cow: SP.COWBOY.walk.map((f, i) => buildSprite(f, ART, { key: 'cow-walk' + i })),
       keep: buildSprite(SP.BARKEEP.idle[0], ART, { key: 'barkeep0', mats: SP.BARKEEP_MATS }),
       keep2: buildSprite(SP.BARKEEP.idle[1], ART, { key: 'barkeep1', mats: SP.BARKEEP_MATS }),
     };
@@ -74,12 +78,14 @@ export class Bounty {
   music(name) { this.hooks.music && this.hooks.music(name); }
 
   snapshot() {
-    return { v: SNAPSHOT_VERSION, B: this.B, index: this.index, build: structuredClone(this.build), seed: this.seed, revives: this.revives, firstRun: this.firstRun, stats: { ...this.stats }, savedAt: Date.now() };
+    return { v: SNAPSHOT_VERSION, B: this.B, index: this.index, build: structuredClone(this.build), seed: this.seed, revives: this.revives, firstRun: this.firstRun, stats: { ...this.stats }, deadmansUsed: this.deadmansUsed, savedAt: Date.now() };
   }
 
   /* ---------- flow ---------- */
   enterTrail() {
     this.mode = 'trail'; this.t = 0; this.stage = null;
+    const cb = SP.gearCowboy(this.build.gear, ART.rarity); // the rider wears the current gear
+    this.icons.cow = cb.frames.walk.map((f, i) => buildSprite(f, ART, { key: 'cow-' + cb.key + 'w' + i, mats: cb.mats }));
     this.hooks.saveSnapshot(this.snapshot()); // resume restarts this stage
     this.music(STAGES[this.index].kind === 'boss' ? 'boss' : this.biome);
     if (this.input) { this.input.release(); this.input.clearEdges(); }
@@ -96,7 +102,7 @@ export class Bounty {
     this.mode = 'stage';
     this.stage = new Stage({
       bounty: this.B, index: this.index, def, build: this.build, settings: this.settings,
-      firstRun: this.firstRun && this.B === 1, seed: (this.seed + this.index * 131) & 0x7fffffff, biome: this.biome, boss: this.bossId,
+      firstRun: this.firstRun && this.B === 1, seed: (this.seed + this.index * 131) & 0x7fffffff, biome: this.biome, boss: this.bossId, lootBoost: !!this.o.lootBoost,
     });
     this.stage.input = this.input;
     this.stage.resize(this.w, this.h, this.rawSafe || this.safe);
@@ -148,6 +154,13 @@ export class Bounty {
   }
 
   onDeath() {
+    const st = this.stage;
+    if (st.S.fx.deadmans && !this.deadmansUsed) { // Dead Man's Hand: cheat death once, no questions asked
+      this.deadmansUsed = true;
+      st.revive();
+      st.banner = { text: "DEAD MAN'S HAND!", sub: 'CHEATED DEATH', t: 0, dur: 1.8, small: true };
+      return;
+    }
     if (this.revives >= 1) return this.finish('dead');
     if (this.input) { this.input.enabled = false; this.input.release(); }
     this.revive = openRevive({
@@ -199,10 +212,11 @@ export class Bounty {
     this.overlay = null; this.revive = null;
     if (this.input) { this.input.enabled = false; this.input.release(); }
     this.hooks.saveSnapshot(null);
+    if (this.stage) this.stage.collectAllDrops(); // loot already found is kept, even on death
     const b = this.build, st = this.stage, win = outcome === 'win';
     const bankRate = win ? 1 : 0.5;
     const reward = win ? bountyReward(this.B) : 0;
-    const S = computeStats(b.perks);
+    const S = computeStats(b.perks, b.gear);
     const sum = {
       outcome, bounty: this.B, mostWanted: this.scale.mostWanted, biome: this.biome, bossId: this.bossId, bossName: BOSSES[this.bossId].name,
       stage: win ? 5 : this.index + 1, stagesCleared: this.stats.stagesCleared,
@@ -212,13 +226,14 @@ export class Bounty {
       perks: b.perks.length, revives: this.revives, bossTime: win ? b.bossTime : 0,
       near: outcome === 'win' ? [] : this.nearMiss(),
       bossHpLeft: st && st.isBoss && st.boss ? st.boss.hp / st.boss.maxHp : null,
+      loot: b.loot.slice(), gear: b.gear,
     };
     this.hooks.onEnd(sum);
   }
 
   debug() {
     const d = this.stage ? this.stage.debug() : {};
-    return { ...d, mode: this.mode, bounty: this.B, index: this.index, overlay: !!this.overlay, revive: !!this.revive, revives: this.revives, gold: this.build.gold, level: this.build.level, hp: this.build.hp, perks: this.build.perks.length };
+    return { ...d, mode: this.mode, bounty: this.B, index: this.index, overlay: !!this.overlay, revive: !!this.revive, revives: this.revives, gold: this.build.gold, level: this.build.level, hp: this.build.hp, perks: this.build.perks.length, loot: this.build.loot.length };
   }
 
   /* ---------- drawing ---------- */
@@ -294,7 +309,7 @@ export class Shop {
     this.msg = '';
     this.rollPerks();
   }
-  get S() { return computeStats(this.build.perks); }
+  get S() { return computeStats(this.build.perks, this.build.gear); }
   rollPerks() {
     this.perks = rollChoices(this.r, this.build.perks, this.S.luck, 3).map((c) => ({ ...c, price: Math.round(PERK_PRICE[c.rarity] * this.k), sold: false }));
   }
@@ -302,7 +317,7 @@ export class Shop {
     const b = this.build, S = this.S, gold = b.gold, full = b.hp >= S.maxHp;
     const bagPrice = Math.round(this.price.bag * Math.pow(1.5, this.bags));
     return {
-      gold, hp: Math.ceil(b.hp), maxHp: S.maxHp, owned: b.perks, msg: this.msg,
+      gold, hp: Math.ceil(b.hp), maxHp: S.maxHp, owned: b.perks, msg: this.msg, gear: b.gear, loot: b.loot,
       rerollPrice: this.price.reroll * Math.pow(2, this.rerolls),
       perks: this.perks.map((p) => ({ ...p, afford: p.price <= gold })),
       goods: [
@@ -311,6 +326,20 @@ export class Shop {
         { id: 'bag', label: 'MYSTERY BAG', price: bagPrice, disabled: bagPrice > gold },
       ],
     };
+  }
+  /** Saddlebag at the Saloon: swap a found item in. The old piece goes back in the bag. */
+  equip(i) {
+    const b = this.build, it = b.loot[i];
+    if (!it) return { ok: false };
+    const before = this.S.maxHp, old = b.gear[it.slot];
+    b.gear[it.slot] = it;
+    b.loot.splice(i, 1);
+    if (old) b.loot.push(old);
+    const after = this.S.maxHp;
+    if (after > before) b.hp += after - before;
+    b.hp = Math.min(b.hp, after);
+    this.msg = `${itemName(it)} EQUIPPED. LOOKIN' SHARP.`;
+    return { ok: true, sfx: 'equip' };
   }
   pay(n) { if (this.build.gold < n) { this.msg = "YOU CAN'T AFFORD THAT, PARTNER."; return false; } this.build.gold -= n; return true; }
   buy(what, i) {

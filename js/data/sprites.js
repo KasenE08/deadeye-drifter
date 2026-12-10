@@ -600,3 +600,145 @@ export const PERK_ICONS = {
 // Trail map node icons
 export const MUG = ['.LLLLL...', 'LLLLLLL..', 'yyyyyyymm', 'yyyyyyy.m', 'yyyyyyy.m', 'yyyyyyymm', 'yyyyyyy..', '.yyyyy...'];
 export const BOSS_SKULL = ['..HHHHHH..', '.HHHHHHHH.', 'HHHHHHHHHH', 'HEEHHHHEEH', 'HEEHHHHEEH', 'HHHHkkHHHH', '.HHHHHHHH.', '..HkHkHk..', '..HHHHHH..'];
+
+/* ------------------------------------------------------------------ */
+/* Phase 4: gear icons (16x16) + gear on the cowboy                    */
+/* ------------------------------------------------------------------ */
+const _ = '................';
+export const GEAR_ICONS = {
+  revolver: ICONS.gun,
+  scattergun: [_, _, _, _, '.......mmmmmmmmm', '......mmmmmmmmmm', '.xxxxxmmmmmmmmmm', 'xxxxxxxmmm......', 'xxxxxxxx.k......', 'xxxx..xk........', 'xxx.............', 'xx..............', _, _, _, _],
+  rifle: [_, _, _, _, _, '..............m.', 'mmmmmmmmmmmmmmmm', 'xxxxxxxmmmmm....', 'xxxxxxxxk.......', 'xxxx...k........', 'xx..............', _, _, _, _, _],
+  twin: [_, '.mmmmmmm........', '.mmmmmmm........', 'mmmmmm..........', '.xxx............', '.xxx...mmmmmmmm.', 'xxx....mmmmmmmm.', 'xx....mmmmmm....', '.......xxx......', '.......xxx......', '......xxx.......', '......xx........', _, _, _, _],
+  gatling: [_, _, '....mmmmmmmmmmmm', '...kmmmmmmmmmmmm', '...kmmmmmmmmmmmm', '..xxkkmmmmmmmmm.', '..xxxxk.........', '.xxxxxxx........', '..xmmm.xmmm.....', '.mmkmm.mmkmm....', '.mkkkm.mkkkm....', '.mmkmm.mmkmm....', '..mmm...mmm.....', _, _, _],
+  stetson: ICONS.hat,
+  bowler: [_, _, _, '......hhhh......', '.....hhhhhh.....', '....hhhhhhhh....', '....hhhhhhhh....', '....jjjjjjjj....', '...hhhhhhhhhh...', '..hhhhhhhhhhhh..', _, _, _, _, _, _],
+  sombrero: [_, '.......hh.......', '......hhhh......', '......hhhh......', '.....hhhhhh.....', '.....jjjjjj.....', '.hhhhhhhhhhhhhh.', 'hhhhhhhhhhhhhhhh', 'hh............hh', _, _, _, _, _, _, _],
+  tophat: ['.....hhhhhh.....', '.....hhhhhh.....', '.....hhhhhh.....', '.....hhhhhh.....', '.....hhhhhh.....', '.....jjjjjj.....', '.....hhhhhh.....', '..hhhhhhhhhhhh..', _, _, _, _, _, _, _, _],
+  cavalry: [_, _, '......hhhh......', '.....hhhhhh.....', '.....hhhhhh.....', '.....yjjjjj.....', '..hhhhhhhhhhhh..', '.hhhhhhhhhhhhhh.', 'hh............hh', _, _, _, _, _, _, _],
+  duster: ICONS.duster,
+  poncho: [_, '......rrrr......', '.....cwwwwc.....', '....cccccccc....', '...cccccccccc...', '..cccccccccccc..', '.RcRcRcRcRcRcRc.', '.cccccccccccccc.', '..cccccccccccc..', '..c.c.c.c.c.c.c.', _, _, _, _, _, _],
+  vest: [_, '....cc....cc....', '...ccwwwwwwcc...', '...cccwwwwccc...', '...ccccwwcccc...', '...ccccwwcccc...', '...ccyywwyyccc..', '...ccccwwcccc...', '...ccccwwcccc...', '...ccccwwcccc...', '....ccc..ccc....', _, _, _, _, _],
+  riding: ICONS.boots.map((r, i) => (i >= 12 ? _ : r)),
+  spurred: ICONS.boots.map((r, i) => (i === 12 ? '...yy...........' : i === 13 ? '..y..y..........' : i === 14 ? '...yy...........' : r)),
+  moccasins: [_, _, _, _, _, _, _, _, '....bbbbb.......', '...bbbbbbb......', '...bRyRybbbbb...', '..bbbbbbbbbbbb..', '..bbbbbbbbbbbbb.', '..BBBBBBBBBBBBB.', _, _],
+  horseshoe: ICONS.charm,
+  badge: ['.......SS.......', '......SSSS......', '......SSSS......', '.SSSSSSSSSSSSSS.', '..SSSSSSSSSSSS..', '...SSSSkkSSSS...', '....SSSkkSSS....', '....SSSSSSSS....', '...SSSSSSSSSS...', '...SSSS..SSSS...', '..SSS......SSS..', '..SS........SS..', _, _, _, _],
+  rabbit: ['......yy........', '.....y..y.......', '......yy........', '......LL........', '.....LLLL.......', '.....LLLL.......', '....LLLLLL......', '....LLLLLL......', '....LLLLLLL.....', '...LLLLLLLLL....', '...LLLLLLLLL....', '....LiLiLiL.....', _, _, _, _],
+  arrowhead: ['...aa......aa...', '.....aa..aa.....', '.......aa.......', '.....DDDDDD.....', '....DDDDDDDD....', '.....DDDDDD.....', '.....DDDDDD.....', '......DDDD......', '......DDDD......', '.......DD.......', '.......DD.......', _, _, _, _, _],
+  cards: [_, '..LLLLL.........', '..LkLLLLLLL.....', '..LLLLrLLLLLLL..', '..LLLLLLLrLLLL..', '..LLLLLLLLLLkL..', '..LLLkLLLLLLLL..', '..LLLLLLrLLLLL..', '..LLLLLLLLLLLL..', '..LLLLLLLLLrLL..', '...LLLLLLLLLLL..', '.....LLLLLLLLL..', '........LLLLLL..', _, _, _],
+  feather: ['............CC..', '..........CCCC..', '.........CCCCC..', '........CCCCC...', '.......CCyCC....', '......CCyCC.....', '.....CCyCC......', '....CCyCC.......', '...CCyCC........', '...CyCC.........', '..m.............', '.m..............', _, _, _, _],
+};
+/** Star sprinkles drawn over the Stetson of Stars. */
+export const STAR_SPRINKLE = { 3: '.....z..........', 5: '..........z.....', 9: '...........z....' };
+
+/** Coat / boot / hat colours. Coats and boots follow the item's rarity; hats keep their type colour with a rarity band. */
+export const COAT_COLORS = ['#8a6a45', '#5a7a3a', '#3a5a8a', '#6a3a8a', '#b0702a', '#8a2222'];
+export const BOOT_COLORS = ['#5a3a24', '#4a5a2a', '#2a3a5a', '#4a2a5a', '#8a5a1a', '#6a1a1a'];
+export const HAT_COLORS = { stetson: '#7a4b2a', bowler: '#2e2a30', sombrero: '#c9a25a', tophat: '#262229', cavalry: '#2f3e66' };
+/** Per-Unique colour overrides (icons and the cowboy). */
+export const UNIQUE_MATS = {
+  peacemaker: { m: '#d8b040', x: '#e8e0d0' },
+  widowmaker: { m: '#3a3640', x: '#5a1a1a' },
+  gavel: { m: '#b8bec6', x: '#3a2412', y: '#ffd23a' },
+  organ: { m: '#8a2a2a', k: '#2a0a0a', x: '#3a1a1a' },
+  stetson: { h: '#1e2a5a', j: '#ffd23a' },
+  ghost: { c: '#d8e0e8', w: '#b8c4d0' },
+  rattler: { b: '#6a8a3a', B: '#3a5a1a' },
+  goldspurs: { b: '#d8a520', B: '#a07018' },
+};
+
+/** Icon rows + mats for an item (rarity colours passed in from the art style). */
+export function itemIcon(it, rarityCols) {
+  let rows = GEAR_ICONS[it.base] || ICONS[it.slot];
+  const mats = {};
+  if (it.slot === 'hat') { mats.h = HAT_COLORS[it.base] || '#7a4b2a'; mats.j = it.rarity ? rarityCols[it.rarity] : '#3b2416'; }
+  if (it.slot === 'duster') mats.c = COAT_COLORS[it.rarity];
+  if (it.slot === 'boots') { mats.b = BOOT_COLORS[it.rarity]; mats.B = shadeHex(BOOT_COLORS[it.rarity], -0.3); }
+  if (it.uniq) Object.assign(mats, UNIQUE_MATS[it.uniq] || {});
+  if (it.uniq === 'stetson') rows = withRows(rows, STAR_SPRINKLE);
+  return { rows, mats };
+}
+
+function shadeHex(hex, k) {
+  const n = parseInt(hex.slice(1), 16), f = (c) => Math.max(0, Math.min(255, Math.round(c * (1 + k))));
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((c) => f(c).toString(16).padStart(2, '0')).join('');
+}
+
+// Hats replace rows 0-4 of the cowboy.
+const HAT_ROWS = {
+  stetson: null, // the default hat
+  bowler: ['......................', '.........hhhh.........', '........hhhhhh........', '........jjjjjj........', '.......hhhhhhhh.......'],
+  sombrero: ['..........hh..........', '.........hhhh.........', '.........hhhh.........', '........jjjjjj........', '..hhhhhhhhhhhhhhhhhh..'],
+  tophat: ['........hhhhhh........', '........hhhhhh........', '........hhhhhh........', '........jjjjjj........', '......hhhhhhhhhh......'],
+  cavalry: ['......................', '.........hhhh.........', '........hhhhhhy.......', '........jjjjjj........', '....hhhhhhhhhhhhhh....'],
+};
+const NO_HAT = ['......................', '......................', '.........jjjj.........', '........jjjjjj........', '........jjjjjj........']; // bare head: hair
+
+function editRows(rows, fn) { return rows.map((r, y) => r.split('').map((c, x) => fn(c, x, y)).join('')); }
+
+/** Gun pixels in the hand for each gun type (shoot frames) + holster for idle/walk. */
+function gunEdit(rows, base, shooting) {
+  if (base === 'revolver' || !base) return rows;
+  return editRows(rows, (c, x, y) => {
+    if (shooting) {
+      if (base === 'rifle') { if (y === 11 && x === 17) return 's'; if (y === 11 && x >= 18) return 'm'; if (y === 12 && (x === 15 || x === 16)) return 'x'; }
+      if (base === 'scattergun') { if (y === 10 && x >= 19) return 'm'; if (y === 11 && x >= 19) return 'm'; }
+      if (base === 'gatling') { if ((y === 10 || y === 11 || y === 12) && x >= 18) return y === 11 ? 'k' : 'm'; }
+      if (base === 'twin' && y === 14 && x === 4) return 'm';
+    } else {
+      if (base === 'rifle' && (y === 12 || y === 13 || y === 14) && x === 17 && c === '.') return 'm'; // slung on the back
+      if (base === 'twin' && (y === 15 || y === 16) && x === 4 && c === '.') return 'm';
+      if (base === 'gatling' && y >= 13 && y <= 15 && x >= 17 && x <= 18 && c === '.') return 'm';
+      if (base === 'scattergun' && y >= 13 && y <= 16 && x === 18 && c === '.') return 'm';
+    }
+    return c;
+  });
+}
+
+/** Coat styles recolour/reshape the 'c' coat; the default (no duster) is the plain tan coat. */
+function coatEdit(rows, base) {
+  if (!base) return rows;
+  return editRows(rows, (c, x, y) => {
+    if (base === 'duster' && (y === 18 || y === 19) && (x === 7 || x === 14) && c === '.') return 'c'; // long tails
+    if (base === 'poncho') { if (y === 12 && (c === 'c' || c === 'w') && x % 2 === 0) return 'R'; if (y >= 10 && y <= 12 && c === 'w') return 'c'; }
+    if (base === 'vest' && y >= 10 && y <= 12 && c === 'c' && (x <= 6 || x >= 15) && x < 17) return 'w';
+    return c;
+  });
+}
+
+function bootEdit(rows, base) {
+  if (base !== 'spurred') return rows;
+  return editRows(rows, (c, x, y) => (y === 21 && c === '.' && (x === 7 || x === 15) ? 'y' : c));
+}
+
+/** Cowboy frames + mats for an equipped gear set. */
+export function gearCowboy(gear, rarityCols) {
+  const g = gear || {};
+  const hat = g.hat, coat = g.duster, boots = g.boots, gun = g.gun;
+  const dressed = (rows, shooting) => {
+    let out = rows;
+    if (hat) out = withRows(out, Object.fromEntries((HAT_ROWS[hat.base] || COWBOY_TOP.slice(0, 5)).map((r, i) => [i, r])));
+    else out = withRows(out, Object.fromEntries(NO_HAT.map((r, i) => [i, r])));
+    if (hat && hat.uniq === 'stetson') out = withRows(out, { 1: '.........hzhh.........', 2: '........hhhhzh........' });
+    out = coatEdit(out, coat && coat.base);
+    out = bootEdit(out, boots && boots.base);
+    return gunEdit(out, gun && gun.base, shooting);
+  };
+  // idle bob frame shifts the top down a pixel: dress first, then shift
+  const idle0 = dressed(cowboyFrame(LEGS_IDLE), false);
+  const frames = {
+    idle: [idle0, shiftDown(idle0, 0, 14, 1)],
+    walk: [LEGS_W1, LEGS_IDLE, LEGS_W3, LEGS_IDLE].map((l) => dressed(cowboyFrame(l), false)),
+    shoot: COWBOY.shoot.map((f) => dressed(f, true)),
+  };
+  const mats = {};
+  if (hat) { mats.h = HAT_COLORS[hat.base] || '#7a4b2a'; mats.j = hat.rarity ? rarityCols[hat.rarity] : '#3b2416'; }
+  else mats.j = '#3b2416';
+  if (coat) mats.c = COAT_COLORS[coat.rarity];
+  if (boots) { mats.b = BOOT_COLORS[boots.rarity]; mats.B = shadeHex(BOOT_COLORS[boots.rarity], -0.3); }
+  for (const it of [hat, coat, boots]) if (it && it.uniq) Object.assign(mats, UNIQUE_MATS[it.uniq] || {});
+  if (gun && gun.uniq && UNIQUE_MATS[gun.uniq]) mats.m = UNIQUE_MATS[gun.uniq].m;
+  const key = ['g', hat ? hat.base + (hat.uniq || '') + hat.rarity : '-', coat ? coat.base + (coat.uniq || '') + coat.rarity : '-', boots ? boots.base + (boots.uniq || '') + boots.rarity : '-', gun ? gun.base + (gun.uniq || '') : '-'].join('.');
+  return { frames, mats, key };
+}

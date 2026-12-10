@@ -88,6 +88,8 @@ async function main() {
       out.mig = { schema: m.schema, sfx: m.settings.sfx, music: m.settings.music, created: m.createdAt };
       out.joyMig = S.migrate({ schema: 2, settings: { joyMode: 'floating', sfx: 0.4 } }).settings;
       { const m4 = S.migrate({ schema: 3, currency: { gold: 9, nuggets: 0 }, run: { junk: 1 } }); out.p3mig = { bounty: m4.progress.bounty, run: m4.run, gold: m4.currency.gold }; }
+      { const m5 = S.migrate({ schema: 4, currency: { gold: 12, nuggets: 0 }, progress: { bounty: 3 } }); out.p4mig = { gun: m5.gear.equipped.gun.base, rar: m5.gear.equipped.gun.rarity, bag: m5.gear.bag.length, cap: m5.gear.cap, codex: Object.keys(m5.codex.found).length, gold: m5.currency.gold, bounty: m5.progress.bounty }; }
+      { const bad = S.migrate({ schema: 5, gear: { equipped: { gun: null, hat: { junk: 1 } }, bag: [null, { slot: 'hat', base: 'stetson', rarity: 2, ilvl: 1, affixes: [] }, { slot: 'nope' }] }, codex: null }); out.badGear = { gun: bad.gear.equipped.gun && bad.gear.equipped.gun.base, hat: bad.gear.equipped.hat, bag: bad.gear.bag.length, ids: bad.gear.bag.every((x) => typeof x.id === 'string'), codex: typeof bad.codex.found }; }
       try { S.migrate({ schema: 999 }); out.newer = 'no-throw'; } catch { out.newer = 'threw'; }
       try { S.migrate('garbage'); out.garbage = 'no-throw'; } catch { out.garbage = 'threw'; }
       // backups rotate (max 3, min gap)
@@ -116,9 +118,11 @@ async function main() {
     });
     ok(JSON.stringify(r.cmp) === JSON.stringify([1, 0, 1, 1, -1]), 'compareVersions', JSON.stringify(r.cmp));
     ok(JSON.stringify(r.notes) === '["0.1.2","0.1.1"]', 'notesSince returns only newer entries');
-    ok(r.mig.schema === 4 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
+    ok(r.mig.schema === 5 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
     ok(r.joyMig.joyMode === 'fixed' && r.joyMig.sfx === 0.4, 'schema 3: existing saves switch to the fixed stick, keep other settings');
     ok(r.newer === 'threw', 'migrate rejects newer schema');
+    ok(r.p4mig.gun === 'revolver' && r.p4mig.rar === 0 && r.p4mig.bag === 0 && r.p4mig.cap === 30 && r.p4mig.codex === 0 && r.p4mig.gold === 12 && r.p4mig.bounty === 3, 'schema 5: adds gear (Common Revolver equipped, empty 30-slot bag) + Codex, keeps progress', JSON.stringify(r.p4mig));
+    ok(r.badGear.gun === 'revolver' && r.badGear.hat === null && r.badGear.bag === 1 && r.badGear.ids && r.badGear.codex === 'object', 'broken gear in a save gets repaired, not crashed on', JSON.stringify(r.badGear));
     ok(r.p3mig.bounty === 1 && r.p3mig.run === null && r.p3mig.gold === 9, 'schema 4: adds Bounty Level 1, clears stale run slot, keeps gold', JSON.stringify(r.p3mig));
     ok(r.garbage === 'threw', 'migrate rejects non-object');
     ok(r.backups === 3 && r.backupNewest, 'rolling backups capped at 3, newest first', String(r.backups));
@@ -303,37 +307,43 @@ async function main() {
     ok(r3.runs === 3, 'records count 3 runs', String(r3.runs));
     await page.waitForTimeout(1000);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '17-results-death.png') });
+    ok(await page.evaluate(() => document.querySelector('#res-menu').textContent === 'HUB'), 'results: HUB button');
     await page.click('#res-menu');
     await page.waitForTimeout(500);
-    const ti = await page.evaluate(() => ({ inRun: window.__dd.state.inRun, title: getComputedStyle(document.getElementById('title')).display, play: document.getElementById('btn-play').textContent, stats: document.getElementById('title-stats').textContent }));
-    ok(!ti.inRun && ti.title !== 'none' && ti.play === 'RIDE OUT', 'MENU returns to the title', JSON.stringify(ti));
+    const ti = await page.evaluate(() => ({ inRun: window.__dd.state.inRun, hub: !!document.getElementById('hub'), ride: document.getElementById('btn-ride') && document.getElementById('btn-ride').textContent, stats: document.getElementById('title-stats').textContent }));
+    ok(!ti.inRun && ti.hub && ti.ride === 'RIDE OUT', 'HUB returns to the hub (Trail tab)', JSON.stringify(ti));
+    await page.click('#hub-menu'); await page.waitForTimeout(300);
+    const ti2 = await page.evaluate(() => ({ hub: !!document.getElementById('hub'), title: getComputedStyle(document.getElementById('title')).display, play: document.getElementById('btn-play').textContent }));
+    ok(!ti2.hub && ti2.title !== 'none' && ti2.play === 'PLAY', 'hub MENU returns to the title', JSON.stringify(ti2));
     ok(/RUNS 3/.test(ti.stats), 'title shows totals', ti.stats);
     // reload: returning player lands on the title, not a run
     await page.reload(); await page.waitForTimeout(800);
     ok(!(await page.evaluate(() => window.__dd.state.inRun)), 'returning player boots to the title');
     // close the app mid-run -> CONTINUE restarts that stage with the build from its start
-    await page.click('#btn-play');
+    await page.click('#btn-play'); await page.click('#btn-ride');
     await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
     await page.evaluate(() => window.__dd.cheat({ stage: 1 }));
     await page.waitForFunction(() => window.__dd.run && window.__dd.bounty.index === 1, null, { timeout: 5000 });
     const snapGold = await page.evaluate(() => window.__dd.save.run.build.gold);
     await page.evaluate(() => { window.__dd.run.b.gold += 500; });
     await page.reload(); await page.waitForTimeout(800);
-    const cont = await page.evaluate(() => ({ play: document.getElementById('btn-play').textContent, info: document.getElementById('run-info').textContent, inRun: window.__dd.state.inRun }));
-    ok(!cont.inRun && cont.play === 'CONTINUE' && /BOUNTY 2 · STAGE 2\/5/.test(cont.info), 'closed mid-run: title offers CONTINUE (bounty + stage)', JSON.stringify(cont));
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '18b-title-continue.png') });
-    await page.click('#btn-play'); await page.waitForTimeout(400);
+    const play0 = await page.evaluate(() => document.getElementById('btn-play').textContent);
+    await page.click('#btn-play'); await page.waitForTimeout(300);
+    const cont = await page.evaluate(() => ({ play: document.getElementById('btn-ride').textContent, info: document.querySelector('.tc-b').textContent + ' ' + document.getElementById('run-info').textContent, inRun: window.__dd.state.inRun }));
+    ok(!cont.inRun && play0 === 'CONTINUE' && cont.play === 'CONTINUE' && /BOUNTY 2 .*STAGE 2\/5/.test(cont.info), 'closed mid-run: title + hub offer CONTINUE (bounty + stage)', JSON.stringify(cont));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '18b-hub-continue.png') });
+    await page.click('#btn-ride'); await page.waitForTimeout(400);
     const res = await page.evaluate(() => ({ mode: window.__dd.bounty.mode, idx: window.__dd.bounty.index, B: window.__dd.bounty.B, gold: window.__dd.bounty.build.gold, resumed: window.__dd.bounty.resumed }));
     ok(res.resumed && res.mode === 'trail' && res.idx === 1 && res.B === 2 && res.gold === snapGold, 'CONTINUE restarts the stage with the saved build (mid-stage gold not kept)', JSON.stringify(res));
     await page.evaluate(() => window.__dd.bounty.quit());
     await page.waitForSelector('#results'); await page.click('#res-menu'); await page.waitForTimeout(300);
-    // abandon a saved run from the title
-    await page.click('#btn-play'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
+    // abandon a saved run from the hub
+    await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
     await page.reload(); await page.waitForTimeout(800);
-    await page.click('#btn-abandon'); await page.click('#abandon-yes'); await page.waitForTimeout(300);
-    ok(await page.evaluate(() => window.__dd.save.run === null && document.getElementById('btn-play').textContent === 'RIDE OUT'), 'ABANDON clears the saved run');
+    await page.click('#btn-play'); await page.click('#btn-abandon'); await page.click('#abandon-yes'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => window.__dd.save.run === null && document.getElementById('btn-ride').textContent === 'RIDE OUT'), 'ABANDON clears the saved run');
     // rotate to portrait mid-run pauses
-    await page.click('#btn-play'); await page.waitForTimeout(500);
+    await page.click('#btn-ride'); await page.waitForTimeout(500);
     await page.setViewportSize({ width: 393, height: 852 }); await page.waitForTimeout(300);
     ok(await page.evaluate(() => window.__dd.state.paused), 'rotating to portrait mid-run pauses');
     await page.setViewportSize({ width: 852, height: 393 }); await page.waitForTimeout(300);
@@ -363,7 +373,7 @@ async function main() {
     ok(/^v\d/.test(vis.ver), 'version shown in corner', vis.ver);
     ok(vis.bg === '426x197', 'backdrop integer-scaled', vis.bg);
     ok(vis.overflow, 'no page overflow/scroll');
-    ok(vis.buttons.length === 6 && vis.buttons.every((b) => b.ok), 'all 6 menu buttons on screen, tappable size', JSON.stringify(vis.buttons));
+    ok(vis.buttons.length === 7 && vis.buttons.every((b) => b.ok), 'all 7 menu buttons on screen, tappable size', JSON.stringify(vis.buttons));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '01-title.png') });
     // manual update check
     await page.tap('#btn-check');
@@ -388,7 +398,7 @@ async function main() {
     ok(s1.shake === 'off' && s1.damageNumbers === false && s1.showFps === true && s1.fpsCap === 30 && s1.joyMode === 'floating' && s1.leftHanded === true && s1.sfx === 0.25 && s1.joySize === 1.2, 'settings persist across reload', JSON.stringify(s1));
     ok(fits.sh <= fits.ch + 40, 'settings fit the landscape screen (little/no scroll)', JSON.stringify(fits));
     // settings take effect in a run: left-handed dash on the left, fixed stick, 30fps cap
-    await page.tap('#btn-play'); await page.waitForTimeout(1600);
+    await page.tap('#btn-play'); await page.tap('#btn-ride'); await page.waitForTimeout(1600);
     const lay = await page.evaluate(() => ({ dash: window.__dd.bounty.layout.dash, w: window.__dd.state.w, joyR: window.__dd.bounty.layout.joyR, fps: window.__dd.state.fps, mode: window.__dd.bounty.input.layout.mode }));
     ok(lay.dash.x < lay.w / 2, 'left-handed: dash moves to the left side');
     ok(lay.joyR === 53 && lay.mode === 'floating', 'joystick size + floating mode applied', JSON.stringify(lay));
@@ -403,6 +413,7 @@ async function main() {
     ok(lay2.fps >= 50, '60fps cap', String(lay2.fps));
     await page.evaluate(() => window.__dd.pause()); await page.click('#pause-quit'); await page.click('#quit-confirm-yes');
     await page.waitForSelector('#results'); await page.click('#res-menu'); await page.waitForTimeout(300);
+    await page.click('#hub-menu'); await page.waitForTimeout(200);
 
     // how to play: 4 pages
     await page.tap('#btn-howto'); await page.waitForSelector('#howto');
@@ -443,7 +454,7 @@ async function main() {
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     ok(fname === `deadeye-save-${today}.json`, 'export file named deadeye-save-YYYY-MM-DD.json (local date)', fname);
     const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 4 && exp.exportedAt, 'export contains the save + metadata');
+    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 5 && exp.exportedAt, 'export contains the save + metadata');
     // change state, then import the exported file
     await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 5; window.__dd.Save.save(s); });
     const tmpf = path.join(os.tmpdir(), 'dd-import-' + Date.now() + '.json');
@@ -645,6 +656,255 @@ async function main() {
     await ctx.close();
   }
 
+  console.log('\nPhase 4 logic: loot + gear');
+  {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(SEED);
+    const page = await ctx.newPage();
+    const errs = watch(page, 'p4-logic');
+    await page.goto(BASE); await page.waitForTimeout(500);
+    const r = await page.evaluate(async () => {
+      const L = await import('/js/data/loot.js');
+      const P = await import('/js/data/perks.js');
+      const G = await import('/js/meta/gear.js');
+      const E = await import('/js/data/enemies.js');
+      const { rng } = await import('/js/engine/fx.js');
+      const { Stage, newBuild } = await import('/js/run/stage.js');
+      const o = {};
+      // ---- item generation ----
+      const rr = rng(11), cnt = [0, 0, 0, 0, 0, 0];
+      let gatLow = 0, uniqLow = 0, uniq = 0, affOk = true, slots = new Set(), bases = new Set(), named = true;
+      for (let i = 0; i < 20000; i++) {
+        const it = L.makeItem(rr, {}); cnt[it.rarity]++; slots.add(it.slot); bases.add(it.slot + ':' + it.base);
+        if (it.base === 'gatling' && it.rarity < 3) gatLow++;
+        if (it.uniq) { uniq++; if (it.rarity < 4) uniqLow++; }
+        else if (it.affixes.length !== L.AFFIX_COUNT[it.rarity]) affOk = false;
+        if (typeof L.itemName(it) !== 'string' || !L.itemName(it)) named = false;
+      }
+      o.dist = cnt.map((c) => c / 20000); o.gatLow = gatLow; o.uniqLow = uniqLow; o.uniq = uniq; o.affOk = affOk; o.slots = [...slots].sort().join(','); o.named = named;
+      o.gunTypes = ['revolver', 'scattergun', 'rifle', 'twin', 'gatling'].every((g) => bases.has('gun:' + g));
+      o.gatlingEpic = (() => { const r2 = rng(3); let n = 0; for (let i = 0; i < 4000; i++) { const it = L.makeItem(r2, { slot: 'gun', rarity: 3, unique: false }); if (it.base === 'gatling') n++; } return n; })();
+      const avg = (luck) => { const r3 = rng(21); let s = 0; for (let i = 0; i < 6000; i++) s += L.makeItem(r3, { luck }).rarity; return s / 6000; };
+      o.luck = [avg(0), avg(10)];
+      o.floor = (() => { const r4 = rng(4); for (let i = 0; i < 3000; i++) if (L.makeItem(r4, { floor: 2 }).rarity < 2) return false; return true; })();
+      const imp = (rar, ilvl) => L.implicitOf({ slot: 'gun', base: 'revolver', rarity: rar, ilvl, affixes: [] })[0].v;
+      o.power = [imp(0, 1), imp(3, 1), imp(5, 1), imp(0, 5)];
+      o.uniqAll = L.UNIQUES.map((u) => { const it = L.makeItem(rng(1), { unique: u.id }); return it.uniq === u.id && it.slot === u.slot && L.itemName(it) === u.name; }).every(Boolean) && L.UNIQUES.length === 10;
+      // ---- stats with gear ----
+      const s0 = P.computeStats([]), sg = P.computeStats([], L.emptyGear());
+      o.baseline = s0.damage === sg.damage && s0.interval === sg.interval && s0.cylinder === sg.cylinder && sg.damage === 10 && sg.cylinder === 6;
+      const withGun = (base, rarity = 0) => P.computeStats([], { ...L.emptyGear(), gun: { id: 'x', slot: 'gun', base, rarity, ilvl: 1, affixes: [], uniq: null } });
+      const sc = withGun('scattergun'), ga = withGun('gatling', 3), ri = withGun('rifle'), tw = withGun('twin');
+      o.guns = { sc: sc.pellets, ga: ga.cylinder, gaInt: ga.interval, ri: ri.pierce, tw: tw.gun };
+      o.dpsOrder = L.gunDps({ slot: 'gun', base: 'revolver', rarity: 3, ilvl: 1, affixes: [] }) > L.gunDps({ slot: 'gun', base: 'revolver', rarity: 0, ilvl: 1, affixes: [] });
+      const U = (id) => L.makeItem(rng(2), { unique: id });
+      const gearWith = (...its) => { const g = L.emptyGear(); for (const it of its) g[it.slot] = it; return g; };
+      const sGhost = P.computeStats([], gearWith(U('ghost'))), sOrgan = P.computeStats([], gearWith(U('organ')));
+      o.ghost = sGhost.dodge; o.organ = sOrgan.pierce;
+      o.fx = L.UNIQUES.every((u) => P.computeStats([], gearWith(U(u.id))).fx[u.fx] === true);
+      const hpHat = { id: 'h', slot: 'hat', base: 'stetson', rarity: 2, ilvl: 1, affixes: [{ k: 'hp', v: 20 }], uniq: null };
+      o.hatHp = P.computeStats([], gearWith(hpHat)).maxHp - s0.maxHp;
+      const cmp = L.compare(hpHat, null); o.cmpUp = cmp.every((c) => c.diff > 0);
+      const cmp2 = L.compare({ ...hpHat, affixes: [] }, hpHat); o.cmpDown = cmp2.some((c) => c.k === 'hp' && c.diff < 0);
+      o.cmpDps = L.compare({ slot: 'gun', base: 'rifle', rarity: 2, ilvl: 1, affixes: [] }, L.starterGun())[0].k === 'dps';
+      o.scrapV = [L.scrapValue({ rarity: 0, ilvl: 1 }), L.scrapValue({ rarity: 5, ilvl: 1 }), L.scrapValue({ rarity: 4, ilvl: 1, uniq: 'ghost' })];
+      // ---- saddlebag / equip / scrap / codex on a fake save ----
+      const fs = { gear: G.defaultGearState(), codex: { found: {} }, currency: { gold: 0 } };
+      const a = L.makeItem(rng(5), { slot: 'hat', rarity: 1 }), b2 = L.makeItem(rng(6), { slot: 'gun', base: 'rifle', rarity: 2 });
+      fs.gear.bag.push(a, b2);
+      G.equip(fs, a.id); G.equip(fs, b2.id);
+      o.equip = { hat: fs.gear.equipped.hat.id === a.id, gun: fs.gear.equipped.gun.base, bag: fs.gear.bag.map((x) => x.id).join(',') };
+      o.unequip = G.unequip(fs, 'hat') && fs.gear.equipped.hat === null && fs.gear.bag.length === 2 && !G.unequip(fs, 'gun');
+      const g0 = fs.currency.gold; o.scrapOne = G.scrap(fs, 'starter') === 4 && fs.currency.gold === g0 + 4 && !fs.gear.bag.some((x) => x.id === 'starter');
+      fs.gear.bag = [L.makeItem(rng(7), { rarity: 0 }), L.makeItem(rng(8), { rarity: 1 }), L.makeItem(rng(9), { rarity: 2 }), U('peacemaker')];
+      const pv = G.scrapBelow.length && G.scrapBelowPreview(fs, 2), sb = G.scrapBelow(fs, 2);
+      o.scrapBelow = { n: sb.n, pv: pv.n, left: fs.gear.bag.map((x) => x.uniq || x.rarity).join(','), gold: sb.gold === pv.gold };
+      // bank a run: loot in, codex, overflow auto-scraps the worst (never a Unique)
+      fs.gear.bag = []; for (let i = 0; i < 29; i++) fs.gear.bag.push(L.makeItem(rng(30 + i), { rarity: 1 + (i % 3) }));
+      const loot = [L.makeItem(rng(90), { rarity: 0 }), U('thunderbird'), L.makeItem(rng(91), { rarity: 4, unique: false })];
+      const goldB = fs.currency.gold;
+      const bank = G.bankRun(fs, gearWith(b2), loot);
+      o.bank = { added: bank.added, over: bank.overflow.length, overR: bank.overflow.map((x) => x.rarity).join(','), gold: fs.currency.gold - goldB === bank.overflowGold && bank.overflowGold > 0, len: fs.gear.bag.length, nu: bank.newUniques.join(','), codex: G.codexCount(fs), kept: fs.gear.bag.some((x) => x.uniq === 'thunderbird'), gun: fs.gear.equipped.gun.base, newN: G.newCount(fs) };
+      G.markSeen(fs, loot[1].id); o.seen = G.newCount(fs) === o.bank.newN - 1;
+      o.bank2 = G.bankRun(fs, null, [U('thunderbird')]).newUniques.length === 0; // already in the Codex
+      // ---- in a stage ----
+      const mk = (B, idx, gear, extra = {}) => { const s = new Stage({ bounty: B, index: idx, def: E.STAGES[idx], build: newBuild(gear), settings: window.__dd.save.settings, seed: 7, biome: E.biomeFor(B), ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; s.spawnT = 99; s.def = { ...s.def, interval: [99, 99], eliteEvery: 0, eliteAt: 0 }; s.enemies.clear(); return s; };
+      const run = (s, sec) => { for (let i = 0; i < sec * 60 && !s.ended; i++) { s.update(1 / 60); s.pendingLevels = 0; } };
+      const tanks = (s, n, d = 50) => { const out = []; for (let i = 0; i < n; i++) { const e = s.spawn('snake', 0); e.x = s.p.x + d + i * 14; e.y = s.p.y + (i % 2 ? 10 : -10); e.spawnT = 1; e.hp = e.maxHp = 1e6; out.push(e); } return out; };
+      o.starterGear = (() => { const s = mk(1, 0, L.emptyGear()); return s.S.damage === 10 && s.S.gun === 'revolver'; })();
+      // Judge's Gavel: every 6th shot hits 5x
+      { const s = mk(1, 0, gearWith(U('gavel'))); tanks(s, 2); const bigs = []; const f0 = s.fire.bind(s); s.fire = (...a2) => { bigs.push(!!a2[5]); f0(...a2); }; run(s, 6); o.gavel = { shots: bigs.length, big: bigs.filter(Boolean).length, sixth: bigs[5] === true && bigs[4] === false }; }
+      // Peacemaker: ricochets
+      { const s = mk(1, 0, gearWith(U('peacemaker'))); tanks(s, 4, 40); let n = 0; const f0 = s.ricochet.bind(s); s.ricochet = (...a2) => { const ok2 = f0(...a2); if (ok2) n++; return ok2; }; run(s, 3); o.ricochet = n; }
+      // Widowmaker: crits explode; Thunderbird: crits chain lightning
+      { const s = mk(1, 0, gearWith(U('widowmaker'))); tanks(s, 3); let n = 0; const f0 = s.miniBlast.bind(s); s.miniBlast = (...a2) => { n++; return f0(...a2); }; s.S.crit = 1; run(s, 3); o.boom = n; }
+      { const s = mk(1, 0, gearWith(U('thunderbird'))); tanks(s, 4); let n = 0; const f0 = s.chainLightning.bind(s); s.chainLightning = (...a2) => { n++; return f0(...a2); }; s.S.crit = 1; let bolts = 0; for (let i = 0; i < 180; i++) { s.update(1 / 60); bolts = Math.max(bolts, s.bolts.n); } o.chain = { n, bolts }; }
+      // Devil's Organ: shots pierce everything in a line
+      { const s = mk(1, 0, gearWith(U('organ'))); const es = tanks(s, 6, 40); for (const e of es) e.y = s.p.y; run(s, 2); o.organHits = es.filter((e) => e.hp < e.maxHp).length; }
+      // Stetson of Stars
+      { const s = mk(1, 0, gearWith(U('stetson'))); tanks(s, 2, 80); let n = 0; const f0 = s.throwDynamite.bind(s); s.throwDynamite = (...a2) => { if (a2[9] === 'star') n++; return f0(...a2); }; run(s, 5); o.stars = n; }
+      // Rattler Boots: venom trail that hurts
+      { const s = mk(1, 0, gearWith(U('rattler'))); s.input.axis = () => ({ x: 1, y: 0 }); let mx = 0; for (let i = 0; i < 60; i++) { s.update(1 / 60); mx = Math.max(mx, s.venom.n); }
+        s.input.axis = () => ({ x: 0, y: 0 }); s.S.range = 1; const v = s.venom.items[0]; const e = s.spawn('snake', 0); e.x = v.x; e.y = v.y; e.spawnT = 1; e.hp = e.maxHp = 1e6; e.speed = 0;
+        for (let i = 0; i < 40; i++) { s.update(1 / 60); e.x = v.x; e.y = v.y; } o.venom = { trail: mx, hurt: e.hp < e.maxHp }; }
+      // Golden Spurs: coins come to you from anywhere
+      const coinTest = (gear) => { const s = mk(1, 0, gear); const k = s.pickups.spawn(); Object.assign(k, { kind: 'coin', x: s.p.x + 160, y: s.p.y, vx: 0, vy: 0, t: 1, val: 1, pull: false }); const g1 = s.b.gold; run(s, 2); return s.b.gold - g1; };
+      o.spurs = [coinTest(L.emptyGear()), coinTest(gearWith(U('goldspurs')))];
+      o.spursGold = P.computeStats([], gearWith(U('goldspurs'))).goldMult;
+      // Ghost Duster: dodge
+      { const s = mk(1, 0, gearWith(U('ghost'))); s.cheatGod = false; s.S.dodge = 1; const h0 = s.b.hp; s.hurtPlayer(20, 0, 0); o.dodge = s.b.hp === h0; s.S.dodge = 0; s.p.inv = 0; s.hurtPlayer(20, 0, 0); o.dodgeOff = s.b.hp < h0; }
+      // ---- drops ----
+      { const s = mk(2, 1, L.emptyGear()); const e = s.spawn('snake', 0, { elite: true }); e.announced = true; s.damageEnemy(e, 1e9, false, 1, 0, 0); o.eliteDrop = s.drops.map((d) => d.it.rarity); o.ilvl = s.drops[0] && s.drops[0].it.ilvl; }
+      { const s = mk(1, 1, L.emptyGear()); const g = s.spawn('golden', 0); s.damageEnemy(g, 1e9, false, 1, 0, 0); o.goldenDrop = s.drops.map((d) => d.it.rarity); }
+      for (const [B, key] of [[1, 'bossDrop'], [5, 'mwDrop']]) { const s = mk(B, 4, L.emptyGear(), { boss: 'bart' }); s.boss.hp = 1; s.damageEnemy(s.boss, 10, false, 1, 0, 0); o[key] = s.drops.map((d) => d.it.rarity); }
+      const normalRate = (boost) => { const s = mk(1, 0, L.emptyGear(), { lootBoost: boost }); let n = 0; for (let i = 0; i < 3000; i++) { const e = s.spawn('snake', 0); s.damageEnemy(e, 1e9, false, 1, 0, 0); n += s.drops.length; s.drops.length = 0; s.enemies.clear(); s.pickups.clear(); s.parts && s.parts.clear && s.parts.clear(); } return n; };
+      o.normal = [normalRate(false), normalRate(true)];
+      // pick up: walk over it, it goes in the run's loot
+      { const s = mk(1, 0, L.emptyGear()); s.dropItem(s.p.x + 30, s.p.y); run(s, 2); o.pick = { loot: s.b.loot.length, left: s.drops.length, msg: !!s.lootMsg }; s.dropItem(s.p.x + 300, s.p.y + 100); s.collectAllDrops(); o.collectAll = s.b.loot.length === 2 && s.drops.length === 0; }
+      return o;
+    });
+    const pct = r.dist.map((x) => (x * 100).toFixed(1));
+    ok(r.dist[0] > 0.55 && r.dist[0] < 0.65 && r.dist[5] < 0.004 && r.dist[1] > r.dist[2] && r.dist[2] > r.dist[3] && r.dist[3] > r.dist[4], 'item rarity odds: 6 tiers, ~60% common, mythic very rare', pct.join('/'));
+    ok(r.slots === 'boots,charm,duster,gun,hat' && r.gunTypes, 'all 5 slots + 5 gun types drop', r.slots);
+    ok(r.gatLow === 0 && r.gatlingEpic > 0, 'Gatling only at Epic+', `${r.gatLow} low, ${r.gatlingEpic} at epic`);
+    ok(r.affOk, 'affix count by rarity: 0,1,1,2,3,4');
+    ok(r.uniq > 0 && r.uniqLow === 0, 'Uniques only roll at Legendary/Mythic', String(r.uniq));
+    ok(r.uniqAll, 'all 10 Uniques build with their name + slot');
+    ok(r.luck[1] > r.luck[0] * 1.1, 'luck pushes rarity up', r.luck.map((x) => x.toFixed(3)).join(' -> '));
+    ok(r.floor, 'drop floors hold (Rare+ means Rare+)');
+    ok(r.power[1] > r.power[0] && r.power[2] > r.power[1] && r.power[3] > r.power[0], 'rarity + item level raise base power', r.power.join(','));
+    ok(r.named, 'every item gets a name');
+    ok(r.baseline && r.starterGear, 'starter Common Revolver = the old gun exactly');
+    ok(r.guns.sc === 5 && r.guns.ga === 60 && r.guns.gaInt < 0.1 && r.guns.ri >= 2 && r.guns.tw === 'twin', 'gun types change how you shoot', JSON.stringify(r.guns));
+    ok(r.dpsOrder && r.cmpDps, 'gun compare shows DPS; higher rarity = more DPS');
+    ok(r.hatHp === 20 && r.cmpUp && r.cmpDown, 'gear stats apply; compare shows ups and downs', String(r.hatHp));
+    ok(Math.abs(r.ghost - 0.2) < 1e-9 && r.organ >= 99 && r.fx, 'every Unique switches on its effect', `${r.ghost} ${r.organ}`);
+    ok(r.scrapV[0] === 4 && r.scrapV[1] === 220 && r.scrapV[2] === 200, 'scrap values by rarity (Uniques x2)', r.scrapV.join(','));
+    ok(r.equip.hat && r.equip.gun === 'rifle' && r.equip.bag === 'starter', 'equip swaps the old piece into the bag', JSON.stringify(r.equip));
+    ok(r.unequip, 'unequip hat (gun can only be swapped)');
+    ok(r.scrapOne, 'scrap one item for gold');
+    ok(r.scrapBelow.n === 2 && r.scrapBelow.pv === 2 && r.scrapBelow.left === '2,peacemaker' && r.scrapBelow.gold, 'scrap all below Rare keeps Rare+ and Uniques', JSON.stringify(r.scrapBelow));
+    ok(r.bank.added === 3 && r.bank.len === 30 && r.bank.over === 2 && r.bank.gold && r.bank.kept, 'bank a run: full bag auto-scraps the worst, never a Unique', JSON.stringify(r.bank));
+    ok(r.bank.nu === 'thunderbird' && r.bank.codex >= 1 && r.bank2 && r.bank.gun === 'rifle', 'new Unique goes in the Codex once; end-of-run gear stays on', JSON.stringify(r.bank));
+    ok(r.bank.newN >= 1 && r.seen, 'new-item dots clear when seen');
+    ok(r.gavel.shots >= 12 && r.gavel.big === Math.floor(r.gavel.shots / 6) && r.gavel.sixth, "Judge's Gavel: every 6th shot is a 5x slug", JSON.stringify(r.gavel));
+    ok(r.ricochet > 0, 'The Peacemaker: bullets ricochet', String(r.ricochet));
+    ok(r.boom > 0, 'Widowmaker: crits explode', String(r.boom));
+    ok(r.chain.n > 0 && r.chain.bolts > 0, 'Thunderbird Feather: crits chain lightning', JSON.stringify(r.chain));
+    ok(r.organHits >= 5, "Devil's Organ: shots pierce the whole line", String(r.organHits));
+    ok(r.stars >= 2, 'Stetson of Stars: stars fall on enemies', String(r.stars));
+    ok(r.venom.trail > 3 && r.venom.hurt, 'Rattler Boots: venom trail hurts enemies', JSON.stringify(r.venom));
+    ok(r.spurs[0] === 0 && r.spurs[1] > 0 && r.spursGold >= 1.75, 'Golden Spurs: +75% gold, coins fly to you', JSON.stringify(r.spurs) + ' ' + r.spursGold);
+    ok(r.dodge && r.dodgeOff, 'Ghost Duster: dodge cancels the hit');
+    ok(r.eliteDrop.length === 1 && r.eliteDrop[0] >= 1 && r.ilvl === 2, 'announced elite: guaranteed Uncommon+ drop at item level = bounty', JSON.stringify(r.eliteDrop));
+    ok(r.goldenDrop.length === 1 && r.goldenDrop[0] >= 2, 'Golden Bandit: Rare+ item', JSON.stringify(r.goldenDrop));
+    ok(r.bossDrop.length === 1 && r.bossDrop[0] >= 2 && r.mwDrop.length === 2 && r.mwDrop.every((x) => x >= 2), 'boss: Rare+ drop (2 on Most Wanted)', JSON.stringify([r.bossDrop, r.mwDrop]));
+    ok(r.normal[0] >= 2 && r.normal[0] <= 25 && r.normal[1] > r.normal[0] * 3, 'normal kills rarely drop; first runs drop more', JSON.stringify(r.normal));
+    ok(r.pick.loot === 1 && r.pick.left === 0 && r.pick.msg && r.collectAll, 'walk over a drop to bag it; stage end sweeps up the rest', JSON.stringify(r.pick));
+    ok(errs.length === 0, 'no console errors', errs.join('\n'));
+    await ctx.close();
+  }
+
+  console.log('\niPhone landscape 852x393: hub, gear, saddlebag, results loot');
+  {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(SEED);
+    const page = await ctx.newPage();
+    const errs = watch(page, 'p4-ui');
+    await page.goto(BASE); await page.waitForTimeout(600);
+    await page.click('#btn-play'); await page.waitForTimeout(300);
+    const h = await page.evaluate(() => ({ hub: !!document.getElementById('hub'), tabs: [...document.querySelectorAll('.hub-tab')].map((t) => t.id + (t.classList.contains('locked') ? ':locked' : '')).join(','), ride: document.getElementById('btn-ride').textContent, codex: document.getElementById('hub-codex').textContent }));
+    ok(h.hub && h.ride === 'RIDE OUT', 'PLAY opens the hub on the Trail tab', JSON.stringify(h));
+    ok(/hub-tab-trail,hub-tab-gear,hub-tab-upgrades:locked,hub-tab-crates:locked,hub-tab-pass:locked,hub-tab-shop:locked/.test(h.tabs), 'hub tabs: Trail + Gear live, the rest locked for later', h.tabs);
+    ok(h.codex === 'CODEX 0/10', 'Codex starts at 0/10', h.codex);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '40-hub-trail.png') });
+    // put gear in the bag
+    const ids = await page.evaluate(() => {
+      const hat = window.__dd.give({ slot: 'hat', rarity: 2, base: 'stetson' })[0];
+      const gun = window.__dd.give({ slot: 'gun', base: 'scattergun', rarity: 3, unique: false })[0];
+      const dm = window.__dd.give({ unique: 'deadmans' })[0];
+      const junk = window.__dd.give({ rarity: 0, unique: false }, 3).map((x) => x.id);
+      return { hat: hat.id, gun: gun.id, dm: dm.id, junk };
+    });
+    await page.click('#hub-tab-gear'); await page.waitForTimeout(200);
+    const g1 = await page.evaluate(() => ({ count: document.getElementById('bag-count').textContent, eqGun: !!document.querySelector('#eq-gun .item-icon'), dot: !!document.querySelector('#hub-tab-gear .tab-dot'), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
+    ok(g1.count === 'SADDLEBAG 6/30' && g1.eqGun && g1.dot, 'Gear tab: paper doll + saddlebag (new-item dot on the tab)', JSON.stringify(g1));
+    ok(g1.fit, 'Gear tab fits the phone screen without scrolling');
+    await page.click('#bag-' + ids.hat); await page.waitForTimeout(150);
+    const d1 = await page.evaluate(() => ({ name: document.querySelector('.det-name').textContent, up: document.querySelectorAll('.cmp-row.up').length, down: document.querySelectorAll('.cmp-row.down').length }));
+    ok(d1.up > 0 && d1.down === 0, 'compare vs empty slot: all green arrows', JSON.stringify(d1));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '41-gear-compare.png') });
+    await page.click('#gear-equip'); await page.waitForTimeout(150);
+    await page.click('#bag-' + ids.gun); await page.waitForTimeout(150);
+    const d2 = await page.evaluate(() => [...document.querySelectorAll('.cmp-row')].map((x) => x.textContent).join('|'));
+    ok(/DPS/.test(d2), 'gun compare includes DPS', d2);
+    await page.click('#gear-equip'); await page.waitForTimeout(150);
+    await page.click('#bag-' + ids.dm); await page.click('#gear-equip'); await page.waitForTimeout(150);
+    const eq = await page.evaluate(() => { const e = window.__dd.save.gear.equipped; return { hat: e.hat && e.hat.base, gun: e.gun.base, charm: e.charm && e.charm.uniq, bag: window.__dd.save.gear.bag.length, starter: window.__dd.save.gear.bag.some((x) => x.id === 'starter') }; });
+    ok(eq.hat === 'stetson' && eq.gun === 'scattergun' && eq.charm === 'deadmans' && eq.starter && eq.bag === 4, 'equip from the hub (old gun goes back in the bag)', JSON.stringify(eq));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '42-gear-equipped.png') });
+    const gold0 = await page.evaluate(() => window.__dd.save.currency.gold);
+    await page.click('#scrap-below-1'); await page.click('#scrapall-confirm-yes'); await page.waitForTimeout(200);
+    const sc = await page.evaluate(() => ({ bag: window.__dd.save.gear.bag.length, gold: window.__dd.save.currency.gold }));
+    ok(sc.bag === 0 && sc.gold === gold0 + 16, 'scrap all below Uncommon (with confirm)', JSON.stringify(sc));
+    // codex
+    await page.click('#hub-tab-trail'); await page.click('#hub-codex'); await page.waitForTimeout(200);
+    const cx = await page.evaluate(() => ({ found: [...document.querySelectorAll('.codex-card.found')].map((c) => c.id).join(','), n: document.querySelectorAll('.codex-card').length, hidden: document.querySelector('#codex-ghost .cx-name').textContent }));
+    ok(cx.n === 10 && cx.found === 'codex-deadmans' && cx.hidden === '???', 'Codex: found Uniques shown, the rest are silhouettes', JSON.stringify(cx));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '43-codex.png') });
+    await page.click('#codex-back'); await page.waitForTimeout(150);
+    // ride out with the gear on
+    await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
+    const rg = await page.evaluate(() => ({ gun: window.__dd.bounty.build.gear.gun.base, pellets: window.__dd.run.S.pellets, hat: window.__dd.bounty.build.gear.hat.base, cow: window.__dd.run.cowboyArt && window.__dd.run.cowboyArt().key }));
+    ok(rg.gun === 'scattergun' && rg.pellets === 5 && rg.hat === 'stetson', 'the run uses the equipped gear', JSON.stringify(rg));
+    await page.evaluate(() => window.__dd.cheat({ skip: true })); await page.waitForTimeout(900);
+    await page.evaluate(() => { window.__dd.cheat({ god: true }); window.__dd.cheat({ drop: { floor: 2 } }); window.__dd.cheat({ dropItem: window.__dd.makeItem({ slot: 'boots', rarity: 3, unique: false }) }); });
+    await page.waitForTimeout(400);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '44-drop-beam.png') });
+    await page.waitForTimeout(2600);
+    const lt = await page.evaluate(() => { window.__dd.run.collectAllDrops(); return window.__dd.debug().loot; });
+    ok(lt === 2, 'drops go in the run saddlebag', String(lt));
+    // saloon: saddlebag swap
+    await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForSelector('#saloon', { timeout: 6000 });
+    await page.click('#sal-bag'); await page.waitForSelector('#saddlebag');
+    const sb = await page.evaluate(() => ({ tiles: document.querySelectorAll('#saddlebag .item-tile').length, boots: window.__dd.bounty.build.loot.findIndex((x) => x.slot === 'boots') }));
+    ok(sb.tiles === 2, 'Saloon: SADDLEBAG shows this run\'s finds', JSON.stringify(sb));
+    await page.click('#bag-' + sb.boots); await page.click('#bag-equip'); await page.waitForTimeout(150);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '45-saddlebag.png') });
+    const sw = await page.evaluate(() => ({ boots: window.__dd.bounty.build.gear.boots && window.__dd.bounty.build.gear.boots.rarity, loot: window.__dd.bounty.build.loot.length }));
+    ok(sw.boots === 3 && sw.loot === 1, 'Saloon: equip from the saddlebag mid-run', JSON.stringify(sw));
+    await page.click('#bag-close'); await page.click('#sal-go'); await page.waitForTimeout(400);
+    // Dead Man's Hand: first death is free and silent
+    await page.evaluate(() => window.__dd.cheat({ stage: 3 })); await page.waitForTimeout(400);
+    await page.evaluate(() => window.__dd.cheat({ skip: true })); await page.waitForTimeout(1200);
+    await page.evaluate(() => window.__dd.cheat({ kill: true }));
+    await page.waitForFunction(() => window.__dd.bounty.deadmansUsed || document.getElementById('revive'), null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(300);
+    const dm = await page.evaluate(() => ({ revive: !!document.getElementById('revive'), used: window.__dd.bounty.deadmansUsed, phase: window.__dd.debug().phase, hp: window.__dd.run.b.hp }));
+    ok(!dm.revive && dm.used && dm.phase === 'play' && dm.hp > 0, "Dead Man's Hand: cheat death once", JSON.stringify(dm));
+    await page.evaluate(() => window.__dd.cheat({ kill: true })); await page.waitForSelector('#revive', { timeout: 6000 });
+    ok(true, "second death: normal revive offer");
+    await page.click('#revive-no'); await page.waitForSelector('#results', { timeout: 8000 });
+    await page.waitForTimeout(400);
+    const rs = await page.evaluate(() => ({ slots: document.querySelectorAll('#res-loot .loot-slot').length, hidden: document.querySelectorAll('#res-loot .loot-slot.hidden').length }));
+    await page.waitForTimeout(2500);
+    const rs2 = await page.evaluate(() => ({ shown: document.querySelectorAll('#res-loot .loot-slot.shown').length, bag: window.__dd.save.gear.bag.length, boots: window.__dd.save.gear.equipped.boots && window.__dd.save.gear.equipped.boots.rarity }));
+    ok(rs.slots === 1 && rs2.shown === 1, 'results: loot revealed one by one', JSON.stringify([rs, rs2]));
+    ok(rs2.bag === 1 && rs2.boots === 3, 'death keeps the loot; swapped gear stays on', JSON.stringify(rs2));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '46-results-loot.png') });
+    // snapshot v1 (Phase 3 save closed mid-run) still resumes
+    await page.click('#res-menu'); await page.waitForTimeout(300);
+    await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
+    await page.evaluate(() => { const s = window.__dd.save; s.run.v = 1; delete s.run.build.gear; delete s.run.build.loot; delete s.run.deadmansUsed; window.__dd.Save.save(s); });
+    await page.reload(); await page.waitForTimeout(800);
+    await page.click('#btn-play'); await page.click('#btn-ride'); await page.waitForTimeout(600);
+    const v1 = await page.evaluate(() => ({ gun: window.__dd.bounty.build.gear.gun.base, loot: Array.isArray(window.__dd.bounty.build.loot) }));
+    ok(v1.gun === 'scattergun' && v1.loot, 'a Phase 3 mid-run save resumes with your gear', JSON.stringify(v1));
+    // gear can't change while a run is saved
+    await page.evaluate(() => window.__dd.bounty.quit()); await page.waitForSelector('#results'); await page.click('#res-menu'); await page.waitForTimeout(300);
+    ok(errs.length === 0, 'no console errors', errs.join('\n'));
+    await ctx.close();
+  }
+
   console.log('\nPerformance');
   {
     const ctx = await browser.newContext(IPHONE);
@@ -800,7 +1060,7 @@ async function main() {
     await page.waitForTimeout(800);
     const v = await page.evaluate(() => document.getElementById('ver').textContent);
     ok(/^v\d/.test(v), 'app loads offline from cache', v);
-    await page.click('#btn-play'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(1200);
+    await page.click('#btn-play'); await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(1200);
     ok(await page.evaluate(() => window.__dd.state.inRun && window.__dd.debug().phase === 'play'), 'a run plays offline');
     await page.goto(BASE + 'gallery.html');
     const g = await page.waitForFunction(() => window.__gallery, null, { timeout: 5000 }).then(() => true).catch(() => false);

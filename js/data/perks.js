@@ -1,22 +1,11 @@
 // Level-up perks. Every card rolls a rarity (luck shifts the odds upward);
 // the rarity multiplies the perk's value. Perks stack up to `max` times.
-import { REVOLVER, PLAYER, DASH } from './enemies.js';
+// computeStats() also folds in the equipped gear (loot.js).
+import { PLAYER, DASH } from './enemies.js';
 
-export const RARITY = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'];
-export const RARITY_MULT = [1, 1.3, 1.6, 2.0, 2.6, 3.4];
-const BASE_WEIGHTS = [60, 25, 10, 4, 0.9, 0.1];
-
-/** Rarity weights for a luck value (0 = base). Each luck point shifts weight up the ladder. */
-export function rarityWeights(luck = 0) {
-  const k = 1 + 0.25 * Math.max(0, luck);
-  return BASE_WEIGHTS.map((w, i) => w * Math.pow(k, i));
-}
-export function rollRarity(r, luck = 0) {
-  const w = rarityWeights(luck), tot = w.reduce((a, b) => a + b, 0);
-  let x = r() * tot;
-  for (let i = 0; i < w.length; i++) { x -= w[i]; if (x < 0) return i; }
-  return 0;
-}
+export { RARITY, RARITY_MULT, rarityWeights, rollRarity } from './rarity.js';
+import { RARITY_MULT, rollRarity } from './rarity.js';
+import { GUNS, applyGear } from './loot.js';
 
 const pct = (v) => Math.round(v * 100) + '%';
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -45,24 +34,30 @@ export const PERKS = [
 ];
 export const PERK_BY_ID = Object.fromEntries(PERKS.map((p) => [p.id, p]));
 
-/** Base stat block before perks. */
-export function baseStats() {
+/** Base stat block before gear and perks. The gun type sets the firing pattern. */
+export function baseStats(gunBase = 'revolver') {
+  const T = GUNS[gunBase] || GUNS.revolver;
   return {
-    damage: REVOLVER.damage, dmgMult: 1, fireRate: 1, cylinder: REVOLVER.cylinder, reloadMult: 1,
-    crit: REVOLVER.crit, critMult: REVOLVER.critMult, range: REVOLVER.range, split: 0, splitDmg: 0, pierce: 0,
-    maxHp: PLAYER.hp, armor: 0, speed: PLAYER.speed, pickup: PLAYER.pickup, luck: 0, goldMult: 1,
-    dashCd: DASH.cooldown, dynamite: null, lasso: null,
+    gun: gunBase in GUNS ? gunBase : 'revolver',
+    damage: T.dmg, dmgMult: 1, fireRate: 1, cylinder: T.cyl, reloadMult: 1, interval0: T.interval, reload0: T.reload,
+    crit: T.crit, critMult: T.critMult, range: T.range, bulletSpeed: T.speed, pellets: T.pellets || 1, spread: T.spread || 0, jitter: T.jitter || 0,
+    split: 0, splitDmg: 0, pierce: T.pierce || 0,
+    maxHp: PLAYER.hp, armor: 0, speed: PLAYER.speed, pickup: PLAYER.pickup, luck: 0, goldMult: 1, xpMult: 1, leech: 0, dodge: 0,
+    dashCd: DASH.cooldown, dynamite: null, lasso: null, fx: {},
   };
 }
 
-/** Stats from a list of owned perks [{id, rarity}]. */
-export function computeStats(perks) {
-  const s = baseStats();
+/** Stats from equipped gear {gun, hat, duster, boots, charm} and owned perks [{id, rarity}]. */
+export function computeStats(perks, gear = null) {
+  const s = baseStats(gear && gear.gun ? gear.gun.base : 'revolver');
+  applyGear(s, gear);
   for (const o of perks) { const P = PERK_BY_ID[o.id]; if (P) P.apply(s, P.v(RARITY_MULT[o.rarity])); }
   s.armor = Math.min(0.5, s.armor);
-  s.interval = REVOLVER.interval / s.fireRate;
-  s.reload = REVOLVER.reload * s.reloadMult;
+  s.dodge = Math.min(0.5, s.dodge);
+  s.interval = s.interval0 / s.fireRate;
+  s.reload = s.reload0 * s.reloadMult;
   s.crit = Math.min(0.75, s.crit);
+  s.dashCd = Math.max(0.45, s.dashCd);
   return s;
 }
 
@@ -86,9 +81,9 @@ export function perkText(o) { const P = PERK_BY_ID[o.id]; return P.text(P.v(RARI
 
 /** Add a perk to a build: keeps the HP gain from max-HP perks, Whiskey heals fully. Returns new stats. */
 export function applyPerk(b, choice) {
-  const before = computeStats(b.perks).maxHp;
+  const before = computeStats(b.perks, b.gear).maxHp;
   b.perks.push({ id: choice.id, rarity: choice.rarity });
-  const S = computeStats(b.perks);
+  const S = computeStats(b.perks, b.gear);
   if (S.maxHp > before) b.hp += S.maxHp - before;
   if (choice.id === 'whiskey') b.hp = S.maxHp;
   b.hp = Math.min(b.hp, S.maxHp);

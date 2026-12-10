@@ -1,7 +1,14 @@
 {
-  "version": "0.3.1",
+  "version": "0.4.0",
   "date": "2026-12-10",
   "changelog": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-10",
+      "notes": [
+        "Loot & gear: 6 rarities, 5 gear slots, 5 gun types, 10 Uniques, drop beams, saddlebag, Codex, new hub"
+      ]
+    },
     {
       "version": "0.3.1",
       "date": "2026-12-10",

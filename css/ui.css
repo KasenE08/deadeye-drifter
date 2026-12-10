@@ -212,3 +212,121 @@ input[type=range].px-range::-moz-range-thumb { width: 16px; height: 22px; backgr
   .saloon-panel .px-title { font-size: 14px; }
   .saloon-panel .res-btns { margin-top: 6px; }
 }
+
+/* ---------- Phase 4: hub ---------- */
+body:has(#hub) #title, body:has(#codex) #title { visibility: hidden; }
+.hub { background: rgba(12, 6, 4, .6); padding-top: calc(6px + var(--safe-t)); padding-bottom: calc(6px + var(--safe-b)); }
+.hub-shell { width: 100%; max-width: 1000px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.hub-top { display: flex; align-items: center; gap: 14px; font-family: 'Press Start 2P', monospace; color: #fff4dc; text-shadow: 2px 2px 0 #1a0f0a; }
+.hub-brand { font-size: 12px; color: var(--gold); flex: 1; text-shadow: 2px 2px 0 #7d1f18, 3px 3px 0 #1a0f0a; }
+.hub-wallet { display: flex; gap: 14px; font-size: 10px; }
+.hw-gold { color: var(--gold); }
+.hub-main { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.hub-tabs { display: flex; flex-direction: column; gap: 6px; width: 84px; flex: none; }
+.hub-tab { position: relative; font-family: 'Press Start 2P', monospace; font-size: 8px; color: var(--paper); background: var(--wood); border: 0; padding: 9px 4px 8px; cursor: pointer; touch-action: manipulation;
+  box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink), inset 0 3px 0 0 var(--wood-hi), inset 0 -3px 0 0 var(--wood-lo);
+  display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.hub-tab.on { background: var(--paper); color: var(--ink); box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink), inset 0 3px 0 0 #fff4dc, inset 0 -3px 0 0 var(--paper-lo); }
+.hub-tab.locked { opacity: .55; filter: grayscale(.6); }
+.hub-tab small { font-size: 6px; color: var(--gold); }
+.tab-dot { position: absolute; top: -6px; right: -6px; min-width: 14px; height: 14px; background: var(--red); color: #fff; font: normal 7px/14px 'Press Start 2P', monospace; text-align: center; box-shadow: 0 0 0 2px var(--ink); font-style: normal; }
+.px-btn .tab-dot { top: -8px; right: -8px; }
+.px-btn { position: relative; }
+.hub-content { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 10px 12px; }
+
+/* trail tab */
+.trail-tab { display: grid; grid-template-columns: 1fr 200px; gap: 14px; height: 100%; align-items: center; }
+.trail-card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.tc-b { font-family: 'Press Start 2P', monospace; font-size: 22px; color: var(--red); text-shadow: 2px 2px 0 var(--paper-lo); }
+.tc-biome { font-family: 'Press Start 2P', monospace; font-size: 9px; color: var(--wood-lo); }
+.tc-wanted { display: flex; gap: 10px; align-items: baseline; font-family: 'Press Start 2P', monospace; }
+.tc-wanted span { font-size: 9px; background: var(--ink); color: var(--paper); padding: 4px 6px 3px; }
+.tc-wanted b { font-size: 13px; font-weight: normal; }
+.tc-reward { font-family: 'Press Start 2P', monospace; font-size: 9px; color: #9a6a08; }
+.tc-btns { display: flex; gap: 14px; align-items: center; margin-top: 6px; }
+.trail-tab .run-info { color: var(--ink); text-shadow: none; }
+.trail-tab .play { font-size: 18px; padding: 15px 26px 14px; animation: playpulse 1.6s steps(2) infinite; }
+.trail-side { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.doll-mini { background: var(--paper-lo); padding: 8px 18px 4px; box-shadow: inset 0 0 0 2px rgba(61,34,19,.35); }
+.small-kv { font-size: 13px; gap: 1px 10px; width: 100%; }
+.small-kv b { font-size: 8px; }
+.px-canvas, .item-icon, .cowboy-canvas { image-rendering: pixelated; display: block; }
+
+/* gear tab */
+.gear-tab { display: grid; grid-template-columns: 152px minmax(0, 1fr) 200px; gap: 10px; height: 100%; min-height: 0; }
+.gear-left { display: flex; flex-direction: column; gap: 6px; }
+.doll { display: flex; align-items: center; justify-content: space-between; gap: 2px; background: var(--paper-lo); padding: 4px; box-shadow: inset 0 0 0 2px rgba(61,34,19,.35); }
+.doll-col { display: flex; flex-direction: column; gap: 4px; }
+.doll-slot { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.doll-slot small { font-family: "Press Start 2P", monospace; font-size: 6px; color: var(--wood-lo); }
+.doll-fig .cowboy-canvas { width: 66px !important; height: 69px !important; }
+.item-tile { --rc: #bcbcbc; position: relative; width: 40px; height: 40px; padding: 0; border: 0; background: #2a1a14; cursor: pointer; touch-action: manipulation;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--rc); }
+.item-tile.small { width: 34px; height: 34px; }
+.item-tile.sel { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold), inset 0 0 0 2px var(--rc); }
+.item-tile.uniq { background: radial-gradient(#5a3a10, #2a1a14 70%); }
+.item-tile.empty, .item-tile.blank { --rc: rgba(61,34,19,.45); background: rgba(61,34,19,.18); }
+.item-tile.blank { cursor: default; }
+.slot-lbl { font-family: 'Press Start 2P', monospace; font-size: 6px; color: var(--wood-lo); }
+.it-lvl { position: absolute; right: 2px; bottom: 1px; font-family: 'Press Start 2P', monospace; font-size: 5px; color: #fff4dc; text-shadow: 1px 1px 0 var(--ink); }
+.new-dot { position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; background: var(--red); box-shadow: 0 0 0 2px var(--ink); }
+.gear-mid { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bag-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-family: 'Press Start 2P', monospace; font-size: 8px; }
+.bag-head b { font-weight: normal; }
+.bag-cells { display: grid; grid-template-columns: repeat(auto-fill, 34px); gap: 5px; align-content: start; justify-content: center; padding: 3px; overflow: auto; min-height: 0; flex: 1; }
+.bag-foot { display: flex; align-items: center; gap: 6px; font-family: 'Press Start 2P', monospace; font-size: 6px; flex-wrap: wrap; }
+.rar-btn { --rc: #bcbcbc; font-size: 6px !important; padding: 7px 5px 6px !important; min-height: 24px !important; box-shadow: 0 -2px 0 0 var(--ink), 0 2px 0 0 var(--ink), -2px 0 0 0 var(--ink), 2px 0 0 0 var(--ink), inset 0 -3px 0 0 var(--rc) !important; }
+.gear-right { background: var(--paper-lo); padding: 6px 8px; box-shadow: inset 0 0 0 2px rgba(61,34,19,.35); overflow: auto; min-height: 0; }
+.gear-right.empty { display: flex; flex-direction: column; justify-content: center; gap: 8px; text-align: center; }
+.item-detail { display: flex; flex-direction: column; gap: 5px; }
+.det-head { display: flex; gap: 8px; align-items: center; }
+.det-head .item-icon { background: #2a1a14; padding: 2px; box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--rc); }
+.det-name { font-family: 'Press Start 2P', monospace; font-size: 8px; line-height: 1.35; text-shadow: 1px 1px 0 var(--ink); }
+.det-sub { font-family: 'Press Start 2P', monospace; font-size: 5px; color: var(--wood-lo); line-height: 1.6; }
+.det-lines { font-size: 13px; line-height: 1.15; }
+.det-lines .imp { font-weight: bold; }
+.det-lines .aff { color: #2a5a8a; }
+.det-fx { font-size: 13px; color: #8a5a00; background: rgba(242,182,54,.25); padding: 3px 5px; box-shadow: inset 0 0 0 1px rgba(154,106,8,.5); }
+.det-cmp { font-size: 12px; border-top: 2px dashed rgba(61,34,19,.35); padding-top: 4px; }
+.cmp-h { font-family: 'Press Start 2P', monospace; font-size: 5px; color: var(--wood-lo); margin-bottom: 2px; }
+.cmp-row { display: flex; justify-content: space-between; gap: 6px; }
+.cmp-row b { font-family: 'Press Start 2P', monospace; font-size: 7px; font-weight: normal; align-self: center; }
+.cmp-row.up b { color: #2a7a2a; } .cmp-row.down b { color: var(--red); }
+.det-note { font-family: 'Press Start 2P', monospace; font-size: 6px; color: var(--red); line-height: 1.5; }
+.det-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.det-actions .px-btn { font-size: 9px; padding: 9px 10px 8px; min-height: 30px; }
+
+/* codex */
+.codex-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.codex-card { --rc: #bcbcbc; background: var(--paper-lo); padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; box-shadow: inset 0 0 0 2px rgba(61,34,19,.35); }
+.codex-card.found { background: linear-gradient(#fff3d0, var(--paper-lo)); box-shadow: inset 0 0 0 3px var(--rc); }
+.codex-card .item-icon { background: #2a1a14; padding: 3px; box-shadow: 0 0 0 2px var(--ink); }
+.cx-name { font-family: 'Press Start 2P', monospace; font-size: 7px; line-height: 1.4; text-shadow: 1px 1px 0 rgba(0,0,0,.4); }
+.cx-sub { font-family: 'Press Start 2P', monospace; font-size: 5px; color: var(--wood-lo); }
+.cx-text { font-size: 12px; line-height: 1.1; }
+
+/* saddlebag (saloon) */
+.bag-panel { width: min(640px, 100%); max-height: 100%; overflow: auto; padding: 10px 14px; }
+.bag-panel .sal-head .muted { font-size: 12px; flex: 2; }
+.bag-body { display: grid; grid-template-columns: 1fr 220px; gap: 12px; margin-top: 8px; }
+.bag-grid { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; }
+
+/* results loot */
+.res-loot { margin-top: 8px; background: var(--paper-lo); padding: 6px 8px; box-shadow: inset 0 0 0 2px rgba(61,34,19,.35); }
+.res-loot-h { display: flex; justify-content: space-between; gap: 8px; font-family: 'Press Start 2P', monospace; font-size: 7px; margin-bottom: 5px; }
+.res-loot-h .muted { font-size: 7px; color: var(--red); opacity: 1; }
+.loot-row { display: flex; gap: 8px; flex-wrap: wrap; min-height: 50px; align-items: flex-start; }
+.loot-slot { --rc: #bcbcbc; width: 54px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.loot-slot .item-icon, .loot-back { width: 32px; height: 32px; background: #2a1a14; padding: 2px; box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--rc); }
+.loot-back { --rc: #6a4a3a; display: flex; align-items: center; justify-content: center; font-family: 'Press Start 2P', monospace; font-size: 10px; color: var(--paper-lo); }
+.loot-slot.shown { animation: lootpop .3s steps(5) both; }
+.loot-slot.shown.r3 .item-icon, .loot-slot.shown.r4 .item-icon, .loot-slot.shown.r5 .item-icon { animation: lootglow .5s steps(2) 3; }
+.loot-slot.uniq .item-icon { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--gold), inset 0 0 0 2px var(--rc); }
+.loot-name { font-family: 'Press Start 2P', monospace; font-size: 5px; text-align: center; line-height: 1.4; color: var(--ink); }
+@keyframes lootpop { 0% { transform: scale(.4) rotate(-12deg); } 60% { transform: scale(1.25); } 100% { transform: none; } }
+@keyframes lootglow { 50% { box-shadow: 0 0 0 2px var(--ink), 0 0 10px 4px var(--rc), inset 0 0 0 2px var(--rc); } }
+@media (max-height: 420px) {
+  .results-panel { padding: 8px 12px; }
+  .results-panel .px-title { margin-bottom: 6px; }
+  .res-stats .kv { font-size: 14px; }
+}

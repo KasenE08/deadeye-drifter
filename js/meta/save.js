@@ -2,7 +2,9 @@
 // Everything lives in localStorage. Never throws on bad data: falls back to
 // backups, then to a fresh save.
 
-export const SCHEMA_VERSION = 4;
+import { defaultGearState, sanitizeGear } from './gear.js';
+
+export const SCHEMA_VERSION = 5;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -34,6 +36,8 @@ export function defaultSave(now = Date.now()) {
     progress: { bounty: 1 }, // Bounty Level: +1 after each boss win (infinite)
     tutorial: { firstRunDone: false },
     run: null, // in-progress run snapshot: resume restarts the stage it was on
+    gear: defaultGearState(), // equipped set + saddlebag (inventory)
+    codex: { found: {} },     // Unique id -> first found (ms)
   };
 }
 
@@ -48,6 +52,9 @@ const MIGRATIONS = {
   3: (d) => ({ ...d, settings: { ...(d.settings || {}), joyMode: 'fixed' } }),
   // 4: Bounties. Bounty Level starts at 1; the old (unused) run slot is cleared.
   4: (d) => ({ ...d, progress: { bounty: 1, ...(d.progress || {}) }, run: null }),
+  // 5: Loot. Everyone starts with the Common Revolver equipped and an empty saddlebag.
+  //    A saved run (snapshot v1) still resumes: it picks up the equipped gear.
+  5: (d) => ({ ...d, gear: defaultGearState(), codex: { found: {} } }),
 };
 
 function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
@@ -73,7 +80,10 @@ export function migrate(data) {
     d = MIGRATIONS[v](d);
     d.schema = v;
   }
-  return fillDefaults(d, defaultSave(d.createdAt || Date.now()));
+  const out = fillDefaults(d, defaultSave(d.createdAt || Date.now()));
+  out.gear = sanitizeGear(out.gear);
+  if (!out.codex || typeof out.codex.found !== 'object' || !out.codex.found) out.codex = { found: {} };
+  return out;
 }
 
 function readJSON(key) {

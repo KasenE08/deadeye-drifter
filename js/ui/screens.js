@@ -7,6 +7,8 @@ import { exportSave, parseSaveFile, applyImport, readFile, previewOf } from '../
 import { fetchVersionInfo, checkForUpdate } from '../update.js';
 import { sfx } from '../engine/audio.js';
 import { HowTo } from './howto.js';
+import { lootReveal } from './gearui.js';
+import { UNIQUE_BY_ID } from '../data/loot.js';
 
 let app = null;
 export function initScreens(a) { app = a; }
@@ -243,6 +245,9 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
   if (win) near.push(`${sum.bossName} IS BEHIND BARS`, `BOUNTY ${sum.bounty + 1} UNLOCKED`);
   if (totals.newBestKills) near.push(`NEW RECORD: ${sum.kills} KILLS!`);
   if (totals.fastestBoss) near.push('FASTEST BOSS KILL!');
+  const bank = totals.bank || { overflow: [], overflowGold: 0, newUniques: [] };
+  for (const u of bank.newUniques || []) near.push(`NEW UNIQUE: ${UNIQUE_BY_ID[u].name}!`);
+  const reveal = lootReveal(sum.loot || []);
   const mm = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const goldEl = el('div', { class: 'big', id: 'res-gold' }, '$0');
   const node = el('div', { class: 'overlay', id: 'results' }, [
@@ -264,13 +269,19 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
           el('div', { class: 'muted', style: { marginTop: '6px' } }, `Total gold: $${totals.gold}`),
         ]),
       ]),
+      el('div', { class: 'res-loot' }, [
+        el('div', { class: 'res-loot-h' }, [el('span', {}, `LOOT · ${(sum.loot || []).length} ITEM${(sum.loot || []).length === 1 ? '' : 'S'}`),
+          bank.overflow && bank.overflow.length ? el('span', { class: 'muted', id: 'res-overflow' }, `BAG FULL: ${bank.overflow.length} scrapped for $${bank.overflowGold}`) : null]),
+        reveal.node,
+      ]),
       el('div', { class: 'res-btns' }, [
-        el('button', { class: 'px-btn', id: 'res-menu', onClick: () => { sfx('click'); node.remove(); onMenu(); } }, 'MENU'),
-        el('button', { class: 'px-btn primary big', id: 'res-again', onClick: () => { sfx('click'); node.remove(); onAgain(); } }, win ? 'NEXT BOUNTY' : 'RIDE AGAIN'),
+        el('button', { class: 'px-btn', id: 'res-menu', onClick: () => { sfx('click'); reveal.skip(); node.remove(); onMenu(); } }, 'HUB'),
+        el('button', { class: 'px-btn primary big', id: 'res-again', onClick: () => { sfx('click'); reveal.skip(); node.remove(); onAgain(); } }, win ? 'NEXT BOUNTY' : 'RIDE AGAIN'),
       ]),
     ]),
   ]);
   document.body.appendChild(node);
+  node.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) reveal.skip(); }); // tap to show all loot
   const target = sum.goldBanked, t0 = performance.now();
   const tick = (now) => {
     const k = Math.min(1, (now - t0) / 900);

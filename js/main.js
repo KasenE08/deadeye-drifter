@@ -13,6 +13,10 @@ import { Input } from './engine/input.js';
 import { Bounty } from './run/bounty.js';
 import { playMusic, duckMusic, kickMusic, currentSong } from './engine/music.js';
 import { initScreens, openSettings, openSaveData, openHowTo, openCredits, openWhatsNew, openPause, openResults, confirmBox } from './ui/screens.js';
+import { initHub, openHub, closeHub, refreshHub, openCodex } from './ui/hub.js';
+import * as Gear from './meta/gear.js';
+import { makeItem, DROPS } from './data/loot.js';
+import { SNAPSHOT_VERSION } from './run/bounty.js';
 
 const BASE_H = 180;
 const state = {
@@ -48,9 +52,11 @@ function boot() {
   persist();
 
   initScreens({ get save() { return state.save; }, persist, applySettings, setSave });
+  initHub({ get save() { return state.save; }, persist, startRun, abandonSaved, toTitle });
   $('ver').textContent = 'v' + APP_VERSION;
   $('btn-check').addEventListener('click', () => { sfx('click'); checkForUpdate({ manual: true }); });
-  $('btn-play').addEventListener('click', () => { sfx('click'); startRun({ resume: !!state.save.run }); });
+  $('btn-play').addEventListener('click', () => { sfx('click'); openHub('trail'); });
+  $('btn-codex').addEventListener('click', () => { sfx('click'); openCodex(); });
   $('btn-settings').addEventListener('click', () => { sfx('click'); openSettings(); });
   $('btn-save').addEventListener('click', () => { sfx('click'); openSaveData(); });
   $('btn-howto').addEventListener('click', () => { sfx('click'); openHowTo(); });
@@ -107,47 +113,45 @@ function boot() {
       if (o.boss != null && r.boss) r.boss.hp = Math.max(1, Math.round(r.boss.maxHp * o.boss));
       if (o.spawn) r.spawn(o.spawn, Math.random() * 6.28, { elite: !!o.elite });
       if (o.kill) { r.cheatGod = false; r.p.inv = 0; r.b.hp = 0; r.die(); }
+      if (o.drop) r.dropItem(r.p.x + 20, r.p.y, o.drop); // {floor}
+      if (o.dropItem) { const it = o.dropItem; const a = r.r() * 6.28; r.drops.push({ kind: 'item', it, spr: r.itemSprite(it), x: r.p.x + 24, y: r.p.y, vx: Math.cos(a) * 30, vy: 0, t: 0, h: 8 }); }
     },
+    /** Put items straight in the saddlebag: give({rarity, slot, unique, base, ilvl}, n). */
+    give(o = {}, n = 1) {
+      const s = state.save, out = [];
+      for (let i = 0; i < n; i++) { const it = makeItem(Math.random, o); s.gear.bag.push(it); out.push(it); if (it.uniq) s.codex.found[it.uniq] = s.codex.found[it.uniq] || Date.now(); }
+      persist(); refreshHub(); return out;
+    },
+    makeItem: (o) => makeItem(Math.random, o),
+    Gear, openHub, openCodex,
   };
 
 
   // A brand-new save drops straight into the first run.
   if (!state.save.tutorial.firstRunDone) startRun({ resume: !!state.save.run });
 }
-function closeOverlaysForCheat(B) { for (const id of ['perk-pick', 'revive', 'saloon']) document.getElementById(id)?.remove(); B.overlay = null; B.revive = null; }
+function closeOverlaysForCheat(B) { for (const id of ['perk-pick', 'revive', 'saloon', 'saddlebag']) document.getElementById(id)?.remove(); B.overlay = null; B.revive = null; }
 
 function refreshTitle() {
-  const s = state.save, run = s.run;
-  const info = $('run-info');
-  if (run) {
-    $('btn-play').textContent = 'CONTINUE';
-    info.hidden = false;
-    info.replaceChildren();
-    const txt = document.createElement('span');
-    txt.textContent = `BOUNTY ${run.B} · STAGE ${run.index + 1}/5 · $${run.build.gold}`;
-    const ab = document.createElement('button');
-    ab.className = 'px-btn small-btn'; ab.id = 'btn-abandon'; ab.textContent = 'ABANDON';
-    ab.addEventListener('click', abandonSaved);
-    info.append(txt, ab);
-  } else {
-    $('btn-play').textContent = s.records.totalRuns > 0 ? 'RIDE OUT' : 'PLAY';
-    info.hidden = true;
-  }
+  const s = state.save;
+  $('btn-play').textContent = s.run ? 'CONTINUE' : 'PLAY';
   const r = s.records;
   $('title-stats').innerHTML = r.totalRuns > 0
     ? `BOUNTY LV ${s.progress.bounty} · GOLD $${s.currency.gold} · RUNS ${r.totalRuns}<br>BOUNTIES ${r.bountiesWon} · BEST ${r.mostKills} KILLS · ${r.totalKills} TOTAL`
     : '';
 }
 
-/** Give up a saved (closed mid-run) bounty from the title: banks half its gold. */
+/** Give up a saved (closed mid-run) bounty from the hub: banks half its gold, keeps the loot. */
 async function abandonSaved() {
   sfx('click');
   const run = state.save.run; if (!run) return;
   const keep = Math.floor(run.build.gold * 0.5);
-  const ok = await confirmBox({ id: 'abandon', title: 'ABANDON RUN?', text: `Bounty ${run.B}, stage ${run.index + 1}. You keep half your gold ($${keep}).`, ok: 'ABANDON', danger: true });
+  const n = (run.build.loot || []).length;
+  const ok = await confirmBox({ id: 'abandon', title: 'ABANDON RUN?', text: `Bounty ${run.B}, stage ${run.index + 1}. You keep half your gold ($${keep})${n ? ` and the ${n} item${n === 1 ? '' : 's'} you found` : ''}.`, ok: 'ABANDON', danger: true });
   if (!ok || !state.save.run) return;
   const s = state.save;
   s.currency.gold += keep; s.records.totalGold += keep; s.records.totalRuns++; s.records.totalKills += run.build.kills;
+  Gear.bankRun(s, run.build.gear, run.build.loot || []);
   s.run = null;
   persist(); refreshTitle();
 }
@@ -180,14 +184,15 @@ function layoutRun() {
 /* ---------------- run lifecycle ---------------- */
 function startRun({ resume = false } = {}) {
   document.getElementById('results')?.remove();
-  for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new']) document.getElementById(id)?.remove();
+  for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new', 'hub', 'codex']) document.getElementById(id)?.remove();
   state.inRun = true; state.paused = false;
   document.body.classList.add('in-run');
   const s = state.save;
   const firstRun = !s.tutorial.firstRunDone;
-  const snapshot = resume && s.run && s.run.v === 1 ? s.run : null;
+  const snapshot = resume && s.run && s.run.v >= 1 && s.run.v <= SNAPSHOT_VERSION ? s.run : null;
   state.run = new Bounty({
     settings: s.settings, firstRun, bounty: s.progress.bounty, snapshot,
+    gear: s.gear.equipped, lootBoost: s.records.totalRuns < DROPS.firstRuns,
     hooks: {
       onEnd,
       saveSnapshot: (snap) => { state.save.run = snap; persist(); },
@@ -217,14 +222,15 @@ function onEnd(sum) {
     s.progress.bounty = Math.max(s.progress.bounty, sum.bounty + 1);
   }
   s.currency.gold += sum.goldBanked;
+  const bank = Gear.bankRun(s, sum.gear, sum.loot);
   s.tutorial.firstRunDone = true;
   s.run = null;
   persist();
-  state.lastResults = sum;
+  state.lastResults = { ...sum, bank };
   playMusic(sum.outcome === 'win' ? 'saloon' : 'title');
-  openResults(sum, { gold: s.currency.gold, newBestKills, fastestBoss }, {
+  openResults(sum, { gold: s.currency.gold, newBestKills, fastestBoss, bank }, {
     onAgain: () => { if (!flushAfterRun()) startRun(); },
-    onMenu: () => { toTitle(); flushAfterRun(); },
+    onMenu: () => { toTitle(); if (!flushAfterRun()) openHub(); },
   });
 }
 
@@ -235,6 +241,7 @@ function flushAfterRun() {
 }
 
 function toTitle() {
+  closeHub();
   state.run = null; state.inRun = false; state.paused = false;
   input.enabled = false; input.release();
   document.body.classList.remove('in-run');
