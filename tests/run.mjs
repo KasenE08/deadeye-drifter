@@ -644,6 +644,10 @@ async function main() {
         s.boss.hp = 1; s.damageEnemy(s.boss, 10, false, 1, 0, 0);
         o.bossesOk[id] = { states: [...seen].sort().join(','), maxEb, maxHz, adds, away, targetableAway, phase: s.phase, slow: s.slow < 1, banner: s.banner && s.banner.text, hp: Math.round(s.boss.maxHp) };
       }
+      // boss HP: x2 at B1, x2.5 at B2, x3 from B3; lighter on the first-ever run
+      { const hp = (B, id, extra = {}) => { const s = new Stage({ bounty: B, index: 4, def: E.STAGES[4], build: newBuild(), settings: window.__dd.save.settings, seed: 7, biome: E.biomeFor(B), boss: id, ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); return s.boss.maxHp; };
+        const sc = (B) => E.bountyScale(B).hp;
+        o.bossHp = { b1: hp(1, 'bart'), b2: hp(2, 'undertaker'), b3: hp(3, 'ironhorse'), b7: hp(7, 'bart'), first: hp(1, 'bart', { firstRun: true }), want: [3200, Math.round(1600 * sc(2) * 2.5), Math.round(1150 * sc(3) * 3), Math.round(1600 * sc(7) * 3), 1920] }; }
       // music
       o.songs = M.SONG_NAMES.slice().sort().join(',');
       return o;
@@ -681,6 +685,7 @@ async function main() {
     ok(/cast/.test(B2.states) && B2.adds >= 2, 'The Undertaker: summons adds', JSON.stringify(B2));
     ok(/warn/.test(B3.states) && /charge/.test(B3.states) && /rest/.test(B3.states) && B3.maxHz >= 3 && !B3.targetableAway, 'Iron Horse: telegraphed charges + dynamite trail', JSON.stringify(B3));
     ok([B1, B2, B3].every((b) => b.phase === 'clear' && b.slow && /BOUNTY COMPLETE/.test(b.banner)), 'every boss: kill -> slow-mo + BOUNTY COMPLETE');
+    { const h = r.bossHp; ok([h.b1, h.b2, h.b3, h.b7, h.first].join() === h.want.join(), 'boss HP: x2 Bounty 1, x2.5 Bounty 2, x3 after; first run lighter', JSON.stringify(h)); }
     ok(r.songs === 'boss,canyon,desert,ghost,mine,saloon,title', 'music: title, 4 biomes, saloon, boss loops', r.songs);
     ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
@@ -800,6 +805,8 @@ async function main() {
       // ---- drops ----
       { const s = mk(2, 1, L.emptyGear()); const e = s.spawn('snake', 0, { elite: true }); e.announced = true; s.damageEnemy(e, 1e9, false, 1, 0, 0); o.eliteDrop = s.drops.map((d) => d.it.rarity); o.ilvl = s.drops[0] && s.drops[0].it.ilvl; }
       { const s = mk(1, 1, L.emptyGear()); const g = s.spawn('golden', 0); s.damageEnemy(g, 1e9, false, 1, 0, 0); o.goldenDrop = s.drops.map((d) => d.it.rarity); }
+      // in-run luck counts half for gear: stage drops at luck 8 roll like makeItem at luck 4
+      { const s = mk(1, 1, L.emptyGear()); s.S.luck = 8; const N = 4000, rare = (f) => { let n = 0; for (let i = 0; i < N; i++) if (f() >= 2) n++; return n / N; }; const st = rare(() => { s.dropItem(0, 0); return s.drops.pop().it.rarity; }); const l4 = rare(() => L.makeItem(Math.random, { luck: 4 }).rarity), l8 = rare(() => L.makeItem(Math.random, { luck: 8 }).rarity); o.gearLuck = { st, l4, l8, half: L.DROPS.luck, floors: [L.DROPS.bossFloor, L.DROPS.goldenFloor, L.DROPS.eliteFloor].join() }; }
       for (const [B, key] of [[1, 'bossDrop'], [5, 'mwDrop']]) { const s = mk(B, 4, L.emptyGear(), { boss: 'bart' }); s.boss.hp = 1; s.damageEnemy(s.boss, 10, false, 1, 0, 0); o[key] = s.drops.map((d) => d.it.rarity); }
       const normalRate = (boost) => { const s = mk(1, 0, L.emptyGear(), { lootBoost: boost }); let n = 0; for (let i = 0; i < 3000; i++) { const e = s.spawn('snake', 0); s.damageEnemy(e, 1e9, false, 1, 0, 0); n += s.drops.length; s.drops.length = 0; s.enemies.clear(); s.pickups.clear(); s.parts && s.parts.clear && s.parts.clear(); } return n; };
       o.normal = [normalRate(false), normalRate(true)];
@@ -841,9 +848,10 @@ async function main() {
     ok(r.venom.trail > 3 && r.venom.hurt, 'Rattler Boots: venom trail hurts enemies', JSON.stringify(r.venom));
     ok(r.spurs[0] === 0 && r.spurs[1] > 0 && r.spursGold >= 1.75, 'Golden Spurs: +75% gold, coins fly to you', JSON.stringify(r.spurs) + ' ' + r.spursGold);
     ok(r.dodge && r.dodgeOff, 'Ghost Duster: dodge cancels the hit');
-    ok(r.eliteDrop.length === 1 && r.eliteDrop[0] >= 1 && r.ilvl === 2, 'announced elite: guaranteed Uncommon+ drop at item level = bounty', JSON.stringify(r.eliteDrop));
-    ok(r.goldenDrop.length === 1 && r.goldenDrop[0] >= 2, 'Golden Bandit: Rare+ item', JSON.stringify(r.goldenDrop));
-    ok(r.bossDrop.length === 1 && r.bossDrop[0] >= 2 && r.mwDrop.length === 2 && r.mwDrop.every((x) => x >= 2), 'boss: Rare+ drop (2 on Most Wanted)', JSON.stringify([r.bossDrop, r.mwDrop]));
+    ok(r.eliteDrop.length === 1 && r.eliteDrop[0] >= 0 && r.ilvl === 2, 'announced elite: guaranteed drop (any rarity) at item level = bounty', JSON.stringify(r.eliteDrop));
+    ok(r.goldenDrop.length === 1 && r.goldenDrop[0] >= 1, 'Golden Bandit: Uncommon+ item', JSON.stringify(r.goldenDrop));
+    ok(r.bossDrop.length === 1 && r.bossDrop[0] >= 1 && r.mwDrop.length === 2 && r.mwDrop.every((x) => x >= 1), 'boss: Uncommon+ drop (2 on Most Wanted)', JSON.stringify([r.bossDrop, r.mwDrop]));
+    ok(Math.abs(r.gearLuck.st - r.gearLuck.l4) < Math.abs(r.gearLuck.st - r.gearLuck.l8) && r.gearLuck.half === 0.5 && r.gearLuck.floors === '1,1,0', 'gear drops: luck counts half; floors boss/golden Uncommon+, elite any', JSON.stringify(r.gearLuck));
     ok(r.normal[0] >= 2 && r.normal[0] <= 25 && r.normal[1] > r.normal[0] * 3, 'normal kills rarely drop; first runs drop more', JSON.stringify(r.normal));
     ok(r.pick.loot === 1 && r.pick.left === 0 && r.pick.msg && r.collectAll, 'walk over a drop to bag it; stage end sweeps up the rest', JSON.stringify(r.pick));
     ok(errs.length === 0, 'no console errors', errs.join('\n'));

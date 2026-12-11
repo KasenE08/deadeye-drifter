@@ -249,7 +249,8 @@ export const DROPS = {
   firstRuns: 3,
   elite: 1,               // announced elites always drop
   eliteRandom: 0.2,       // random gold-outlined elites sometimes
-  bossFloor: 2,           // boss drops are Rare+
-  goldenFloor: 2,         // Golden Bandit drops a Rare+ item
-  eliteFloor: 1,          // elite drops are Uncommon+
+  bossFloor: 1,           // boss drops are Uncommon+
+  goldenFloor: 1,         // Golden Bandit drops an Uncommon+ item
+  eliteFloor: 0,          // elite drops can be any rarity
+  luck: 0.5,              // in-run luck counts half for gear rarity (full for perks + gold)
 };

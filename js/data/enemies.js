@@ -61,6 +61,10 @@ export const BOSSES = {
     charge: { windup: 1.2, speed: 270, rest: 2.2 }, trail: { gap: 34, fuse: 1.5, blast: 22, dmg: 14 } },
 };
 export const BOSS_ORDER = ['bart', 'undertaker', 'ironhorse'];
+/** Extra boss toughness on top of bountyScale: real fights, not 15-second melts. Gentle at Bounty 1-2. */
+export const bossHpMult = (B) => (B <= 1 ? 2 : B === 2 ? 2.5 : 3);
+/** First-ever run: the boss is a lighter intro (still tougher than before 1.0.3). */
+export const BOSS_FIRST_RUN = 0.6;
 
 /*
  * One Bounty = 5 stages. Saw-tooth difficulty; the boss is short and hard.

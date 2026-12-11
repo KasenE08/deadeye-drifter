@@ -30,7 +30,7 @@ On desktop it runs in any modern browser with the keyboard.
 
 Survive each fight's timer. Enemies drop XP gems and gold. They fade after 12s, so grab them (magnet perks pull from farther away). Fill the XP bar to **level up** and pick 1 of 3 perks. Perks stack for the rest of the bounty. Watch for **elites** (big gold) and the **Golden Bandit** (catch him before he escapes).
 
-Beat the boss to bank your gold and loot and unlock the next bounty. Each bounty takes about 4–5 minutes. Bounty levels never end: every 5th is **Most Wanted** (tougher, double rewards), and the setting rotates between Desert, Red Canyon, Ghost Town and Old Mine.
+Beat the boss to bank your gold and loot and unlock the next bounty. Each bounty takes about 5 minutes. Bounty levels never end: every 5th is **Most Wanted** (tougher, double rewards), and the setting rotates between Desert, Red Canyon, Ghost Town and Old Mine.
 
 Die and you can come back once with **Second Wind** (nuggets, the price doubles each use), or bank half your gold and ride home.
 

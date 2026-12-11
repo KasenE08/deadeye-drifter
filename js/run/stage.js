@@ -616,7 +616,7 @@ export class Stage {
   /* ---------------- loot ---------------- */
   /** Roll an item and drop it at (x, y) with a rarity beam + jingle. */
   dropItem(x, y, o = {}) {
-    const it = makeItem(this.r, { ilvl: this.B + (this.scale.mostWanted ? 1 : 0), luck: this.S.luck, floor: o.floor || 0 });
+    const it = makeItem(this.r, { ilvl: this.B + (this.scale.mostWanted ? 1 : 0), luck: this.S.luck * DROPS.luck, floor: o.floor || 0 });
     const a = this.r() * 6.28;
     this.drops.push({ kind: 'item', it, spr: this.itemSprite(it), x, y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 25, t: 0, h: 10 });
     sfx('loot' + Math.min(5, it.rarity + (it.uniq ? 1 : 0)));

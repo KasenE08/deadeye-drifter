@@ -1,5 +1,5 @@
 // Enemy behaviours and boss scripts. Every attack is telegraphed.
-import { PLAYER, BOSSES } from '../data/enemies.js';
+import { PLAYER, BOSSES, bossHpMult, BOSS_FIRST_RUN } from '../data/enemies.js';
 import { sfx } from '../engine/audio.js';
 
 const onScreen = (s, e, m = 4) => { const x = e.x - s.cam.x, y = e.y - s.cam.y; return x > m && x < s.w - m && y > m && y < s.h - m + 10; };
@@ -136,7 +136,7 @@ export function bossIntro(s, id) {
   const e = s.enemies.spawn();
   const sc = s.scale;
   e.type = id; e.def = def; e.ai = 'boss'; e.boss = true; e.elite = false;
-  e.hp = e.maxHp = Math.round(def.hp * sc.hp * (s.o.firstRun ? 0.85 : 1));
+  e.hp = e.maxHp = Math.round(def.hp * sc.hp * bossHpMult(s.B) * (s.o.firstRun ? BOSS_FIRST_RUN : 1));
   e.dmg = Math.round(def.dmg * sc.dmg);
   e.speed = def.speed; e.stun = 0; e.ropedUntil = 0; e.alt = 0; e.flash = 0; e.kx = 0; e.ky = 0; e.ph = 0; e.face = 1; e.spawnT = 1;
   e.frames = s.esp[id].n; e.shootFrames = s.esp[id].s ? s.esp[id].s.n : null;
