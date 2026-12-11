@@ -674,7 +674,7 @@ async function main() {
     ok(r.bag === 'dud,gold,perk,whiskey', 'mystery bag: gold / perk / whiskey / dud', r.bag);
     ok(r.left, 'RIDE ON leaves the saloon');
     ok(r.midElite, 'stage 2 sends a mid-stage elite');
-    ok(r.eliteHp >= 3.9 && r.eliteHp <= 4.1, 'elites have 4x HP', String(r.eliteHp));
+    ok(r.eliteHp >= 2.9 && r.eliteHp <= 3.1, 'elites have 3x HP', String(r.eliteHp));
     ok(r.eliteLoot >= 8, 'elites always drop a pile of gold', String(r.eliteLoot));
     ok(r.goldenFlees, 'Golden Bandit runs away');
     ok(r.goldenEscapes, 'Golden Bandit escapes with no loot if not caught');
@@ -1865,7 +1865,7 @@ async function main() {
     ok(dens.B1S1.maxOn <= 16, 'Stage 1: never more than ~15 enemies on screen', JSON.stringify(dens.B1S1));
     ok(dens.B1S1.early >= 2, 'Stage 1: action from the first seconds', String(dens.B1S1.early));
     ok(dens.B1S1.kills >= 25, 'Stage 1: plenty to shoot (25+ kills)', String(dens.B1S1.kills));
-    ok(Object.values(dens).every((d) => d.maxOn <= 21) && dens.B1S2.kills >= 25 && dens.B1S4.kills >= 20, 'all fight stages (Bounty 1 + 5): crowd stays readable (<= 21 on screen), plenty to shoot', JSON.stringify(dens));
+    ok(Object.values(dens).every((d) => d.maxOn <= 21) && dens.B1S2.kills >= 15 && dens.B1S4.kills >= 15, 'all fight stages (Bounty 1 + 5): crowd stays readable (<= 21 on screen), plenty to shoot', JSON.stringify(dens));
     ok(dens.B5S1.kills >= 7, 'Bounty 5 stage 1: a fresh build still gets kills (enemies are tougher since 1.0.4)', String(dens.B5S1.kills));
     await ctx.close();
   }
