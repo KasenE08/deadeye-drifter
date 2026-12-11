@@ -261,7 +261,7 @@ export const RENDER = {
     if (e.spawnT < 0.2 && ((e.spawnT * 30) | 0) % 2) return;
     if (e.elite || e.type === 'golden') glow(cx, this.st, x, y - e.hy, 14 + (e.elite ? 4 : 0), '#ffd23a', 0.45 + Math.sin(this.t * 6 + e.ph) * 0.15);
     let spr = fr;
-    const tele = (e.st === 'wind' || e.st === 'aim') && ((this.t * 14) | 0) % 2 === 0;
+    const tele = (e.st === 'wind' || e.st === 'aim' || e.st === 'crouch') && ((this.t * 14) | 0) % 2 === 0;
     if (e.flash > 0) spr = silhouette(fr, '#ffffff');
     else if (tele) spr = silhouette(fr, C.warn);
     drawSprite(cx, spr, x, y, { flip: e.face < 0 });

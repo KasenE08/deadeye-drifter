@@ -1735,6 +1735,33 @@ async function main() {
     await ctx.close();
   }
 
+  console.log('\nEnemy moves');
+  {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(SEED);
+    const page = await ctx.newPage(); const errs = watch(page, 'enemy-moves');
+    await page.goto(BASE); await page.waitForTimeout(400);
+    const r = await page.evaluate(async () => {
+      const { Stage, newBuild } = await import('/js/run/stage.js'); const E = await import('/js/data/enemies.js');
+      const mk = (B = 1, extra = {}) => { const s = new Stage({ bounty: B, index: 0, def: E.STAGES[0], build: newBuild(), settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: 'desert', ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.spawnT = 99; s.def = { ...s.def, interval: [99, 99] }; s.phase = 'play'; s.enemies.clear(); return s; };
+      const o = {};
+      // coyote: crouch (telegraph) -> leap -> winded; hurts on contact
+      { const s = mk(); const c = s.spawn('coyote', 0, { x: s.p.x + 45, y: s.p.y }); c.spawnT = 1; c.t = 0;
+        const seen = []; let crouchT = 0, maxSp = 0, px = c.x, hurt = 0; const hp0 = s.hurtPlayer.bind(s); s.hurtPlayer = (d, x, y) => { hurt += d; hp0(d, x, y); };
+        for (let i = 0; i < 60 * 3; i++) { c.hp = 1e6; s.b.hp = 999; const st0 = c.st; s.update(1 / 60); if (c.st === 'crouch') crouchT += 1 / 60; if (c.st === 'crouch') maxSp = Math.max(maxSp, 0); if (c.st === 'leap') maxSp = Math.max(maxSp, Math.abs(c.x - px) * 60); px = c.x; if (c.st !== st0) seen.push(c.st || 'run'); }
+        o.coyote = { hp: E.ENEMIES.coyote.hp, dmg: E.ENEMIES.coyote.dmg, order: seen.slice(0, 3).join('>'), crouchT: +crouchT.toFixed(2), maxSp: Math.round(maxSp), hurt }; }
+      // first run: longer warning
+      { const s = mk(1, { firstRun: true }); const c = s.spawn('coyote', 0, { x: s.p.x + 45, y: s.p.y }); c.spawnT = 1; c.t = 0; let crouchT = 0;
+        for (let i = 0; i < 60 * 2; i++) { c.hp = 1e6; s.b.hp = 999; s.update(1 / 60); if (c.st === 'crouch') crouchT += 1 / 60; if (c.st === 'leap') break; } o.firstCrouch = +crouchT.toFixed(2); }
+      return o;
+    });
+    ok(r.coyote.hp === 28 && r.coyote.dmg === 10, 'coyote: 28 HP, 10 damage', JSON.stringify(r.coyote));
+    ok(r.coyote.order === 'crouch>leap>winded' && r.coyote.crouchT >= 0.3 && r.coyote.maxSp > 150 && r.coyote.hurt > 0, 'coyote lunge: flashes in a crouch, leaps fast, then is winded', JSON.stringify(r.coyote));
+    ok(r.firstCrouch > r.coyote.crouchT, 'first-ever run: coyotes warn longer before lunging', String(r.firstCrouch));
+    ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
+    await ctx.close();
+  }
+
   console.log('\nPerformance');
   {
     const ctx = await browser.newContext(IPHONE);

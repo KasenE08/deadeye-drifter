@@ -29,8 +29,27 @@ export function updateEnemy(s, e, dt, alive, i) {
 
   switch (e.ai) {
     case 'chase': {
-      if (e.type === 'coyote') spd *= 0.85 + Math.sin(e.ph * 3 + i) * 0.25; // lope
+      const L = d.lunge;
+      if (L && e.st === 'crouch') { // telegraph: flashes, locked on where you were
+        e.wt -= dt; e.ph += dt * 2;
+        if (e.wt <= 0) { e.st = 'leap'; e.wt = L.dur; sfx('lunge'); }
+        break;
+      }
+      if (L && e.st === 'leap') {
+        mv.x = e.tx * L.speed * (e.elite ? 1.1 : 1); mv.y = e.ty * L.speed * (e.elite ? 1.1 : 1);
+        e.wt -= dt; if (s.r() < dt * 40) s.part(e.x, e.y, -mv.x * 0.1, -8, 0.3, s.col.dust, 1);
+        if (e.wt <= 0) { e.st = 'winded'; e.wt = L.recover; }
+        break;
+      }
+      if (L && e.st === 'winded') { e.wt -= dt; spd *= 0.35; if (e.wt <= 0) { e.st = ''; e.t = L.every[0] + s.r() * (L.every[1] - L.every[0]); } }
+      else if (e.type === 'coyote') spd *= 0.85 + Math.sin(e.ph * 3 + i) * 0.25; // lope
       mv.x = dx / dist * spd; mv.y = dy / dist * spd;
+      if (L && !e.st) {
+        e.t -= dt;
+        if (e.t <= 0 && alive && s.phase === 'play' && dist < L.range && dist > 12 && onScreen(s, e, 6)) {
+          e.st = 'crouch'; e.wt = L.windup * (s.o.firstRun ? 1.4 : 1); e.tx = dx / dist; e.ty = dy / dist;
+        }
+      }
       break;
     }
     case 'gunner':

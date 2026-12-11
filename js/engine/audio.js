@@ -81,6 +81,7 @@ const SFX = {
   bossdie: () => { for (let i = 0; i < 4; i++) noise({ dur: 0.5, vol: 0.5, filter: 'lowpass', f0: 1600, f1: 60, at: i * 0.22 }); tone({ type: 'sawtooth', f0: 160, f1: 30, dur: 1.4, vol: 0.3 }); },
   eshot: () => { noise({ dur: 0.08, vol: 0.28, f0: 1400, f1: 300, q: 0.8 }); tone({ type: 'square', f0: 180, f1: 60, dur: 0.07, vol: 0.1 }); },
   whistle: () => { tone({ type: 'square', f0: 740, dur: 0.5, vol: 0.14, attack: 0.03 }); tone({ type: 'square', f0: 880, dur: 0.5, vol: 0.12, attack: 0.03 }); tone({ type: 'square', f0: 740, dur: 0.35, vol: 0.12, at: 0.55, attack: 0.03 }); tone({ type: 'square', f0: 880, dur: 0.35, vol: 0.1, at: 0.55, attack: 0.03 }); },
+  lunge: () => { noise({ dur: 0.12, vol: 0.12, filter: 'lowpass', f0: 1400, f1: 300 }); tone({ type: 'sawtooth', f0: 220, f1: 140, dur: 0.12, vol: 0.06 }); },
   screech: () => { tone({ type: 'sawtooth', f0: 1800, f1: 900, dur: 0.22, vol: 0.09 }); noise({ dur: 0.2, vol: 0.1, f0: 3000, q: 4 }); },
   slam: () => { noise({ dur: 0.4, vol: 0.5, filter: 'lowpass', f0: 900, f1: 60 }); tone({ type: 'triangle', f0: 80, f1: 30, dur: 0.35, vol: 0.4 }); },
   summon: () => { tone({ type: 'triangle', f0: 120, f1: 240, dur: 0.8, vol: 0.18 }); tone({ type: 'sawtooth', f0: 127, f1: 254, dur: 0.8, vol: 0.06 }); },

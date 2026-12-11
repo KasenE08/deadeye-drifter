@@ -37,7 +37,8 @@ export const REVOLVER = {
 export const PICKUP_LIFE = 12;
 
 export const ENEMIES = {
-  coyote: { ai: 'chase', hp: 16, speed: 54, dmg: 8, radius: 7, xp: 1, coin: 0.45, fps: 12, mass: 1, hitstop: 0 },
+  coyote: { ai: 'chase', hp: 28, speed: 60, dmg: 10, radius: 7, xp: 1, coin: 0.45, fps: 12, mass: 1, hitstop: 0,
+    lunge: { range: 52, windup: 0.35, speed: 190, dur: 0.28, recover: 0.45, every: [2.2, 3.2] } }, // crouch (flashes) -> leap -> winded
   snake: { ai: 'chase', hp: 38, speed: 19, dmg: 12, radius: 8, xp: 2, coin: 0.7, fps: 6, mass: 3, hitstop: 0.025 },
   bandit: { ai: 'gunner', hp: 24, speed: 36, dmg: 9, radius: 7, xp: 2, coin: 0.8, fps: 8, mass: 1.4, hitstop: 0.02,
     keep: [80, 115], fireEvery: 2.4, windup: 0.5, bulletSpeed: 92 },
