@@ -82,19 +82,20 @@ export class Stage {
     };
     this.cam = { x: this.p.x - this.w / 2, y: this.p.y - this.h / 2 };
     this.enemies = new Pool(90, () => ({ type: 'coyote', def: null, ai: 'chase', x: 0, y: 0, hp: 0, maxHp: 0, flash: 0, kx: 0, ky: 0, ph: 0, face: 1, spawnT: 0,
-      elite: false, boss: false, stun: 0, alt: 0, st: '', t: 0, wt: 0, tx: 0, ty: 0, life: 0, dmg: 0, speed: 0, rad: 7, hy: 5, side: 1, frames: null, shootFrames: null, n: 0, ang: 0 }));
+      elite: false, boss: false, stun: 0, alt: 0, st: '', t: 0, wt: 0, tx: 0, ty: 0, life: 0, dmg: 0, speed: 0, rad: 7, hy: 5, side: 1, frames: null, shootFrames: null, n: 0, ang: 0, cd: 0, k: 0, fan: false }));
     this.bullets = new Pool(140, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, dmg: 0, crit: false, pierce: 0, nh: 0, ric: 0, big: false, hit: new Array(12).fill(null) }));
     this.ebullets = new Pool(180, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, dmg: 0, big: false }));
-    this.hazards = new Pool(40, () => ({ owner: 'e', kind: 'dyn', sx: 0, sy: 0, x: 0, y: 0, t: 0, flight: 0, fuse: 0, r: 0, dmg: 0, done: false }));
+    this.hazards = new Pool(64, () => ({ owner: 'e', kind: 'dyn', sx: 0, sy: 0, x: 0, y: 0, t: 0, flight: 0, fuse: 0, r: 0, dmg: 0, done: false }));
     this.pickups = new Pool(320, () => ({ kind: 'coin', x: 0, y: 0, vx: 0, vy: 0, t: 0, val: 1, pull: false }));
     this.parts = new Pool(480, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, c: '#fff', s: 1, g: 0 }));
     this.nums = new Pool(70, () => ({ x: 0, y: 0, v: 0, crit: false, life: 0, heal: false, hurt: false, txt: null }));
     this.ghosts = new Pool(12, () => ({ x: 0, y: 0, life: 0, spr: null, flip: false, ang: 0 }));
     this.flashes = new Pool(16, () => ({ x: 0, y: 0, life: 0, r: 40 }));
     this.ropes = new Pool(16, () => ({ x: 0, y: 0, e: null, life: 0 }));
-    this.marks = new Pool(16, () => ({ x: 0, y: 0, life: 0, max: 1, r: 10, kind: 'x' }));
+    this.marks = new Pool(32, () => ({ x: 0, y: 0, life: 0, max: 1, r: 10, kind: 'x' }));
     this.bolts = new Pool(24, () => ({ x0: 0, y0: 0, x1: 0, y1: 0, life: 0 }));
     this.venom = new Pool(40, () => ({ x: 0, y: 0, life: 0 }));
+    this.zones = new Pool(24, () => ({ x: 0, y: 0, r: 10, life: 0, max: 1, dmg: 0, kind: 'poison' })); // enemy puddles: snake venom, coal fire
     this.drops = [];      // loot on the ground: {it, x, y, vx, vy, t, kind:'item'}
     this.lootMsg = null;  // "picked up" toast
     this.xpFrac = 0;
@@ -300,6 +301,14 @@ export class Stage {
       const z = this.hazards.items[i];
       z.t += dt;
       if (z.t >= z.flight + z.fuse) { this.explode(z); this.hazards.kill(i); }
+    }
+    // ---- enemy puddles (snake venom, coal fire): tick damage while you stand in them ----
+    for (let i = this.zones.n - 1; i >= 0; i--) {
+      const z = this.zones.items[i]; z.life -= dt;
+      if (z.life <= 0 || this.phase === 'clear') { this.zones.kill(i); continue; }
+      if (this.r() < dt * 6) this.part(z.x + (this.r() - 0.5) * z.r * 1.6, z.y + (this.r() - 0.5) * z.r * 0.8, 0, -14, 0.5, z.kind === 'fire' ? this.col.fire : '#8fbf58', 1);
+      const dx = (p.x - z.x) / z.r, dy = (p.y - z.y) / (z.r * 0.6);
+      if (alive && this.phase === 'play' && dx * dx + dy * dy < 1 && p.inv <= 0 && p.rollT <= 0) this.hurtPlayer(z.dmg, z.x, z.y, true);
     }
 
     // ---- enemies ----
@@ -544,11 +553,21 @@ export class Stage {
     const z = this.hazards.spawn(); if (!z) return;
     z.owner = owner; z.kind = kind; z.sx = sx; z.sy = sy; z.x = Math.max(10, Math.min(this.W - 10, tx)); z.y = Math.max(20, Math.min(this.H - 6, ty));
     z.t = 0; z.flight = flight; z.fuse = fuse; z.r = r; z.dmg = dmg;
-    if (owner === 'e') sfx('throw');
+    if (owner === 'e' && kind !== 'hand' && kind !== 'bone' && kind !== 'glob') sfx('throw');
   }
+
+  /** Enemy lobbed thing (glob, bone, coffin, coal, grave hand): lands after `flight`, then pops after `fuse`. */
+  lob(kind, sx, sy, tx, ty, flight, r, dmg, fuse = 0, extra = null) {
+    this.throwDynamite('e', sx, sy, tx, ty, flight, fuse, r, dmg, kind);
+    const z = this.hazards.items[this.hazards.n - 1];
+    if (z && z.kind === kind) z.extra = extra;
+    return z;
+  }
+  zone(kind, x, y, r, life, dmg) { const z = this.zones.spawn(); if (!z) return; z.kind = kind; z.x = x; z.y = y; z.r = r; z.life = z.max = life; z.dmg = dmg; }
 
   explode(z) {
     if (z.kind === 'star') return this.miniBlast(z.x, z.y, z.r, z.dmg, '#ffd23a', null);
+    if (z.kind !== 'dyn' && z.kind !== 'dynbig') return this.landLob(z);
     sfx('explosion');
     this.shakeBy(z.owner === 'p' ? 1.6 : 2.6);
     const f = this.flashes.spawn(); if (f) { f.x = z.x; f.y = z.y - 4; f.life = 0.22; f.r = z.r + 18; }
@@ -563,6 +582,21 @@ export class Stage {
     } else {
       const p = this.p, dx = p.x - z.x, dy = p.y - z.y;
       if (this.phase !== 'dead' && dx * dx + dy * dy < (z.r + 4) ** 2 && p.inv <= 0 && p.rollT <= 0) this.hurtPlayer(z.dmg, z.x, z.y);
+    }
+  }
+
+  landLob(z) {
+    const p = this.p, dx = p.x - z.x, dy = p.y - z.y, X = z.extra || {};
+    if (this.phase === 'play' && dx * dx + dy * dy < (z.r + 4) ** 2 && p.inv <= 0 && p.rollT <= 0) this.hurtPlayer(z.dmg, z.x, z.y);
+    const puff = (n, c, sp = 50) => { for (let i = 0; i < n; i++) { const a = this.r() * 6.28, s = 10 + this.r() * sp; this.part(z.x, z.y - 2, Math.cos(a) * s, Math.sin(a) * s * 0.6 - 15, 0.4, c, 2); } };
+    if (z.kind === 'glob') { sfx('splat'); puff(10, '#8fbf58'); if (X.puddle) this.zone('poison', z.x, z.y, X.puddle.r, X.puddle.life, X.puddle.dmg); }
+    else if (z.kind === 'bone') { sfx('bonk'); puff(6, this.col.white, 30); }
+    else if (z.kind === 'coal') { sfx('bonk'); puff(10, this.col.fire); if (X.fire) this.zone('fire', z.x, z.y, X.fire.r, X.fire.life, X.fire.dmg); }
+    else if (z.kind === 'hand') { sfx('bonk'); puff(10, this.col.purple, 40); for (let i = 0; i < 6; i++) this.part(z.x + (this.r() - 0.5) * 6, z.y, 0, -40 - this.r() * 30, 0.35, this.col.white, 1); }
+    else if (z.kind === 'coffin') {
+      sfx('slam'); this.shakeBy(2); puff(16, this.col.dustDk, 70);
+      const n = X.shards || 4, sp = X.speed || 85;
+      for (let k = 0; k < n; k++) this.shoot(z.x, z.y - 4, Math.PI / 4 + k / n * 6.283, sp, X.shardDmg || z.dmg);
     }
   }
 
@@ -656,7 +690,19 @@ export class Stage {
     if (this.settings.damageNumbers !== false) this.num(e.x + (this.r() - 0.5) * 6, e.y - e.hy - e.alt - 11, dmg, crit);
     for (let i = 0; i < (crit ? 7 : 4); i++) this.part(hx, hy, (this.r() - 0.5) * 90 + dx / l * 30, (this.r() - 0.5) * 90, 0.22, crit ? this.col.gold : this.col.white, 1);
     if (crit) { this.hitstop = Math.max(this.hitstop, 0.04); this.shakeBy(1.4); sfx('crit'); } else sfx('hit');
-    if (e.hp <= 0) this.killEnemy(e);
+    if (e.hp <= 0) return this.killEnemy(e);
+    if (e.boss || e.stun > 0 || this.phase !== 'play') return;
+    const R = e.def.roll;
+    if (R && e.st === '' && e.cd <= 0 && this.r() < R.chance) { // bandit: duck and roll sideways
+      const ax = this.p.x - e.x, ay = this.p.y - e.y, al = Math.hypot(ax, ay) || 1, sd = this.r() < 0.5 ? 1 : -1;
+      e.st = 'roll'; e.wt = R.dur; e.tx = -ay / al * sd; e.ty = ax / al * sd; e.cd = R.cd;
+    }
+    const F = e.def.flock;
+    if (F && e.st === '' && (this.flockT || 0) <= this.t) { // vulture: screech, the flock dives early
+      let n = 0;
+      for (let i = 0; i < this.enemies.n; i++) { const o = this.enemies.items[i]; if (o === e || o.hp <= 0 || o.ai !== 'flyer' || o.st !== '' || o.t < 0.6) continue; if ((o.x - e.x) ** 2 + (o.y - e.y) ** 2 > F.range * F.range) continue; o.t = 0.15 + this.r() * 0.45; n++; }
+      if (n) { sfx('screech'); this.flockT = this.t + 1.5; }
+    }
   }
 
   killEnemy(e) {
@@ -752,7 +798,8 @@ export class Stage {
     this.refreshStats();
   }
 
-  hurtPlayer(dmg, fx, fy) {
+  /** soft: puddle ticks (short i-frames, no knockback / big shake). */
+  hurtPlayer(dmg, fx, fy, soft = false) {
     const p = this.p, b = this.b;
     if (this.cheatGod) return;
     if (this.S.dodge && this.r() < this.S.dodge) { // Ghost Duster
@@ -761,13 +808,13 @@ export class Stage {
       return;
     }
     const d = Math.max(1, Math.round(dmg * (1 - this.S.armor)));
-    b.hp -= d; p.inv = PLAYER.iframes; p.hurtT = 0.25;
-    this.hurtFlash = 1;
-    this.shakeBy(3.2);
-    this.hitstop = Math.max(this.hitstop, 0.05);
+    b.hp -= d; p.inv = soft ? 0.45 : PLAYER.iframes; p.hurtT = 0.25;
+    this.hurtFlash = soft ? 0.5 : 1;
+    this.shakeBy(soft ? 1 : 3.2);
+    if (!soft) this.hitstop = Math.max(this.hitstop, 0.05);
     sfx('hurt');
     const dx = p.x - fx, dy = p.y - fy, l = Math.hypot(dx, dy) || 1;
-    p.vx += dx / l * 120; p.vy += dy / l * 120;
+    if (!soft) { p.vx += dx / l * 120; p.vy += dy / l * 120; }
     this.num(p.x, p.y - 28, d, false, false, true);
     if (b.hp <= 0) { b.hp = 0; this.die(); }
   }
@@ -788,7 +835,7 @@ export class Stage {
     b.hp = Math.round(this.S.maxHp * 0.5);
     this.phase = 'play'; this.phaseT = 0; this.slow = 1; this.deadReady = false;
     p.inv = 2.5; p.vx = 0; p.vy = 0;
-    this.ebullets.clear();
+    this.ebullets.clear(); this.zones.clear();
     for (let i = this.hazards.n - 1; i >= 0; i--) if (this.hazards.items[i].owner === 'e') this.hazards.kill(i);
     const E = this.enemies;
     for (let i = 0; i < E.n; i++) { const e = E.items[i]; const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1; if (d < 120) { if (e.boss) continue; e.kx += dx / d * 320; e.ky += dy / d * 320; e.stun = 1.2; } }
@@ -803,7 +850,7 @@ export class Stage {
     sfx('clear');
     const E = this.enemies;
     for (let i = 0; i < E.n; i++) { const e = E.items[i]; for (let k = 0; k < 6; k++) this.part(e.x, e.y - 5, (this.r() - 0.5) * 60, (this.r() - 0.5) * 60, 0.5, this.col.dust, 2); e.hp = 0; }
-    this.ebullets.clear();
+    this.ebullets.clear(); this.zones.clear();
     for (let i = this.hazards.n - 1; i >= 0; i--) if (this.hazards.items[i].owner === 'e') this.hazards.kill(i);
     const heal = Math.min(Math.round(this.S.maxHp * 0.1), this.S.maxHp - this.b.hp);
     if (heal > 0) { this.b.hp += heal; this.num(this.p.x, this.p.y - 30, heal, false, true); }
@@ -826,7 +873,7 @@ export class Stage {
     for (let k = 0; k < (this.scale.mostWanted ? 2 : 1); k++) this.dropItem(e.x, y0, { floor: DROPS.bossFloor });
     const E = this.enemies;
     for (let i = 0; i < E.n; i++) { const o = E.items[i]; if (o !== e && o.hp > 0) { o.hp = 0; for (let k = 0; k < 6; k++) this.part(o.x, o.y - 5, (this.r() - 0.5) * 60, (this.r() - 0.5) * 60, 0.5, this.col.dust, 2); } }
-    this.ebullets.clear();
+    this.ebullets.clear(); this.zones.clear();
     this.hazards.clear();
     this.banner = { text: 'BOUNTY COMPLETE!', sub: e.def.name + ' IS DOWN', t: 0, dur: 3.2 };
   }
@@ -923,7 +970,7 @@ export class Stage {
     e.speed = d.speed * (elite ? ELITE.speed : 1);
     e.elite = elite; e.announced = false; e.boss = false; e.stun = 0; e.alt = d.ai === 'flyer' ? d.alt : 0;
     e.flash = 0; e.kx = 0; e.ky = 0; e.ph = this.r() * 9; e.face = 1; e.spawnT = 0;
-    e.st = ''; e.t = 1 + this.r() * 1.5; e.wt = 0; e.tx = 0; e.ty = 0; e.life = d.life || 0; e.side = this.r() < 0.5 ? 1 : -1; e.n = 0; e.ang = this.r() * 6.28;
+    e.st = ''; e.t = 1 + this.r() * 1.5; e.wt = 0; e.tx = 0; e.ty = 0; e.life = d.life || 0; e.cd = 1.5 + this.r() * 1.5; e.k = 0; e.fan = false; e.side = this.r() < 0.5 ? 1 : -1; e.n = 0; e.ang = this.r() * 6.28;
     const set = this.esp[type];
     e.frames = elite ? set.e : set.n;
     e.shootFrames = set.s ? (elite ? set.s.e : set.s.n) : null;

@@ -41,6 +41,20 @@ export function updateEnemy(s, e, dt, alive, i) {
         if (e.wt <= 0) { e.st = 'winded'; e.wt = L.recover; }
         break;
       }
+      const Sp = d.spit;
+      if (Sp && e.st === 'rear') { // telegraph: rears up and flashes, then spits at where you are now
+        e.wt -= dt; e.face = dx > 0 ? 1 : -1;
+        if (e.wt <= 0) {
+          const k = e.dmg / d.dmg;
+          s.lob('glob', e.x + e.face * 6, e.y - 10, p.x, p.y, Sp.flight, Sp.r, Math.round(Sp.dmg * k), 0, { puddle: { ...Sp.puddle, dmg: Math.max(1, Math.round(Sp.puddle.dmg * k)) } });
+          sfx('spit'); e.st = ''; e.cd = Sp.every[0] + s.r() * (Sp.every[1] - Sp.every[0]);
+        }
+        break;
+      }
+      if (Sp && !e.st) {
+        e.cd -= dt;
+        if (e.cd <= 0 && alive && s.phase === 'play' && dist > Sp.range[0] && dist < Sp.range[1] && onScreen(s, e, 10)) { e.st = 'rear'; e.wt = Sp.windup * (s.o.firstRun ? 1.4 : 1); }
+      }
       if (L && e.st === 'winded') { e.wt -= dt; spd *= 0.35; if (e.wt <= 0) { e.st = ''; e.t = L.every[0] + s.r() * (L.every[1] - L.every[0]); } }
       else if (e.type === 'coyote') spd *= 0.85 + Math.sin(e.ph * 3 + i) * 0.25; // lope
       mv.x = dx / dist * spd; mv.y = dy / dist * spd;
@@ -54,6 +68,26 @@ export function updateEnemy(s, e, dt, alive, i) {
     }
     case 'gunner':
     case 'lobber': {
+      if (e.st === 'roll') { // bandit ducks and rolls aside
+        const R = d.roll; mv.x = e.tx * R.speed; mv.y = e.ty * R.speed; e.wt -= dt;
+        if (s.r() < dt * 40) s.part(e.x, e.y, (s.r() - 0.5) * 20, -10, 0.35, s.col.dust, 2);
+        if (e.wt <= 0) e.st = '';
+        break;
+      }
+      if (e.st === 'flee') { // Dan after a panic drop
+        mv.x = -dx / dist * spd * 1.7; mv.y = -dy / dist * spd * 1.7; e.wt -= dt; if (e.wt <= 0) e.st = '';
+        break;
+      }
+      if (d.roll && e.st !== 'aim') e.cd -= dt;
+      const Pn = d.panic;
+      if (Pn && e.st !== 'aim') {
+        e.cd -= dt;
+        if (e.cd <= 0 && dist < Pn.range && alive && s.phase === 'play') {
+          s.throwDynamite('e', e.x, e.y - 12, e.x, e.y + 2, 0.12, Pn.fuse - 0.12, d.blast, e.dmg);
+          e.cd = Pn.cd; e.st = 'flee'; e.wt = Pn.run;
+          break;
+        }
+      }
       if (e.st === 'aim') {
         e.wt -= dt;
         e.face = dx > 0 ? 1 : -1;
@@ -62,15 +96,16 @@ export function updateEnemy(s, e, dt, alive, i) {
           if (e.ai === 'gunner') {
             const sx = e.x + e.face * 10, sy = e.y - 12;
             const a = Math.atan2(p.y - 9 - sy, p.x - sx);
-            const n = e.elite ? 3 : 1;
-            for (let k = 0; k < n; k++) s.shoot(sx, sy, a + (k - (n - 1) / 2) * 0.2, d.bulletSpeed * (e.elite ? 1.15 : 1), e.dmg);
+            const F = d.fan, n = e.fan ? (e.elite ? F.nElite : F.n) : e.elite ? 3 : 1, spr = e.fan ? F.spread : 0.2;
+            for (let k = 0; k < n; k++) s.shoot(sx, sy, a + (k - (n - 1) / 2) * spr, d.bulletSpeed * (e.elite ? 1.15 : 1), e.dmg);
             sfx('eshot');
             for (let k = 0; k < 4; k++) s.part(sx, sy, Math.cos(a) * 40 + (s.r() - 0.5) * 30, Math.sin(a) * 40 + (s.r() - 0.5) * 30, 0.2, s.col.fire, 1);
           } else {
             const n = e.elite ? 3 : 1;
             for (let k = 0; k < n; k++) {
               const ox = n > 1 ? (k - 1) * 26 : 0, oy = n > 1 ? (s.r() - 0.5) * 16 : 0;
-              s.throwDynamite('e', e.x, e.y - 18, p.x + p.vx * 0.45 + ox, p.y + p.vy * 0.45 + oy, d.flight, d.fuse, d.blast, e.dmg);
+              const big = e.fan && (n === 1 || k === 1); // every 3rd throw: a big bundle (elites: the middle one)
+              s.throwDynamite('e', e.x, e.y - 18, p.x + p.vx * 0.45 + ox, p.y + p.vy * 0.45 + oy, d.flight, d.fuse, Math.round(d.blast * (big ? d.big.r : 1)), e.dmg, big ? 'dynbig' : 'dyn');
             }
           }
         }
@@ -81,7 +116,12 @@ export function updateEnemy(s, e, dt, alive, i) {
       else if (dist < near) { mv.x = -dx / dist * spd; mv.y = -dy / dist * spd; }
       else { mv.x = -dy / dist * spd * 0.55 * e.side; mv.y = dx / dist * spd * 0.55 * e.side; if (s.r() < dt * 0.4) e.side = -e.side; }
       e.t -= dt;
-      if (e.t <= 0 && alive && s.phase === 'play' && dist < 180 && onScreen(s, e, 10)) { e.st = 'aim'; e.wt = d.windup; }
+      if (e.t <= 0 && alive && s.phase === 'play' && dist < 180 && onScreen(s, e, 10)) {
+        e.st = 'aim'; e.k++;
+        const sp = d.fan || d.big; e.fan = !!sp && e.k % sp.every === 0; // the special 3rd shot / throw
+        e.wt = e.fan && d.fan ? d.fan.windup : d.windup;
+        if (e.fan && d.fan) sfx('cock');
+      }
       break;
     }
     case 'flyer': {
@@ -106,6 +146,14 @@ export function updateEnemy(s, e, dt, alive, i) {
         mv.x = ox / od * spd; mv.y = oy / od * spd;
         e.alt += (d.alt - e.alt) * Math.min(1, dt * 3);
         e.t -= dt;
+        const Bo = d.bone;
+        if (Bo) {
+          e.cd -= dt;
+          if (e.cd <= 0 && e.t > 1 && alive && s.phase === 'play' && onScreen(s, e, 10)) { // growing shadow, then a bone lands
+            e.cd = Bo.every[0] + s.r() * (Bo.every[1] - Bo.every[0]);
+            s.lob('bone', p.x, p.y - 80, p.x, p.y, Bo.fall * (s.o.firstRun ? 1.3 : 1), Bo.r, Math.round(Bo.dmg * e.dmg / d.dmg));
+          }
+        }
         if (e.t <= 0 && alive && s.phase === 'play' && onScreen(s, e, 10)) {
           e.st = 'wind'; e.wt = d.windup; e.tx = p.x; e.ty = p.y;
           s.mark(e.tx, e.ty, d.windup + 0.6, 7, 'x');
@@ -161,6 +209,7 @@ export function bossIntro(s, id) {
   e.frames = s.esp[id].n; e.shootFrames = s.esp[id].s ? s.esp[id].s.n : null;
   e.rad = def.radius; e.hy = Math.round(e.frames[0].h * 0.45);
   e.t = 2.5; e.wt = 1.5; e.n = 0; e.ang = 0; e.side = 1; e.life = 0; e.tx = 0; e.ty = 0;
+  e.qt = 4.5; e.ct = 3; e.gt = 1.5; e.posse = false; e.k = 0; e.cd = 0;
   if (id === 'ironhorse') { e.st = 'away'; e.x = -80; e.y = s.H / 2; e.n = 1.4; e.side = 1; e.face = -1; }
   else { e.st = 'enter'; e.x = s.W / 2; e.y = s.p.y - 120; }
   s.boss = e;
@@ -194,8 +243,15 @@ export function updateBoss(s, e, dt, alive) {
       e.y += (dy / dist * spd * sgn + dx / dist * spd * 0.6 * e.side + e.ky) * dt;
       if (s.r() < dt * 0.5) e.side = -e.side;
       e.face = dx > 0 ? 1 : -1;
-      if (play) { e.t -= dt; e.wt -= dt; }
-      if (e.t <= 0) { e.st = 'ring'; e.n = R.windup; sfx('spin'); }
+      if (play) { e.t -= dt; e.wt -= dt; e.qt -= dt; }
+      if (rage && !e.posse && play) { // once: whistle in the posse
+        e.posse = true; sfx('whistle');
+        for (let k = 0; k < def.posse; k++) s.spawn('bandit', k / def.posse * 6.283 + s.r() * 0.6);
+        s.banner = { text: 'BART CALLS HIS POSSE!', sub: '', t: 0, dur: 1.4, small: true };
+      }
+      if (e.qt <= 0 && e.t > 0.8) { // quickdraw: red line through where you stand, then one fast shot along it
+        e.st = 'quick'; e.n = def.quick.windup * (s.o.firstRun ? 1.3 : 1); e.ang2 = Math.atan2(p.y - 9 - (e.y - 18), p.x - (e.x + e.face * 14)); sfx('cock');
+      } else if (e.t <= 0) { e.st = 'ring'; e.n = R.windup; sfx('spin'); }
       else if (e.wt <= 0) { e.st = 'burst'; e.n = Bu.shots + (rage ? 2 : 0); e.tx = 0.25; }
     } else if (e.st === 'ring') {
       e.n -= dt;
@@ -207,6 +263,14 @@ export function updateBoss(s, e, dt, alive) {
         if (rage) e.life = 0.4; // second ring soon
         sfx('eshot'); s.shakeBy(1.5);
         e.st = 'move'; e.t = R.every * (rage ? 0.85 : 1);
+      }
+    } else if (e.st === 'quick') {
+      e.n -= dt; e.face = Math.cos(e.ang2) > 0 ? 1 : -1;
+      if (e.n <= 0) {
+        const Q = def.quick;
+        s.shoot(e.x + e.face * 14, e.y - 18, e.ang2, Q.speed, Math.round(e.dmg * Q.mult), true);
+        sfx('eshot'); s.shakeBy(2);
+        e.st = 'move'; e.qt = Q.every * (rage ? 0.8 : 1) * (0.9 + s.r() * 0.2);
       }
     } else if (e.st === 'burst') {
       e.tx -= dt; e.face = dx > 0 ? 1 : -1;
@@ -230,7 +294,22 @@ export function updateBoss(s, e, dt, alive) {
       const spd = e.speed * (rage ? 1.3 : 1);
       e.x += (dx / dist * spd + e.kx) * dt; e.y += (dy / dist * spd + e.ky) * dt;
       e.face = dx > 0 ? 1 : -1;
-      if (play) { e.t -= dt; e.wt -= dt; }
+      if (play) { e.t -= dt; e.wt -= dt; e.ct -= dt; if (rage) e.gt -= dt; }
+      const Co = def.coffin, G = def.graveyard;
+      if (play && e.ct <= 0 && dist > Sl.range + 24) { // coffin toss: smashes into bone shards
+        e.ct = Co.every * (0.9 + s.r() * 0.2);
+        s.lob('coffin', e.x, e.y - 24, p.x, p.y, Co.flight, Co.r, e.dmg, 0, { shards: Co.shards, speed: Co.shardSpeed, shardDmg: Math.round(e.dmg * 0.8) });
+      }
+      if (play && rage && e.gt <= 0) { // graveyard: hands burst up under you and in a ring around you
+        e.gt = G.every;
+        for (let k = 0; k < G.n; k++) {
+          const a = k / (G.n - 1) * 6.283 + s.r() * 0.3, r = k === 0 ? 0 : G.ring;
+          const x = Math.max(16, Math.min(s.W - 16, p.x + Math.cos(a) * r)), y = Math.max(30, Math.min(s.H - 8, p.y + Math.sin(a) * r * 0.7));
+          s.mark(x, y, G.warn, 8, 'grave');
+          s.lob('hand', x, y, x, y, 0, G.r, Math.round(e.dmg * G.mult), G.warn);
+        }
+        sfx('summon');
+      }
       if (e.wt <= 0 && dist < Sl.range) { e.st = 'slam'; e.n = Sl.windup; s.mark(e.x, e.y, Sl.windup, Sl.radius, 'ring'); sfx('spin'); }
       else if (e.t <= 0) {
         e.st = 'cast'; e.n = Su.windup;
@@ -250,7 +329,7 @@ export function updateBoss(s, e, dt, alive) {
       if (s.r() < dt * 25) s.part(e.x + (s.r() - 0.5) * 20, e.y - 30, 0, -20, 0.5, s.col.purple, 1);
       if (e.n <= 0) {
         const types = s.B >= 4 ? ['coyote', 'snake', 'bandit'] : s.B >= 2 ? ['coyote', 'snake'] : ['coyote', 'coyote', 'snake'];
-        const cap = 5 + (rage ? 2 : 0);
+        const cap = (Su.cap || 5) + (rage ? 3 : 0);
         for (let k = 0; k < e.spots.length; k += 2) {
           if (s.enemies.n > cap) break;
           const a = s.spawn(types[(k / 2) % types.length], 0, { x: e.spots[k], y: e.spots[k + 1] });
@@ -284,6 +363,11 @@ function ironHorse(s, e, dt, play, rage) {
     e.n -= dt;
     if (s.r() < dt * 6) s.part(e.x + e.face * 18 + (s.r() - 0.5) * 8, e.y - 36, (s.r() - 0.5) * 10, -18, 1, s.col.smoke, 2);
     if (play && s.r() < dt * 0.35 && s.enemies.n < 5) s.spawn('coyote', s.r() * 6.28);
+    const Co = def.coal; e.cd -= dt;
+    if (play && e.k > 0 && e.cd <= 0) { // coal volley from the smokestack
+      e.k--; e.cd = Co.gap;
+      s.lob('coal', e.x + e.face * 18, e.y - 38, p.x + (s.r() - 0.5) * 14, p.y + (s.r() - 0.5) * 10, Co.flight, Co.r, Math.round(Co.dmg * s.scale.dmg), 0, { fire: { ...Co.fire, dmg: Math.max(1, Math.round(Co.fire.dmg * s.scale.dmg)) } });
+    }
     if (e.n <= 0 && play) startWarn(s, e, rage, e.x < s.W / 2 ? 1 : -1);
   } else if (e.st === 'warn') {
     e.wt -= dt;
@@ -302,8 +386,8 @@ function ironHorse(s, e, dt, play, rage) {
       e.x = e.side > 0 ? edgeR : edgeL;
       s.shakeBy(2.5); sfx('slam');
       for (let k = 0; k < 14; k++) s.part(e.x + e.side * 30, e.y, (s.r() - 0.5) * 60, -s.r() * 50, 0.6, s.col.dustDk, 2);
-      if (rage && !e.life) { e.life = 1; startWarn(s, e, rage, -e.side, 0.55); } // enraged: double charge
-      else { e.life = 0; e.st = 'rest'; e.n = C.rest * (rage ? 0.75 : 1); }
+      if (rage && e.life < 2) { e.life++; startWarn(s, e, rage, -e.side, 0.55); } // enraged: triple charge
+      else { e.life = 0; e.st = 'rest'; e.n = C.rest * (rage ? 0.75 : 1); e.k = def.coal.n; e.cd = def.coal.first; }
     }
   }
 }

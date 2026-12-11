@@ -39,27 +39,40 @@ export const PICKUP_LIFE = 12;
 export const ENEMIES = {
   coyote: { ai: 'chase', hp: 28, speed: 60, dmg: 10, radius: 7, xp: 1, coin: 0.45, fps: 12, mass: 1, hitstop: 0,
     lunge: { range: 52, windup: 0.35, speed: 190, dur: 0.28, recover: 0.45, every: [2.2, 3.2] } }, // crouch (flashes) -> leap -> winded
-  snake: { ai: 'chase', hp: 38, speed: 19, dmg: 12, radius: 8, xp: 2, coin: 0.7, fps: 6, mass: 3, hitstop: 0.025 },
-  bandit: { ai: 'gunner', hp: 24, speed: 36, dmg: 9, radius: 7, xp: 2, coin: 0.8, fps: 8, mass: 1.4, hitstop: 0.02,
-    keep: [80, 115], fireEvery: 2.4, windup: 0.5, bulletSpeed: 92 },
-  vulture: { ai: 'flyer', hp: 18, speed: 50, dmg: 10, radius: 8, xp: 2, coin: 0.6, fps: 8, mass: 1, hitstop: 0.02,
-    orbit: 72, diveEvery: 3.6, windup: 0.55, diveSpeed: 175, alt: 18 },
-  dan: { ai: 'lobber', hp: 30, speed: 30, dmg: 16, radius: 7, xp: 3, coin: 1, fps: 6, mass: 1.6, hitstop: 0.03,
-    keep: [105, 145], throwEvery: 3.6, windup: 0.55, flight: 0.8, fuse: 0.9, blast: 24 },
+  snake: { ai: 'chase', hp: 60, speed: 22, dmg: 14, radius: 8, xp: 2, coin: 0.7, fps: 6, mass: 3, hitstop: 0.025,
+    // rears up (flashes) -> spits a glob at your spot; it leaves a poison puddle hit or miss
+    spit: { range: [45, 140], every: [3, 4], windup: 0.5, flight: 0.75, dmg: 8, r: 9, puddle: { r: 13, life: 2, dmg: 4 } } },
+  bandit: { ai: 'gunner', hp: 40, speed: 36, dmg: 11, radius: 7, xp: 2, coin: 0.8, fps: 8, mass: 1.4, hitstop: 0.02,
+    keep: [80, 115], fireEvery: 1.8, windup: 0.5, bulletSpeed: 110,
+    fan: { every: 3, n: 3, nElite: 5, spread: 0.22, windup: 0.7 },       // every 3rd shot: spread (longer aim flash)
+    roll: { chance: 0.3, speed: 150, dur: 0.3, cd: 1.5 } },              // shot but alive: sometimes rolls aside
+  vulture: { ai: 'flyer', hp: 30, speed: 50, dmg: 12, radius: 8, xp: 2, coin: 0.6, fps: 8, mass: 1, hitstop: 0.02,
+    orbit: 72, diveEvery: 2.8, windup: 0.55, diveSpeed: 210, alt: 18,
+    bone: { every: [3.5, 4.5], fall: 0.7, r: 7, dmg: 8 },                // growing shadow -> bone lands
+    flock: { range: 200 } },                                             // hit: nearby vultures dive early
+  dan: { ai: 'lobber', hp: 48, speed: 30, dmg: 18, radius: 7, xp: 3, coin: 1, fps: 6, mass: 1.6, hitstop: 0.03,
+    keep: [105, 145], throwEvery: 3.0, windup: 0.55, flight: 0.8, fuse: 0.9, blast: 24,
+    big: { every: 3, r: 1.6 },                                           // every 3rd throw: big bundle
+    panic: { range: 45, fuse: 0.7, cd: 4, run: 0.8 } },                  // rush him: lit stick at his feet
   golden: { ai: 'runner', hp: 70, speed: 64, dmg: 0, radius: 7, xp: 6, coin: 0, fps: 10, mass: 2, hitstop: 0.06, life: 9 },
 };
 
-export const ELITE = { hp: 4, dmg: 1.3, xp: 5, coins: [8, 12], speed: 1.05 };
+export const ELITE = { hp: 3, dmg: 1.4, xp: 5, coins: [8, 12], speed: 1.05 };
 export const GOLDEN = { chance: 0.01, coins: [28, 40] }; // per spawn group
 
 /* Bosses (Bounty 1 values; scaled by bounty). */
 export const BOSSES = {
-  bart: { name: 'BLACK BART', title: 'FASTEST GUN IN THE WEST', hp: 1600, speed: 42, dmg: 12, radius: 12, contact: 14,
-    ring: { every: 3.4, count: 14, speed: 78, windup: 0.6 }, burst: { every: 2.2, shots: 3, gap: 0.14, speed: 120 } },
-  undertaker: { name: 'THE UNDERTAKER', title: 'DIGS A GRAVE FOR EVERYONE', hp: 1600, speed: 26, dmg: 14, radius: 12, contact: 16,
-    summon: { every: 5.5, count: 4, windup: 1.0 }, slam: { range: 46, windup: 0.8, radius: 38, every: 3 } },
-  ironhorse: { name: 'THE IRON HORSE', title: 'RUNAWAY DEATH ENGINE', hp: 1150, speed: 0, dmg: 22, radius: 22, contact: 22,
-    charge: { windup: 1.2, speed: 270, rest: 2.2 }, trail: { gap: 34, fuse: 1.5, blast: 22, dmg: 14 } },
+  bart: { name: 'BLACK BART', title: 'FASTEST GUN IN THE WEST', hp: 1600, speed: 42, dmg: 15, radius: 12, contact: 14,
+    ring: { every: 3.0, count: 16, speed: 78, windup: 0.6 }, burst: { every: 2.2, shots: 3, gap: 0.14, speed: 120 },
+    quick: { every: 6, windup: 0.7, speed: 430, mult: 1.5 },   // red line, then one fast shot along it
+    posse: 4 },                                                // rage: whistles in bandits once
+  undertaker: { name: 'THE UNDERTAKER', title: 'DIGS A GRAVE FOR EVERYONE', hp: 1600, speed: 30, dmg: 17, radius: 12, contact: 16,
+    summon: { every: 5.0, count: 6, windup: 1.0, cap: 8 }, slam: { range: 46, windup: 0.8, radius: 38, every: 3 },
+    coffin: { every: 5, flight: 0.9, r: 12, shards: 4, shardSpeed: 85 },  // far away: coffin smashes into 4 bone shards
+    graveyard: { every: 7, n: 6, ring: 30, warn: 0.8, r: 9, mult: 1.2 } }, // rage: grave hands around you
+  ironhorse: { name: 'THE IRON HORSE', title: 'RUNAWAY DEATH ENGINE', hp: 1150, speed: 0, dmg: 39, radius: 22, contact: 22,   // charge hit: ~50 at Bounty 3
+    charge: { windup: 1.2, speed: 270, rest: 1.7 }, trail: { gap: 34, fuse: 1.5, blast: 22, dmg: 14 },
+    coal: { n: 3, first: 0.25, gap: 0.35, flight: 0.8, r: 10, dmg: 13, fire: { r: 11, life: 1.5, dmg: 5 } } }, // while resting
 };
 export const BOSS_ORDER = ['bart', 'undertaker', 'ironhorse'];
 /** Extra boss toughness on top of bountyScale: real fights, not 15-second melts. Gentle at Bounty 1-2. */

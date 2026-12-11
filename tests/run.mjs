@@ -1753,11 +1753,63 @@ async function main() {
       // first run: longer warning
       { const s = mk(1, { firstRun: true }); const c = s.spawn('coyote', 0, { x: s.p.x + 45, y: s.p.y }); c.spawnT = 1; c.t = 0; let crouchT = 0;
         for (let i = 0; i < 60 * 2; i++) { c.hp = 1e6; s.b.hp = 999; s.update(1 / 60); if (c.st === 'crouch') crouchT += 1 / 60; if (c.st === 'leap') break; } o.firstCrouch = +crouchT.toFixed(2); }
+      const run = (s, sec, each) => { for (let i = 0; i < 60 * sec; i++) { s.b.hp = 999; if (each && each() === false) break; s.update(1 / 60); } };
+      const kinds = (s) => { const k = {}; for (let i = 0; i < s.hazards.n; i++) { const z = s.hazards.items[i]; k[z.kind] = (k[z.kind] || 0) + 1; } return k; };
+      // snake: rears up, spits a glob at you, leaves a poison puddle
+      { const s = mk(); const e = s.spawn('snake', 0, { x: s.p.x + 90, y: s.p.y }); e.spawnT = 1; e.cd = 0; let rear = false, glob = false, zone = false, hurt = 0; const h0 = s.hurtPlayer.bind(s); s.hurtPlayer = (d, x, y, soft) => { hurt += d; h0(d, x, y, soft); };
+        run(s, 2.5, () => { e.hp = 1e6; if (e.st === 'rear') rear = true; if (kinds(s).glob) glob = true; if (s.zones.n && s.zones.items[0].kind === 'poison') zone = true; });
+        o.snake = { hp: E.ENEMIES.snake.hp, rear, glob, zone, hurt }; }
+      // bandit: every 3rd shot is a 3-bullet spread with a longer aim; shot bandits sometimes roll aside
+      { const s = mk(); const e = s.spawn('bandit', 0, { x: s.p.x + 100, y: s.p.y }); e.spawnT = 1; e.k = 2; e.t = 0; e.cd = 9; let wt = 0, shots = 0;
+        run(s, 1.5, () => { e.hp = 1e6; if (e.st === 'aim' && !wt) wt = e.wt; if (s.ebullets.n) { shots = s.ebullets.n; return false; } });
+        const s2 = mk(); const b2 = s2.spawn('bandit', 0, { x: s2.p.x + 100, y: s2.p.y }); b2.spawnT = 1; b2.cd = 0; b2.t = 9; const rr = s2.r; s2.r = () => 0.1; s2.damageEnemy(b2, 1, false, 1, 0, 0); s2.r = rr; const st = b2.st, y0 = b2.y, x0 = b2.x; run(s2, 0.4, () => { b2.hp = 1e6; });
+        o.bandit = { hp: E.ENEMIES.bandit.hp, fanWt: +wt.toFixed(2), fan: shots, roll: st, moved: Math.round(Math.hypot(b2.x - x0, b2.y - y0)) }; }
+      // vulture: bone drop with a growing shadow; a hit vulture makes the flock dive early
+      { const s = mk(); const v = s.spawn('vulture', 0, { x: s.p.x + 60, y: s.p.y - 20 }); v.spawnT = 1; v.t = 5; v.cd = 0; let bone = false, hurt = 0; const h0 = s.hurtPlayer.bind(s); s.hurtPlayer = (d, x, y, soft) => { hurt += d; h0(d, x, y, soft); };
+        run(s, 1, () => { v.hp = 1e6; v.t = 5; if (kinds(s).bone) bone = true; });
+        const s2 = mk(); const a = s2.spawn('vulture', 0, { x: s2.p.x + 60, y: s2.p.y }); const c = s2.spawn('vulture', 0, { x: s2.p.x - 60, y: s2.p.y }); [a, c].forEach((q) => { q.spawnT = 1; q.t = 3; q.st = ''; }); s2.t = 5; s2.damageEnemy(a, 1, false, 1, 0, 0);
+        o.vulture = { hp: E.ENEMIES.vulture.hp, bone, hurt, flock: +c.t.toFixed(2), self: a.t }; }
+      // dan: every 3rd throw is a big bundle; rush him and he drops a lit stick and runs
+      { const s = mk(); const e = s.spawn('dan', 0, { x: s.p.x + 120, y: s.p.y }); e.spawnT = 1; e.k = 2; e.t = 0; e.cd = 9; let big = null;
+        run(s, 1.2, () => { e.hp = 1e6; for (let i = 0; i < s.hazards.n; i++) if (s.hazards.items[i].kind === 'dynbig') big = s.hazards.items[i].r; if (big) return false; });
+        const s2 = mk(); const d2 = s2.spawn('dan', 0, { x: s2.p.x + 30, y: s2.p.y }); d2.spawnT = 1; d2.cd = 0; d2.t = 9; let st = '', stick = null, d0 = 30;
+        run(s2, 1, () => { d2.hp = 1e6; if (d2.st === 'flee') st = 'flee'; if (!stick && s2.hazards.n) stick = { fuse: +(s2.hazards.items[0].flight + s2.hazards.items[0].fuse).toFixed(2), near: Math.hypot(s2.hazards.items[0].x - d2.x, s2.hazards.items[0].y - d2.y) < 12 }; });
+        o.dan = { hp: E.ENEMIES.dan.hp, big, panic: st, stick, ran: Math.round(Math.hypot(d2.x - s2.p.x, d2.y - s2.p.y)) - d0 }; }
+      // elites: x3 HP, x1.4 damage, no traits
+      { const s = mk(); const e = s.spawn('coyote', 0, { elite: true }); o.elite = { hp: e.maxHp, dmg: e.dmg, mult: [E.ELITE.hp, E.ELITE.dmg] }; }
+      // bosses
+      const mkB = (B, id) => { const s = new Stage({ bounty: B, index: 4, def: E.STAGES[4], build: newBuild(), settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: 'desert', boss: id }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.phase = 'play'; s.boss.st = id === 'ironhorse' ? s.boss.st : 'move'; return s; };
+      { const s = mkB(1, 'bart'); const e = s.boss; e.qt = 0; e.t = 5; e.wt = 5; let line = false, fast = 0;
+        run(s, 1.2, () => { e.hp = e.maxHp; if (e.st === 'quick') line = true; for (let i = 0; i < s.ebullets.n; i++) { const q = s.ebullets.items[i]; fast = Math.max(fast, Math.hypot(q.vx, q.vy)); } });
+        const s2 = mkB(1, 'bart'); const e2 = s2.boss; e2.t = 9; e2.wt = 9; e2.qt = 9; e2.hp = e2.maxHp * 0.4; run(s2, 0.2); const n1 = s2.enemies.n - 1; run(s2, 2, () => { e2.hp = e2.maxHp * 0.4; }); 
+        o.bart = { dmg: E.BOSSES.bart.dmg, line, fast: Math.round(fast), posse: n1, posseOnce: s2.enemies.n - 1 <= 4 }; }
+      { const s = mkB(2, 'undertaker'); const e = s.boss; e.x = s.p.x + 120; e.y = s.p.y; e.ct = 0; e.t = 9; e.wt = 9; let coffin = false, shards = 0;
+        run(s, 1.5, () => { e.hp = e.maxHp; if (kinds(s).coffin) coffin = true; shards = Math.max(shards, s.ebullets.n); });
+        const s2 = mkB(2, 'undertaker'); const e2 = s2.boss; e2.hp = e2.maxHp * 0.4; e2.gt = 0; e2.t = 9; e2.ct = 9; e2.wt = 9; run(s2, 0.1, () => { e2.hp = e2.maxHp * 0.4; });
+        o.undertaker = { dmg: E.BOSSES.undertaker.dmg, coffin, shards, hands: kinds(s2).hand || 0, summon: E.BOSSES.undertaker.summon.count, cap: E.BOSSES.undertaker.summon.cap }; }
+      { const s = mkB(3, 'ironhorse'); const e = s.boss; e.hp = e.maxHp * 0.4; let charges = 0, last = '', coals = 0, fire = false;
+        run(s, 14, () => { e.hp = e.maxHp * 0.4; if (e.st === 'charge' && last !== 'charge') charges++; if (e.st === 'rest' && last === 'charge') return false; last = e.st; });
+        run(s, 1.7, () => { e.hp = e.maxHp * 0.4; coals = Math.max(coals, kinds(s).coal || 0); if (s.zones.n) fire = true; });
+        o.ironhorse = { hit: e.dmg, charges, coals, fire, rest: E.BOSSES.ironhorse.charge.rest }; }
       return o;
     });
     ok(r.coyote.hp === 28 && r.coyote.dmg === 10, 'coyote: 28 HP, 10 damage', JSON.stringify(r.coyote));
     ok(r.coyote.order === 'crouch>leap>winded' && r.coyote.crouchT >= 0.3 && r.coyote.maxSp > 150 && r.coyote.hurt > 0, 'coyote lunge: flashes in a crouch, leaps fast, then is winded', JSON.stringify(r.coyote));
     ok(r.firstCrouch > r.coyote.crouchT, 'first-ever run: coyotes warn longer before lunging', String(r.firstCrouch));
+    ok(r.snake.hp === 60 && r.snake.rear && r.snake.glob && r.snake.zone && r.snake.hurt > 0, 'snake: 60 HP; rears up, spits venom, leaves a poison puddle', JSON.stringify(r.snake));
+    ok(r.bandit.hp === 40 && r.bandit.fan === 3 && r.bandit.fanWt >= 0.69, 'bandit: 40 HP; every 3rd shot is a 3-bullet spread after a longer aim', JSON.stringify(r.bandit));
+    ok(r.bandit.roll === 'roll' && r.bandit.moved > 25, 'bandit: shot and alive, it can duck and roll aside', JSON.stringify(r.bandit));
+    ok(r.vulture.hp === 30 && r.vulture.bone && r.vulture.hurt > 0, 'vulture: 30 HP; drops a bone onto a growing shadow', JSON.stringify(r.vulture));
+    ok(r.vulture.flock < 0.7 && r.vulture.self === 3, 'vulture: a hit one screeches and the flock dives early', JSON.stringify(r.vulture));
+    ok(r.dan.hp === 48 && r.dan.big === 38, 'Dynamite Dan: 48 HP; every 3rd throw is a big bundle (1.6x radius)', JSON.stringify(r.dan));
+    ok(r.dan.panic === 'flee' && r.dan.stick && r.dan.stick.near && r.dan.stick.fuse <= 0.75 && r.dan.ran > 20, 'Dynamite Dan: rush him and he drops a lit stick and runs', JSON.stringify(r.dan));
+    ok(r.elite.hp === 84 && r.elite.dmg === 14 && r.elite.mult.join() === '3,1.4', 'elites: x3 HP, x1.4 damage, no traits', JSON.stringify(r.elite));
+    ok(r.bart.dmg === 15 && r.bart.line && r.bart.fast >= 400, 'Black Bart: quickdraw red line, then a fast shot', JSON.stringify(r.bart));
+    ok(r.bart.posse === 4 && r.bart.posseOnce, 'Black Bart rage: whistles in a posse of 4 bandits, once', JSON.stringify(r.bart));
+    ok(r.undertaker.coffin && r.undertaker.shards >= 4, 'Undertaker: coffin toss smashes into 4 bone shards', JSON.stringify(r.undertaker));
+    ok(r.undertaker.hands === 6 && r.undertaker.summon === 6 && r.undertaker.cap === 8, 'Undertaker rage: 6 grave hands; 6 adds per summon, up to 8', JSON.stringify(r.undertaker));
+    ok(Math.abs(r.ironhorse.hit - 50) <= 1 && r.ironhorse.charges === 3 && r.ironhorse.rest === 1.7, 'Iron Horse: ~50 per charge at Bounty 3; enraged triple charge; 1.7s rest', JSON.stringify(r.ironhorse));
+    ok(r.ironhorse.coals >= 1 && r.ironhorse.fire, 'Iron Horse: lobs coals while resting, leaving fire patches', JSON.stringify(r.ironhorse));
     ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
     await ctx.close();
   }
@@ -1814,7 +1866,7 @@ async function main() {
     ok(dens.B1S1.early >= 2, 'Stage 1: action from the first seconds', String(dens.B1S1.early));
     ok(dens.B1S1.kills >= 25, 'Stage 1: plenty to shoot (25+ kills)', String(dens.B1S1.kills));
     ok(Object.values(dens).every((d) => d.maxOn <= 21) && dens.B1S2.kills >= 25 && dens.B1S4.kills >= 20, 'all fight stages (Bounty 1 + 5): crowd stays readable (<= 21 on screen), plenty to shoot', JSON.stringify(dens));
-    ok(dens.B5S1.kills >= 12, 'Bounty 5 stage 1 is still winnable with a fresh build', String(dens.B5S1.kills));
+    ok(dens.B5S1.kills >= 7, 'Bounty 5 stage 1: a fresh build still gets kills (enemies are tougher since 1.0.4)', String(dens.B5S1.kills));
     await ctx.close();
   }
   /* ---------------- portrait ---------------- */

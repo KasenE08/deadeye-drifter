@@ -52,6 +52,7 @@ export const RENDER = {
     if (camY + H > this.H) cx.fillRect(0, this.H - camY, W, H);
     cx.globalAlpha = 1;
 
+    if (this.zones.n) this.drawZones(cx, camX, camY);
     this.drawMarks(cx, camX, camY);
     if (this.venom.n) this.drawVenom(cx, camX, camY);
     this.drawHazards(cx, camX, camY, false);
@@ -114,6 +115,7 @@ export const RENDER = {
     if (this.night) this.drawDarkness(cx, camX, camY);
     // dangers always read on top of the dark
     this.drawLaneWarn(cx, camX, camY);
+    this.drawQuickLine(cx, camX, camY);
     this.drawEBullets(cx, camX, camY);
     this.drawHazardRings(cx, camX, camY);
 
@@ -251,7 +253,7 @@ export const RENDER = {
     }
     if (e.boss && e.st === 'away') return;
     const C = this.col;
-    const shooting = (e.st === 'aim' || e.st === 'burst' || e.st === 'ring' || e.st === 'cast' || e.st === 'slam') && e.shootFrames;
+    const shooting = (e.st === 'aim' || e.st === 'burst' || e.st === 'ring' || e.st === 'cast' || e.st === 'slam' || e.st === 'quick') && e.shootFrames;
     const frames = shooting ? e.shootFrames : e.frames;
     const fps = e.def.fps || 6;
     const fr = frames[Math.floor(e.ph * fps * (e.st === 'charge' ? 3 : 1)) % frames.length];
@@ -261,14 +263,15 @@ export const RENDER = {
     if (e.spawnT < 0.2 && ((e.spawnT * 30) | 0) % 2) return;
     if (e.elite || e.type === 'golden') glow(cx, this.st, x, y - e.hy, 14 + (e.elite ? 4 : 0), '#ffd23a', 0.45 + Math.sin(this.t * 6 + e.ph) * 0.15);
     let spr = fr;
-    const tele = (e.st === 'wind' || e.st === 'aim' || e.st === 'crouch') && ((this.t * 14) | 0) % 2 === 0;
+    const tele = (e.st === 'wind' || e.st === 'aim' || e.st === 'crouch' || e.st === 'rear' || e.st === 'quick') && ((this.t * 14) | 0) % 2 === 0;
     if (e.flash > 0) spr = silhouette(fr, '#ffffff');
     else if (tele) spr = silhouette(fr, C.warn);
     drawSprite(cx, spr, x, y, { flip: e.face < 0 });
     // telegraph glint
+    if (e.st === 'rear') drawText(cx, '!', x, y - fr.h - 9, { align: 'c', color: '#8fbf58', outline: C.ink });
     if (e.st === 'aim') {
       const k = e.wt / (e.def.windup || 0.5);
-      if (((this.t * 10) | 0) % 2 === 0 || k < 0.35) drawText(cx, '!', x, y - fr.h - 9, { align: 'c', color: C.warn, outline: C.ink });
+      if (((this.t * 10) | 0) % 2 === 0 || k < 0.35) drawText(cx, e.fan ? '!!' : '!', x, y - fr.h - 9, { align: 'c', color: C.warn, outline: C.ink });
       if (e.ai === 'gunner') { const gx = x + e.face * 10, gy = y - 12; R(cx, gx - 1, gy, 3, 1, C.white); R(cx, gx, gy - 1, 1, 3, C.white); }
       else { drawSprite(cx, this.spr.dyn, x + e.face * 3, y - fr.h + 2); }
     }
@@ -378,7 +381,18 @@ export const RENDER = {
       x = Math.round(x - camX); y = Math.round(y - camY);
       if (x < -20 || x > this.w + 20 || y < -30 || y > this.h + 20) continue;
       if (z.kind === 'star') { this.drawStar(cx, x, y - 4); continue; }
-      drawSprite(cx, this.spr.dyn, x, y);
+      if (z.kind === 'hand') continue; // the grave mark is the telegraph
+      if (z.kind === 'glob') { R(cx, x - 2, y - 2, 5, 4, this.col.ink); R(cx, x - 1, y - 1, 3, 2, '#8fbf58'); R(cx, x - 1, y - 1, 1, 1, '#d8f0a8'); continue; }
+      if (z.kind === 'coal') { R(cx, x - 2, y - 2, 5, 5, this.col.ink); R(cx, x - 1, y - 1, 3, 3, '#3a2a2a'); if (((this.t * 16) | 0) % 2) R(cx, x, y, 1, 1, this.col.fire); continue; }
+      if (z.kind === 'coffin') { R(cx, x - 4, y - 7, 9, 13, this.col.ink); R(cx, x - 3, y - 6, 7, 11, '#6b4a2b'); R(cx, x - 1, y - 4, 3, 1, '#c8a878'); R(cx, x, y - 5, 1, 4, '#c8a878'); continue; }
+      if (z.kind === 'bone') { // falls straight down onto its shadow
+        if (!flying) continue;
+        const k = z.t / z.flight, bx = Math.round(z.x - camX), by = Math.round(z.y - camY - (1 - k) * 80);
+        R(cx, bx - 4, by - 2, 9, 4, this.col.ink); R(cx, bx - 3, by - 1, 7, 2, '#f0e8d8'); R(cx, bx - 4, by - 2, 2, 2, '#f0e8d8'); R(cx, bx + 3, by, 2, 2, '#f0e8d8');
+        continue;
+      }
+      if (z.kind === 'dynbig') { drawSprite(cx, this.spr.dyn, x - 3, y); drawSprite(cx, this.spr.dyn, x + 3, y); drawSprite(cx, this.spr.dyn, x, y - 2); }
+      else drawSprite(cx, this.spr.dyn, x, y);
       if (!flying && ((this.t * 20) | 0) % 2) { R(cx, x + 1, y - 7, 1, 1, this.col.white); R(cx, x + 2, y - 8, 1, 1, this.col.gold); }
     }
   },
@@ -389,10 +403,32 @@ export const RENDER = {
       const z = this.hazards.items[i];
       if (z.owner !== 'e') continue;
       const left = z.flight + z.fuse - z.t, x = Math.round(z.x - camX), y = Math.round(z.y - camY);
+      if (z.kind === 'bone') { const k = Math.min(1, z.t / z.flight), rx = Math.max(1, Math.round(z.r * k)); cx.globalAlpha = 0.25 + k * 0.35; ellipse(cx, x, y, rx, Math.max(1, Math.round(rx * 0.5)), C.shadow); cx.globalAlpha = 1; continue; }
       const rate = left < 0.4 ? 24 : left < 0.9 ? 12 : 6;
       cx.globalAlpha = 0.12 + (1 - left / (z.flight + z.fuse)) * 0.2; ellipse(cx, x, y, z.r, Math.round(z.r * 0.6), C.warn); cx.globalAlpha = 1;
       if (((this.t * rate) | 0) % 2) ring(cx, x, y, z.r, C.warn, 2, 0.6);
     }
+  },
+  /** Enemy puddles: snake venom (green), coal fire (orange). Fade out at the end. */
+  drawZones(cx, camX, camY) {
+    for (let i = 0; i < this.zones.n; i++) {
+      const z = this.zones.items[i], x = Math.round(z.x - camX), y = Math.round(z.y - camY);
+      const fire = z.kind === 'fire', a = Math.min(1, z.life / 0.4);
+      cx.globalAlpha = 0.55 * a; ellipse(cx, x, y, z.r, Math.round(z.r * 0.6), fire ? '#c8401a' : '#4f8a2a');
+      cx.globalAlpha = 0.6 * a; ellipse(cx, x, y, Math.round(z.r * 0.6), Math.round(z.r * 0.35), fire ? '#ffb347' : '#8fbf58');
+      cx.globalAlpha = 1;
+    }
+  },
+  /** Black Bart's quickdraw: a red line from his gun through where you stood. */
+  drawQuickLine(cx, camX, camY) {
+    const e = this.boss;
+    if (!e || e.type !== 'bart' || e.st !== 'quick' || e.hp <= 0) return;
+    const k = 1 - e.n / e.def.quick.windup;
+    if (k < 0.75 && ((this.t * 14) | 0) % 2) return;
+    const x0 = e.x + e.face * 14 - camX, y0 = e.y - 18 - camY, ca = Math.cos(e.ang2), sa = Math.sin(e.ang2);
+    cx.globalAlpha = 0.5 + k * 0.5;
+    for (let d = 6; d < 600; d += 2) R(cx, x0 + ca * d, y0 + sa * d, k > 0.75 ? 2 : 1, k > 0.75 ? 2 : 1, this.col.hp);
+    cx.globalAlpha = 1;
   },
   /** Iron Horse lane telegraph. */
   drawLaneWarn(cx, camX, camY) {
