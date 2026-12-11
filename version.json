@@ -1,7 +1,14 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "1.0.3",
+      "date": "2026-12-11",
+      "notes": [
+        "Bosses are real fights now: 2x HP at Bounty 1, 2.5x at Bounty 2, 3x from Bounty 3 on. Gear drops are stingier: boss and Golden Bandit drops are Uncommon or better (was Rare), elite drops can be any rarity, and luck counts half toward gear rarity. Crates unchanged."
+      ]
+    },
     {
       "version": "1.0.2",
       "date": "2026-12-11",
