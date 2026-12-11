@@ -1,7 +1,14 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "1.0.4",
+      "date": "2026-12-11",
+      "notes": [
+        "Every enemy and boss is tougher and has new moves. Coyotes lunge, snakes spit venom puddles, bandits fan 3-bullet spreads and roll, vultures drop bones and call the flock, Dan throws big bundles and panic-drops dynamite. Elites have 3x HP and 1.4x damage. Bart quickdraws and calls a posse, the Undertaker throws coffins and raises grave hands, the Iron Horse hits for about 50, lobs coals and triple-charges."
+      ]
+    },
     {
       "version": "1.0.3",
       "date": "2026-12-11",
