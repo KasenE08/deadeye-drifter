@@ -1,7 +1,14 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "date": "2026-12-11",
+      "notes": [
+        "New app icon: a faceless drifter with a slimmer face."
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-12-11",
