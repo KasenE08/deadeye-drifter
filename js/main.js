@@ -6,6 +6,8 @@ import * as Save from './meta/save.js';
 import { toast } from './ui/dom.js';
 import { ART } from './data/art.js';
 import { Vista, SETTINGS } from './gallery/scenes.js';
+import { initLoading, showLoading, loadingState } from './ui/loading.js';
+import { biomeFor } from './data/enemies.js';
 import { buildSprite, ctx2d } from './engine/pixel.js';
 import { PHONE } from './data/sprites.js';
 import { unlockAudio, setVolumes, sfx } from './engine/audio.js';
@@ -53,17 +55,17 @@ function boot() {
   const prev = state.save.lastSeenVersion;
   if (prev && prev !== APP_VERSION) {
     Save.pushBackup(state.save, 'pre-update ' + prev);
-    setTimeout(() => toast(`Updated to v${APP_VERSION}`), 600);
   }
+  const updatedFrom = prev && prev !== APP_VERSION ? prev : null;
   state.save.lastSeenVersion = APP_VERSION;
-  liveRollover(900);
   persist();
+  initLoading({ getSave: () => state.save });
 
   initScreens({ get save() { return state.save; }, persist, applySettings, setSave });
   initHub({ get save() { return state.save; }, persist, startRun, rideOut, abandonSaved, toTitle });
   $('ver').textContent = 'v' + APP_VERSION;
   $('btn-check').addEventListener('click', () => { sfx('click'); checkForUpdate({ manual: true }); });
-  $('btn-play').addEventListener('click', () => { sfx('click'); openHub('trail'); });
+  $('btn-play').addEventListener('click', () => { sfx('click'); showLoading({ kind: 'menu' }, () => openHub('trail')); });
   $('btn-codex').addEventListener('click', () => { sfx('click'); openCodex(); });
   $('btn-settings').addEventListener('click', () => { sfx('click'); openSettings(); });
   $('btn-save').addEventListener('click', () => { sfx('click'); openSaveData(); });
@@ -135,13 +137,18 @@ function boot() {
     makeItem: (o) => makeItem(Math.random, o),
     /** Saloon room: stand next to a station (bag / bar / table / trader / door); its menu opens on the next frame. */
     saloonGo(id) { const B = state.run; if (B && B.room) B.room.walkTo(id); return !!(B && B.room); },
+    loading: loadingState, showLoading,
     Gear, Eco, LO, liveRollover, openHub, openCodex, rideOut, awayPopup: (ms) => maybeAwayPopup(ms),
   };
 
 
-  // A brand-new save drops straight into the first run.
-  if (!state.save.tutorial.firstRunDone) rideOut({ resume: !!state.save.run });
-  else maybeAwayPopup(Date.now() - (bootAwayFrom || Date.now()));
+  // Launch loading screen, then: a brand-new save drops straight into the first run.
+  showLoading({ kind: 'launch' }, () => {
+    liveRollover(500); persist();
+    if (updatedFrom) setTimeout(() => toast(`Updated to v${APP_VERSION}`), 300);
+    if (!state.save.tutorial.firstRunDone) rideOut({ resume: !!state.save.run });
+    else maybeAwayPopup(Date.now() - (bootAwayFrom || Date.now()));
+  });
 }
 
 /** Day rollover: streak freezes used / streak lost / season ended get a toast. */
@@ -162,10 +169,15 @@ function maybeAwayPopup(awayMs) {
 }
 
 /** Start a bounty from the hub/results: resuming is free, a new run costs a horse. */
-function rideOut({ resume = false, bounty = null } = {}) {
+function rideOut({ resume = false, bounty = null, loading = false } = {}) {
   const s = state.save;
-  if (resume && s.run) return startRun({ resume: true });
-  if (Eco.spendHorse(s)) { persist(); return startRun({ bounty }); }
+  const go = (o) => {
+    if (!loading) return startRun(o);
+    const B = o.resume ? s.run.B : Math.max(1, Math.min(s.progress.bounty, bounty || s.progress.bounty));
+    showLoading({ kind: 'ride', biome: biomeFor(B), bounty: B }, () => startRun(o));
+  };
+  if (resume && s.run) return go({ resume: true });
+  if (Eco.spendHorse(s)) { persist(); return go({ bounty }); }
   openNoHorses({
     get save() { return state.save; },
     onRefill: () => { const r = Eco.refillHorses(s); if (r.ok) { persist(); refreshHub(); } return r; },
@@ -244,6 +256,7 @@ function startRun({ resume = false, bounty = null } = {}) {
       spendNuggets: (n) => { const c = state.save.currency; if (c.nuggets < n) return false; c.nuggets -= n; persist(); return true; },
       saveSnapshot: (snap) => { state.save.run = snap; persist(); },
       music: (name) => playMusic(name),
+      loading: (o, work) => showLoading(o, work),
     },
   });
   state.run.input = input;
@@ -282,7 +295,7 @@ function onEnd(sum) {
   if (live) setTimeout(() => streakCelebrate(s, live.streak.milestones), 1400);
   openResults(sum, { gold: s.currency.gold, nuggets: s.currency.nuggets, newBestKills, fastestBoss, bank, rank, live, save: s }, {
     onAgain: () => { if (!flushAfterRun()) { toTitle(); openHub('trail'); rideOut({ bounty: sum.outcome === 'win' ? s.progress.bounty : sum.bounty }); } },
-    onMenu: () => { toTitle(); if (!flushAfterRun()) openHub(); },
+    onMenu: () => showLoading({ kind: 'menu' }, () => { toTitle(); if (!flushAfterRun()) openHub(); }),
   });
 }
 

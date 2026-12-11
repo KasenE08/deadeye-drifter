@@ -104,6 +104,13 @@ const DEF = {
     far: '#a98aa0', mid: '#d48a54', midRim: '#f2b27a', midStrata: '#b86a40', near: '#e6b26e', nearRim: '#f7d49a',
     ground: '#e9c88a', groundDk: '#c9a265', cactus: '#4f8a3a', cactusLit: '#8fc45a', night: false,
   },
+  sunset: { // desert at golden hour (loading screen)
+    sky: ['#3a2258', '#7a3a6a', '#d0605a', '#f59a50', '#ffd88a'],
+    sun: { x: 0.7, y: 0.5, r: 15, c: '#fff0b0', halo: '#ffb45a' },
+    cloud: '#ffb08a', cloudSh: '#b05a6a',
+    far: '#8a5070', mid: '#c0603a', midRim: '#f0a060', midStrata: '#9a4a30', near: '#d8904e', nearRim: '#f7c080',
+    ground: '#e0a868', groundDk: '#b88048', cactus: '#3a5a2a', cactusLit: '#9a8a3a', night: false,
+  },
   canyon: {
     sky: ['#2a1a48', '#5b2a63', '#b0485a', '#ee8a4a', '#ffd27a'],
     sun: { x: 0.3, y: 0.6, r: 16, c: '#ffe39a', halo: '#ffb45a' },
@@ -126,8 +133,8 @@ const DEF = {
 };
 
 export class Vista {
-  constructor(style, setting, w = 240, h = 135) {
-    this.style = style; this.setting = setting; this.w = w; this.h = h; this.LW = w * 2;
+  constructor(style, setting, w = 240, h = 135, opts = {}) {
+    this.opts = opts; this.style = style; this.setting = setting; this.w = w; this.h = h; this.LW = w * 2;
     this.layers = [];
     this.actors = [];
     this.seed = 1234 + SETTINGS.indexOf(setting) * 99 + style.num * 7;
@@ -199,7 +206,7 @@ export class Vista {
       for (let i = 0; i < n; i++) {
         const x = Math.round((i + r() * 0.5) * (w / n)), y = 8 + Math.round(r() * horizon * 0.35);
         const len = 18 + Math.round(r() * 26);
-        if (S.sunset || this.setting === 'canyon') { // long streaks
+        if (S.sunset || this.setting === 'canyon' || this.setting === 'sunset') { // long streaks
           for (const ox of [0, -w]) { R(cx, x + ox, y, len * 2, 2, d.cloud); R(cx, x + 6 + ox, y + 2, len * 1.4, 1, d.cloudSh); }
           continue;
         }
@@ -372,13 +379,13 @@ export class Vista {
         R(cx, x, 20 + ph * (this.groundY - 20), 1, 2, st.gc('#7fb4d8'));
       }
     });
-    this.addWalkers();
+    if (this.opts.walkers !== false) this.addWalkers();
   }
 
   addActors(d) {
     const st = this.style, S = st.scene;
     // tumbleweed / vultures / windmill / fog
-    if (this.setting === 'desert') {
+    if (this.setting === 'desert' || this.setting === 'sunset') {
       const tw = buildSprite(SP.PROPS.tumble, st, { key: 'p-tumble' });
       this.actors.push((cx, t) => {
         const x = this.w + 20 - ((t * 55) % (this.w + 60));
@@ -437,7 +444,7 @@ export class Vista {
         for (let i = 0; i < 8; i++) if (Math.sin(t * 3 + i * 1.7) > 0.7) { const x = (i * 61) % this.w, y = 6 + (i * 13) % 40; R(cx, x - 1, y, 3, 1, c); R(cx, x, y - 1, 1, 3, c); }
       });
     }
-    this.addWalkers();
+    if (this.opts.walkers !== false) this.addWalkers();
   }
 
   addWalkers() {

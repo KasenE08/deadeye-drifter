@@ -1,7 +1,14 @@
 {
-  "version": "0.6.1",
+  "version": "0.7.0",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "0.7.0",
+      "date": "2026-12-11",
+      "notes": [
+        "Loading screens: a sunset ride with a bullet-belt bar, tips and funny status lines on launch, PLAY, RIDE OUT, back to the hub, imports and Ride Into Legend. Bosses get a WANTED poster."
+      ]
+    },
     {
       "version": "0.6.1",
       "date": "2026-12-11",

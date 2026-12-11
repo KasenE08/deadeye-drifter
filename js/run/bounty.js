@@ -113,6 +113,14 @@ export class Bounty {
     this.offTap();
     const def = STAGES[this.index];
     if (def.kind === 'saloon') return this.enterSaloon();
+    if (def.kind === 'boss' && this.hooks.loading && !this.bossIntro) {
+      // WANTED poster loading screen, then the boss stage
+      this.bossIntro = true; this.mode = 'loading';
+      if (this.input) { this.input.enabled = false; this.input.release(); }
+      this.hooks.loading({ kind: 'boss', bossId: this.bossId, biome: this.biome, bounty: this.B }, () => { if (!this.ended && this.mode === 'loading' && STAGES[this.index].kind === 'boss') this.startStage(); });
+      return;
+    }
+    this.bossIntro = false;
     this.mode = 'stage';
     this.stage = new Stage({
       bounty: this.B, index: this.index, def, build: this.build, settings: this.settings,
@@ -139,6 +147,7 @@ export class Bounty {
       return;
     }
     if (this.mode === 'saloon') { if (this.room) this.room.update(dt); return; }
+    if (this.mode === 'loading') return;
     const st = this.stage;
     if (this.revive) { this.revive.tick(dt); return; }
     if (this.overlay) return; // full pause (perk pick)

@@ -41,6 +41,8 @@ function server(dir, port) {
 
 function watch(page, label) {
   const errs = [];
+  // Loading screens (2.5-7s) are skipped in every block except the one that tests them.
+  if (!label.startsWith('load')) page.addInitScript(() => { try { localStorage.setItem('deadeye.fastload', '1'); } catch { /* opaque origin */ } });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(`[${label}] console: ${m.text()}`); });
   page.on('pageerror', (e) => errs.push(`[${label}] pageerror: ${e.message}`));
   page.on('requestfailed', (r) => errs.push(`[${label}] requestfailed: ${r.url()} ${r.failure() && r.failure().errorText}`));
@@ -1494,6 +1496,83 @@ async function main() {
     await ctx.close();
   }
 
+  console.log('\nLoading screens (real timing, iPhone landscape)');
+  {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 7, tutorial: { firstRunDone: true }, currency: { gold: 9000, nuggets: 300 }, progress: { bounty: 9 }, records: { totalRuns: 20, bestBounty: 8, bountiesWon: 8 } }));`);
+    const page = await ctx.newPage();
+    const errs = watch(page, 'load');
+    // progress curve: monotonic, full before the end, 2.5-7s
+    await page.goto(BASE);
+    const cv = await page.evaluate(async () => {
+      const L = await import('/js/ui/loading.js');
+      let mono = true, fullEarly = true, stall = 0;
+      for (let k = 0; k < 200; k++) {
+        const D = 2.5 + Math.random() * 4.5, f = L.progressCurve(D); let prev = 0, flat = 0;
+        for (let t = 0; t <= D; t += 0.02) { const p = f(t); if (p < prev - 1e-9) mono = false; if (p - prev < 0.0005 && p < 1) flat++; prev = p; }
+        if (f(D * 0.95) !== 1 || f(0) !== 0) fullEarly = false;
+        if (flat > 15) stall++;
+      }
+      return { mono, fullEarly, stall, tips: L.TIPS.length };
+    });
+    ok(cv.mono && cv.fullEarly, 'loading bar only moves forward and fills before the screen ends');
+    ok(cv.stall > 40, 'the bar sometimes stalls, like a real load', String(cv.stall));
+    await page.waitForFunction(() => window.__dd && !window.__dd.loading(), null, { timeout: 9000 });
+    // 1: app launch
+    await page.goto(BASE); await page.waitForTimeout(700);
+    const l1 = await page.evaluate(() => ({ st: window.__dd.loading(), cover: !!document.getElementById('boot-cover'), logo: !!document.querySelector('#loading .ld-logo'), titleHidden: document.getElementById('loading').getBoundingClientRect().width >= window.innerWidth }));
+    ok(l1.st && l1.st.kind === 'launch' && l1.st.D >= 2.5 && l1.st.D <= 7 && l1.logo && !l1.cover && l1.titleHidden, 'app launch: loading screen (logo, 2.5-7s) covers the title', JSON.stringify(l1));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '80-loading-launch.png') });
+    await page.mouse.click(426, 200); await page.mouse.click(426, 200); await page.keyboard.press('Escape'); await page.keyboard.press('Enter');
+    ok(await page.evaluate(() => !!window.__dd.loading()), "can't tap or key past it");
+    const tl = [];
+    for (let i = 0; i < 40 && (await page.evaluate(() => !!window.__dd.loading())); i++) { tl.push(await page.evaluate(() => window.__dd.loading().bullets)); await page.waitForTimeout(250); }
+    ok(tl.length >= 8 && tl.every((x, i) => i === 0 || x >= tl[i - 1]) && Math.max(...tl) >= 11, 'bullet belt fills one cartridge at a time', tl.join(','));
+    await page.waitForTimeout(500);
+    ok(await page.evaluate(() => !document.getElementById('loading') && getComputedStyle(document.getElementById('title')).display !== 'none'), 'launch loading ends on the title screen');
+    // 5: title -> hub
+    await page.click('#btn-play'); await page.waitForTimeout(300);
+    const l5 = await page.evaluate(() => ({ st: window.__dd.loading(), hub: !!document.getElementById('hub') }));
+    ok(l5.st && l5.st.kind === 'menu' && !l5.hub, 'PLAY: loading screen first, then the hub', JSON.stringify(l5));
+    await page.waitForFunction(() => !window.__dd.loading() && document.getElementById('hub'), null, { timeout: 9000 });
+    // 8: Ride Into Legend
+    await page.click('#hub-tab-upgrades'); await page.click('#up-view-legend'); await page.click('#btn-legend'); await page.click('#legend-confirm-yes'); await page.click('#legend-confirm2-yes'); await page.waitForTimeout(300);
+    const l8 = await page.evaluate(() => ({ st: window.__dd.loading(), B: window.__dd.save.progress.bounty }));
+    ok(l8.st && l8.B === 1, 'Ride Into Legend: reset saved, loading screen while it settles', JSON.stringify(l8));
+    await page.waitForFunction(() => !window.__dd.loading(), null, { timeout: 9000 });
+    // 10: hub -> run
+    await page.click('#hub-tab-trail'); await page.waitForTimeout(100);
+    await page.click('#btn-ride'); await page.waitForTimeout(300);
+    const l10 = await page.evaluate(() => ({ st: window.__dd.loading(), inRun: window.__dd.state.inRun }));
+    ok(l10.st && l10.st.kind === 'ride' && !l10.inRun, 'RIDE OUT: loading screen, then the run', JSON.stringify(l10));
+    if (shotsDir) { await page.waitForTimeout(1200); await snap(page, { path: path.join(shotsDir, '81-loading-ride.png') }); }
+    await page.waitForFunction(() => !window.__dd.loading() && window.__dd.state.inRun, null, { timeout: 9000 });
+    ok(await page.evaluate(() => window.__dd.bounty.mode === 'trail'), 'run opens on the trail map right after');
+    // 17: before the boss
+    await page.evaluate(() => window.__dd.cheat({ stage: 4 })); await page.waitForTimeout(400);
+    const l17 = await page.evaluate(() => ({ st: window.__dd.loading(), mode: window.__dd.bounty.mode, canPause: window.__dd.bounty.canPause, stage: !!window.__dd.run }));
+    ok(l17.st && l17.st.kind === 'boss' && l17.st.boss === 'bart' && /BART/.test(l17.st.tip) && l17.mode === 'loading' && !l17.canPause && !l17.stage, 'before the boss: WANTED poster loading screen with a boss tip (no pausing)', JSON.stringify(l17));
+    if (shotsDir) { await page.waitForTimeout(900); await snap(page, { path: path.join(shotsDir, '82-loading-boss.png') }); }
+    await page.waitForFunction(() => !window.__dd.loading() && window.__dd.run && window.__dd.run.boss, null, { timeout: 9000 });
+    ok(true, 'boss fight starts after the poster');
+    // 22: results -> hub
+    await page.evaluate(() => window.__dd.bounty.quit()); await page.waitForSelector('#results'); await page.waitForTimeout(300);
+    await page.click('#res-menu'); await page.waitForTimeout(300);
+    const l22 = await page.evaluate(() => ({ st: window.__dd.loading(), res: !!document.getElementById('results') }));
+    ok(l22.st && l22.st.kind === 'menu', 'HUB from results: loading screen, then the hub', JSON.stringify(l22));
+    await page.waitForFunction(() => !window.__dd.loading() && document.getElementById('hub') && !document.getElementById('results'), null, { timeout: 9000 });
+    // 7: import a save
+    await page.click('#hub-menu'); await page.click('#btn-save'); await page.waitForTimeout(200);
+    const data = await page.evaluate(() => JSON.stringify({ app: 'deadeye-drifter-save', schema: 7, exportedAt: Date.now(), data: { ...window.__dd.save, currency: { gold: 4242, nuggets: 1 } } }));
+    const f = path.join(os.tmpdir(), 'dd-import-test.json'); fs.writeFileSync(f, data);
+    await page.setInputFiles('#import-file', f); await page.waitForSelector('#import-confirm-yes', { timeout: 3000 }); await page.click('#import-confirm-yes'); await page.waitForTimeout(300);
+    const l7 = await page.evaluate(() => ({ st: window.__dd.loading(), gold: window.__dd.save.currency.gold }));
+    ok(l7.st && l7.gold === 4242, 'import a save: loading screen while it loads in', JSON.stringify(l7));
+    await page.waitForFunction(() => !window.__dd.loading(), null, { timeout: 9000 });
+    ok(errs.length === 0, 'no console errors', errs.join('\n'));
+    await ctx.close();
+  }
+
   console.log('\nPerformance');
   {
     const ctx = await browser.newContext(IPHONE);
@@ -1659,6 +1738,7 @@ async function main() {
   {
     const ctx = await browser.newContext(IPHONE);
     await ctx.addInitScript(SEED);
+    await ctx.addInitScript(() => localStorage.setItem('deadeye.fastload', '1'));
     const page = await ctx.newPage();
     await page.goto(BASE);
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(() => {});

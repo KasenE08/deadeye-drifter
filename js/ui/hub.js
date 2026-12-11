@@ -111,7 +111,7 @@ function trailTab() {
       el('span', {}, `RUN SAVED: STAGE ${run.index + 1}/5 · $${run.build.gold} · ${(run.build.loot || []).length} ITEMS`),
     ]) : null,
     el('div', { class: 'tc-btns' }, [
-      el('button', { class: 'px-btn primary big play', id: 'btn-ride', onClick: () => { sfx('click'); app.rideOut({ resume: !!app.save.run, bounty: pickB }); } }, run ? 'CONTINUE' : 'RIDE OUT'),
+      el('button', { class: 'px-btn primary big play', id: 'btn-ride', onClick: () => { sfx('click'); app.rideOut({ resume: !!app.save.run, bounty: pickB, loading: true }); } }, run ? 'CONTINUE' : 'RIDE OUT'),
       run ? el('button', { class: 'px-btn small-btn danger', id: 'btn-abandon', onClick: () => app.abandonSaved().then(() => renderHub()) }, 'ABANDON')
         : el('span', { class: 'ride-cost' + (s.horses.n ? '' : ' empty') }, [horseIcon(2), ' -1']),
     ]),

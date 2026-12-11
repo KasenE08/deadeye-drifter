@@ -12,6 +12,7 @@ import { HowTo } from './howto.js';
 import { lootReveal } from './gearui.js';
 import { resultsLive, resultsQuests, updateBadge, enableBadge, badgeSupported } from './liveui.js';
 import { UNIQUE_BY_ID } from '../data/loot.js';
+import { showLoading } from './loading.js';
 
 let app = null;
 export function initScreens(a) { app = a; }
@@ -123,8 +124,7 @@ export function openSaveData() {
     });
     if (!yes) return;
     app.setSave(applyImport(app.save, res.data));
-    toast('Save imported');
-    render();
+    showLoading({ kind: 'menu' }, () => { toast('Save imported'); render(); });
   });
 
   const body = el('div', {});

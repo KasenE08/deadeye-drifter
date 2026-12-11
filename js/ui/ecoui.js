@@ -8,6 +8,7 @@ import { itemName, UNIQUE_BY_ID } from '../data/loot.js';
 import { UPGRADES, LEGEND, LEGEND_MIN_BOUNTY, HORSES, CRATES, PITY } from '../data/economy.js';
 import * as Eco from '../meta/economy.js';
 import { icon, nuggetIcon, horseIcon, starIcon } from './icons.js';
+import { showLoading } from './loading.js';
 import { iconCanvas, RCOL } from './gearui.js';
 
 export const fmtGold = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + 'K' : String(Math.floor(n)));
@@ -60,7 +61,7 @@ function legendView(app, rerender) {
       const ok2 = await confirmBox({ id: 'legend-confirm2', title: 'SURE, PARTNER?', text: 'No take-backs. Back to Bounty 1.', ok: 'INTO LEGEND', danger: true });
       if (!ok2) return;
       const r = Eco.rideIntoLegend(s);
-      if (r.ok) { sfx('jackpot'); app.persist(); rerender(); }
+      if (r.ok) { app.persist(); showLoading({ kind: 'menu' }, () => { sfx('jackpot'); rerender(); }); }
     } }, [`RIDE INTO LEGEND · ${pv.stars} `, starIcon(1)]),
     el('div', { class: 'muted' }, `Rides so far: ${s.legend.rides} · stars earned: ${s.legend.earned}`),
   ]);
