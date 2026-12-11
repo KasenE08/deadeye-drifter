@@ -62,11 +62,11 @@ export const GOLDEN = { chance: 0.01, coins: [28, 40] }; // per spawn group
 
 /* Bosses (Bounty 1 values; scaled by bounty). */
 export const BOSSES = {
-  bart: { name: 'BLACK BART', title: 'FASTEST GUN IN THE WEST', hp: 1600, speed: 42, dmg: 15, radius: 12, contact: 14,
+  bart: { name: 'BLACK BART', title: 'FASTEST GUN IN THE WEST', hp: 1250, speed: 42, dmg: 15, radius: 12, contact: 14,
     ring: { every: 3.0, count: 16, speed: 78, windup: 0.6 }, burst: { every: 2.2, shots: 3, gap: 0.14, speed: 120 },
     quick: { every: 6, windup: 0.7, speed: 430, mult: 1.5 },   // red line, then one fast shot along it
     posse: 4 },                                                // rage: whistles in bandits once
-  undertaker: { name: 'THE UNDERTAKER', title: 'DIGS A GRAVE FOR EVERYONE', hp: 1600, speed: 30, dmg: 17, radius: 12, contact: 16,
+  undertaker: { name: 'THE UNDERTAKER', title: 'DIGS A GRAVE FOR EVERYONE', hp: 1150, speed: 30, dmg: 17, radius: 12, contact: 16,
     summon: { every: 5.0, count: 6, windup: 1.0, cap: 8 }, slam: { range: 46, windup: 0.8, radius: 38, every: 3 },
     coffin: { every: 5, flight: 0.9, r: 12, shards: 4, shardSpeed: 85 },  // far away: coffin smashes into 4 bone shards
     graveyard: { every: 7, n: 6, ring: 30, warn: 0.8, r: 9, mult: 1.2 } }, // rage: grave hands around you

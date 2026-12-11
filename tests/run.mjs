@@ -647,7 +647,7 @@ async function main() {
       // boss HP: x2 at B1, x2.5 at B2, x3 from B3; lighter on the first-ever run
       { const hp = (B, id, extra = {}) => { const s = new Stage({ bounty: B, index: 4, def: E.STAGES[4], build: newBuild(), settings: window.__dd.save.settings, seed: 7, biome: E.biomeFor(B), boss: id, ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); return s.boss.maxHp; };
         const sc = (B) => E.bountyScale(B).hp;
-        o.bossHp = { b1: hp(1, 'bart'), b2: hp(2, 'undertaker'), b3: hp(3, 'ironhorse'), b7: hp(7, 'bart'), first: hp(1, 'bart', { firstRun: true }), want: [3200, Math.round(1600 * sc(2) * 2.5), Math.round(1150 * sc(3) * 3), Math.round(1600 * sc(7) * 3), 1920] }; }
+        o.bossHp = { b1: hp(1, 'bart'), b2: hp(2, 'undertaker'), b3: hp(3, 'ironhorse'), b7: hp(7, 'bart'), first: hp(1, 'bart', { firstRun: true }), want: [2500, Math.round(1150 * sc(2) * 2.5), Math.round(1150 * sc(3) * 3), Math.round(1250 * sc(7) * 3), 1500] }; }
       // music
       o.songs = M.SONG_NAMES.slice().sort().join(',');
       return o;
