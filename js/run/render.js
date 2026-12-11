@@ -5,6 +5,7 @@ import { drawSprite, silhouette, flipped, makeCanvas, ctx2d } from '../engine/pi
 import { glow } from '../engine/fx.js';
 import { drawText, textWidth } from '../engine/font.js';
 import { itemName as SP_NAME } from '../data/loot.js';
+import { PICKUP_LIFE } from '../data/enemies.js';
 
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 function disc(cx, x, y, r, c) { cx.fillStyle = c; for (let dy = -r; dy <= r; dy++) { const hw = Math.floor(Math.sqrt(r * r - dy * dy) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
@@ -78,9 +79,12 @@ export const RENDER = {
     for (let i = 0; i < this.ropes.n; i++) {
       const rp = this.ropes.items[i], e = rp.e;
       const x0 = p.x - camX, y0 = p.y - camY - 12, x1 = e.x - camX, y1 = e.y - camY - e.hy;
-      const n = 14;
-      for (let k = 0; k <= n; k++) { const t = k / n; R(cx, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 8 * rp.life / 0.35, 1, 1, C.rope); }
-      ring(cx, x1, y1 + e.hy * 0.4, e.rad + 1, C.rope, 2, 0.45);
+      const k0 = rp.life / 0.5, n = Math.max(8, Math.round(Math.hypot(x1 - x0, y1 - y0) / 2));
+      // thick rope (ink outline) that sags as it goes taut
+      for (let pass = 0; pass < 2; pass++) for (let k = 0; k <= n; k++) {
+        const t = k / n, xx = x0 + (x1 - x0) * t, yy = y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 10 * k0;
+        if (pass === 0) R(cx, xx - 1, yy - 1, 3, 3, C.ink); else R(cx, xx, yy, 2, 1, C.rope);
+      }
     }
     // player bullets
     for (let i = 0; i < this.bullets.n; i++) {
@@ -268,7 +272,8 @@ export const RENDER = {
       if (e.ai === 'gunner') { const gx = x + e.face * 10, gy = y - 12; R(cx, gx - 1, gy, 3, 1, C.white); R(cx, gx, gy - 1, 1, 3, C.white); }
       else { drawSprite(cx, this.spr.dyn, x + e.face * 3, y - fr.h + 2); }
     }
-    if (e.stun > 0) for (let k = 0; k < 3; k++) { const a = this.t * 6 + k * 2.1; R(cx, x + Math.cos(a) * 6, y - fr.h - 2 + Math.sin(a) * 2, 1, 1, C.gold); }
+    if (e.ropedUntil > this.t) { const my = y - Math.round(fr.h * 0.45); ring(cx, x, my, e.rad + 2, C.ink, 1, 0.45); ring(cx, x, my - 1, e.rad + 1, C.rope, 1, 0.45); } // tied up
+    if (e.stun > 0) for (let k = 0; k < 3; k++) { const a = this.t * 6 + k * 2.1, sx = x + Math.cos(a) * 7, sy = y - fr.h - 3 + Math.sin(a) * 2; R(cx, sx - 1, sy - 1, 3, 3, C.ink); R(cx, sx, sy, 1, 1, C.gold); R(cx, sx - 1, sy, 3, 1, C.gold); R(cx, sx, sy - 1, 1, 3, C.gold); }
     // HP bars: tanky things only
     if (!e.boss && e.hp < e.maxHp && (e.elite || e.type === 'snake' || e.type === 'golden' || e.type === 'dan')) {
       const bw = e.elite ? 18 : 12, by = e.ai === 'flyer' ? y + 3 : y + 2;
@@ -329,6 +334,8 @@ export const RENDER = {
   drawPickup(cx, k, camX, camY) {
     const x = k.x - camX, y = k.y - camY + Math.round(Math.sin(k.t * 7 + k.x) * 1);
     if (x < -8 || x > this.w + 8 || y < -8 || y > this.h + 8) return;
+    const left = PICKUP_LIFE - k.t; // about to fade: blink, faster at the end
+    if (!k.pull && left < 3 && ((k.t * (left < 1 ? 16 : 8)) | 0) % 2) return;
     const arr = k.kind === 'coin' ? this.spr.coin : this.spr.gem;
     const f = arr[Math.floor(k.t * 10 + k.x) % arr.length];
     cx.globalAlpha = 0.25; R(cx, x - 2, y + 4, 5, 1, this.col.shadow); cx.globalAlpha = 1;

@@ -1,7 +1,14 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "1.0.2",
+      "date": "2026-12-11",
+      "notes": [
+        "Coins and XP gems now fade 12 seconds after they drop (no more free sweep at the end of a stage), so the Magnet Hat and Lasso Reach actually get you more loot. The Lasso perk is fixed: it now ropes the toughest enemies in reach (it used to grab ones your gun was already killing), yanks them toward you, and you can see the rope."
+      ]
+    },
     {
       "version": "1.0.1",
       "date": "2026-12-11",

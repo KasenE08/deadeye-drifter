@@ -1688,6 +1688,45 @@ async function main() {
     }
   }
 
+  console.log('\nPickups fade + lasso');
+  {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(SEED);
+    const page = await ctx.newPage(); const errs = watch(page, 'pickups');
+    await page.goto(BASE); await page.waitForTimeout(400);
+    const r = await page.evaluate(async () => {
+      const { Stage, newBuild } = await import('/js/run/stage.js'); const E = await import('/js/data/enemies.js'); const P = await import('/js/data/perks.js');
+      const mk = (idx = 0, build = newBuild()) => { const s = new Stage({ bounty: 2, index: idx, def: E.STAGES[idx], build, settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: 'desert', boss: 'bart' }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; return s; };
+      const o = {};
+      // pickups fade
+      { const s = mk(); for (let i = 0; i < 30; i++) s.update(1 / 60); s.enemies.clear && s.enemies.clear();
+        s.drop('coin', s.p.x + 150, s.p.y, 1); s.drop('gem', s.p.x - 150, s.p.y, 1); const n0 = s.pickups.n;
+        const g0 = s.b.gold; let n11 = 0;
+        for (let t = 0; t < 13; t += 1 / 60) { s.timeLeft = 30; for (let i = 0; i < s.enemies.n; i++) s.enemies.items[i].hp = 0; s.update(1 / 60); if (Math.abs(t - 11) < 0.01) n11 = s.pickups.n; }
+        o.fade = { n0, n11, n13: s.pickups.n, goldGained: s.b.gold - g0 };
+      }
+      // stage clear: no vacuum
+      { const s = mk(); for (let i = 0; i < 30; i++) s.update(1 / 60); s.drop('coin', s.p.x + 150, s.p.y, 1); for (let i = 0; i < 30; i++) s.update(1 / 60);
+        const g0 = s.b.gold; s.stageClear(); for (let i = 0; i < 60 * 3; i++) s.update(1 / 60); o.clear = { left: s.pickups.n, gold: s.b.gold - g0, ended: s.ended }; }
+      // lasso
+      { const bld = newBuild(); bld.perks.push({ id: 'lasso', rarity: 0 }); const s = mk(0, bld); for (let i = 0; i < 30; i++) s.update(1 / 60);
+        s.enemies.clear && s.enemies.clear();
+        const near = s.spawn('coyote', 0, { x: s.p.x + 40, y: s.p.y }); const tough = s.spawn('snake', 0, { x: s.p.x - 120, y: s.p.y + 20 }); const el = s.spawn('coyote', 0, { x: s.p.x + 100, y: s.p.y - 40, elite: true }); const far = s.spawn('snake', 0, { x: s.p.x + 300, y: s.p.y });
+        [near, tough, el, far].forEach((e) => { e.spawnT = 0; });
+        s.p.lassoT = 0.01; const x0 = tough.x; s.update(1 / 60);
+        for (let i = 0; i < 10; i++) s.update(1 / 60);
+        o.lasso = { S: s.S.lasso, ropes: s.ropes.n, elite: el.stun > 0, tough: tough.stun > 0, near: near.stun > 0, far: far.stun > 0, pulled: +(tough.x - x0).toFixed(1), roped: tough.ropedUntil > s.t };
+      }
+      return o;
+    });
+    ok(r.fade.n0 === 2 && r.fade.n11 === 2 && r.fade.n13 === 0 && r.fade.goldGained === 0, 'coins / XP gems out of reach fade after 12s (not collected)', JSON.stringify(r.fade));
+    ok(r.clear.ended && r.clear.gold === 0, 'stage clear no longer sweeps leftover loot to you', JSON.stringify(r.clear));
+    ok(r.lasso.ropes === 2 && r.lasso.elite && r.lasso.tough && !r.lasso.near && !r.lasso.far, 'lasso ropes the 2 toughest enemies in reach (elite + rattler), not the weak one in your face or one out of range', JSON.stringify(r.lasso));
+    ok(r.lasso.pulled > 15 && r.lasso.roped, 'lasso yanks the roped enemy toward you and ties it up', JSON.stringify(r.lasso));
+    ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
+    await ctx.close();
+  }
+
   console.log('\nPerformance');
   {
     const ctx = await browser.newContext(IPHONE);

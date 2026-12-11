@@ -33,6 +33,9 @@ export const REVOLVER = {
  * ai: chase (melee) | gunner (keeps distance, aimed shots) | flyer (circles, dives)
  *     lobber (keeps distance, telegraphed dynamite) | runner (flees, escapes)
  */
+/** Seconds a dropped coin / XP gem stays on the ground (blinks for the last 3). Magnet perks = more loot. */
+export const PICKUP_LIFE = 12;
+
 export const ENEMIES = {
   coyote: { ai: 'chase', hp: 16, speed: 54, dmg: 8, radius: 7, xp: 1, coin: 0.45, fps: 12, mass: 1, hitstop: 0 },
   snake: { ai: 'chase', hp: 38, speed: 19, dmg: 12, radius: 8, xp: 2, coin: 0.7, fps: 6, mass: 3, hitstop: 0.025 },

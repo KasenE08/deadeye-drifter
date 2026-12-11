@@ -27,7 +27,7 @@ export const PERKS = [
   { id: 'magnet', name: 'MAGNET HAT', max: 4, v: (m) => 0.4 * m, text: (v) => `+${pct(v)} pickup radius`, apply: (s, v) => { s.pickup *= 1 + v; } },
   { id: 'horseshoe', name: 'LUCKY HORSESHOE', max: 5, v: (m) => r1(1 * m), text: (v) => `+${v} luck (better perks and more gold)`, apply: (s, v) => { s.luck += v; } },
   { id: 'dynamite', name: 'DYNAMITE BELT', max: 4, v: (m) => Math.round(26 * m), text: (v) => `Throw dynamite every few seconds (${v} damage)`, apply: (s, v) => { s.dynamite = s.dynamite ? { dmg: Math.max(s.dynamite.dmg, v) * 1.15, every: s.dynamite.every * 0.8 } : { dmg: v, every: 3.2 }; } },
-  { id: 'lasso', name: 'LASSO', max: 4, v: (m) => Math.round(1 + m), text: (v) => `Every 5s, rope ${v} enemies and stun them`, apply: (s, v) => { s.lasso = s.lasso ? { count: s.lasso.count + v, every: s.lasso.every * 0.85, dur: s.lasso.dur + 0.2 } : { count: v, every: 5, dur: 1.4 }; } },
+  { id: 'lasso', name: 'LASSO', max: 4, v: (m) => Math.round(1 + m), text: (v) => `Every 5s, rope the ${v} toughest enemies nearby: yank and stun them`, apply: (s, v) => { s.lasso = s.lasso ? { count: s.lasso.count + v, every: s.lasso.every * 0.85, dur: s.lasso.dur + 0.2 } : { count: v, every: 5, dur: 1.4 }; } },
   { id: 'whiskey', name: 'WHISKEY', max: 99, instant: true, v: (m) => Math.round(8 * (m - 1)), text: (v) => v > 0 ? `Full heal and +${v} max HP` : 'Full heal', apply: (s, v) => { s.maxHp += v; } },
   { id: 'bountyhunter', name: 'BOUNTY HUNTER', max: 5, v: (m) => 0.2 * m, text: (v) => `+${pct(v)} gold from everything`, apply: (s, v) => { s.goldMult += v; } },
   { id: 'fasthands', name: 'FAST HANDS', max: 4, v: (m) => 0.18 * m, text: (v) => `Reload ${pct(v)} faster`, apply: (s, v) => { s.reloadMult *= 1 / (1 + v); } },

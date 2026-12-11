@@ -138,7 +138,7 @@ export function bossIntro(s, id) {
   e.type = id; e.def = def; e.ai = 'boss'; e.boss = true; e.elite = false;
   e.hp = e.maxHp = Math.round(def.hp * sc.hp * (s.o.firstRun ? 0.85 : 1));
   e.dmg = Math.round(def.dmg * sc.dmg);
-  e.speed = def.speed; e.stun = 0; e.alt = 0; e.flash = 0; e.kx = 0; e.ky = 0; e.ph = 0; e.face = 1; e.spawnT = 1;
+  e.speed = def.speed; e.stun = 0; e.ropedUntil = 0; e.alt = 0; e.flash = 0; e.kx = 0; e.ky = 0; e.ph = 0; e.face = 1; e.spawnT = 1;
   e.frames = s.esp[id].n; e.shootFrames = s.esp[id].s ? s.esp[id].s.n : null;
   e.rad = def.radius; e.hy = Math.round(e.frames[0].h * 0.45);
   e.t = 2.5; e.wt = 1.5; e.n = 0; e.ang = 0; e.side = 1; e.life = 0; e.tx = 0; e.ty = 0;

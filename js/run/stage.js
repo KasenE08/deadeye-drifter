@@ -6,7 +6,7 @@
 import { NUGGETS } from '../data/economy.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
-import { PLAYER, DASH, REVOLVER, ENEMIES, ELITE, GOLDEN, BOSSES, bountyScale, xpToNext, WORLD, BOSS_WORLD, STAGE_RAMP } from '../data/enemies.js';
+import { PLAYER, DASH, REVOLVER, ENEMIES, ELITE, GOLDEN, BOSSES, bountyScale, xpToNext, WORLD, BOSS_WORLD, STAGE_RAMP, PICKUP_LIFE } from '../data/enemies.js';
 import { computeStats, applyPerk } from '../data/perks.js';
 import { makeItem, DROPS, emptyGear } from '../data/loot.js';
 import { buildSprite } from '../engine/pixel.js';
@@ -16,6 +16,9 @@ import { groundTexture, GROUND } from './world.js';
 import { updateEnemy, updateBoss, bossIntro } from './ai.js';
 import { RENDER } from './render.js';
 const NO_EVENT = {};
+
+const LASSO_RANGE = 170; // px from the player (about the visible half-screen)
+export const ROPE_SHOW = 0.5; // s the thrown rope stays drawn
 
 export class Pool {
   constructor(cap, make) { this.items = Array.from({ length: cap }, make); this.n = 0; }
@@ -313,10 +316,13 @@ export class Stage {
     if (!this.isBoss && (this.phase === 'play' || this.phase === 'intro')) this.direct(dt);
 
     // ---- pickups ----
-    const mag = this.phase === 'clear' ? 9999 : S.pickup;
+    // Gold and XP fade PICKUP_LIFE seconds after they drop (blinking near the end): grab them or lose them.
+    // Only the boss's loot shower flies to you once the bounty is won.
+    const mag = this.phase === 'clear' && this.isBoss ? 9999 : S.pickup;
     for (let i = this.pickups.n - 1; i >= 0; i--) {
       const k = this.pickups.items[i];
       k.t += dt;
+      if (k.t > PICKUP_LIFE && !k.pull && !(this.phase === 'clear' && this.isBoss)) { this.pickups.kill(i); continue; }
       if (k.t < 0.35) { k.x += k.vx * dt; k.y += k.vy * dt; k.vx *= 0.9; k.vy *= 0.9; continue; }
       const dx = p.x - k.x, dy = p.y - 6 - k.y, d = Math.hypot(dx, dy) || 1;
       if (alive && (k.pull || d < mag || (S.fx.goldspurs && k.kind === 'coin'))) {
@@ -502,12 +508,21 @@ export class Stage {
         p.lassoT = S.lasso.every;
         const E = this.enemies;
         let roped = 0;
+        // rope the toughest enemies in reach (not the weak one the gun is about to kill), yank them toward you and stun them
         for (let c = 0; c < S.lasso.count; c++) {
-          let best = null, bd = 115 * 115;
-          for (let i = 0; i < E.n; i++) { const e = E.items[i]; if (e.hp <= 0 || e.boss || e.stun > 0) continue; const d = (e.x - p.x) ** 2 + (e.y - p.y) ** 2; if (d < bd) { bd = d; best = e; } }
+          let best = null, bs = -1;
+          for (let i = 0; i < E.n; i++) {
+            const e = E.items[i]; if (e.hp <= 0 || e.boss || e.stun > 0) continue;
+            const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2; if (d2 > LASSO_RANGE * LASSO_RANGE) continue;
+            const sc = e.hp + (e.elite ? 1e4 : 0) - Math.sqrt(d2) * 0.01;
+            if (sc > bs) { bs = sc; best = e; }
+          }
           if (!best) break;
-          best.stun = S.lasso.dur; best.flash = 0.1; roped++;
-          const rp = this.ropes.spawn(); if (rp) { rp.e = best; rp.x = best.x; rp.y = best.y; rp.life = 0.35; }
+          best.stun = S.lasso.dur; best.ropedUntil = this.t + S.lasso.dur; best.flash = 0.1; roped++;
+          const dx = p.x - best.x, dy = p.y - best.y, d = Math.hypot(dx, dy) || 1, pull = Math.min(260, d * 4); // ~25px yank
+          best.kx = dx / d * pull; best.ky = dy / d * pull;
+          const rp = this.ropes.spawn(); if (rp) { rp.e = best; rp.x = best.x; rp.y = best.y; rp.life = ROPE_SHOW; }
+          if (c === 0) this.num(best.x, best.y - best.hy - 14, 0, false, false, false, 'ROPED!');
         }
         if (roped) sfx('lasso'); else p.lassoT = 0.5;
       }
@@ -792,7 +807,7 @@ export class Stage {
     for (let i = this.hazards.n - 1; i >= 0; i--) if (this.hazards.items[i].owner === 'e') this.hazards.kill(i);
     const heal = Math.min(Math.round(this.S.maxHp * 0.1), this.S.maxHp - this.b.hp);
     if (heal > 0) { this.b.hp += heal; this.num(this.p.x, this.p.y - 30, heal, false, true); }
-    this.banner = { text: 'STAGE CLEAR!', sub: 'COLLECTING LOOT...', t: 0, dur: 2.6 };
+    this.banner = { text: 'STAGE CLEAR!', sub: 'GRAB THE LOOT BEFORE IT FADES', t: 0, dur: 2.6 };
   }
 
   bossDown(e) {
