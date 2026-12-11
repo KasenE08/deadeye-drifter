@@ -149,8 +149,8 @@ export function openSaloon(shop, { station = 'bar', onClose = () => {}, onChange
   return { node, render, close };
 }
 
-/** The Saloon room HUD: wallet + SADDLEBAG / RIDE ON. Sits over the walkable room. */
-export function openSaloonHud(shop, { onBag, onRide }) {
+/** The Saloon room HUD: wallet + SADDLEBAG. Sits over the walkable room (leave by the doors). */
+export function openSaloonHud(shop, { onBag }) {
   document.getElementById('saloon')?.remove();
   const node = el('div', { class: 'sal-hud', id: 'saloon' });
   const render = () => {
@@ -159,7 +159,6 @@ export function openSaloonHud(shop, { onBag, onRide }) {
       el('div', { class: 'sal-hud-top' }, [el('span', { class: 'sal-gold', id: 'sal-gold' }, '$' + s.gold), el('span', { class: 'sal-hp', id: 'sal-hp' }, `HP ${s.hp}/${s.maxHp}`)]),
       el('div', { class: 'sal-hud-btns' }, [
         el('button', { class: 'px-btn', id: 'sal-bag', onClick: () => onBag() }, [`SADDLEBAG (${s.loot.length})`, s.loot.some((x) => x.isNew) ? el('i', { class: 'tab-dot' }, '!') : null]),
-        el('button', { class: 'px-btn primary', id: 'sal-go', onClick: () => { sfx('click'); onRide(); } }, 'RIDE ON'),
       ]),
     );
   };

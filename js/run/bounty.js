@@ -212,7 +212,7 @@ export class Bounty {
     const shop = this.shop = new Shop(this);
     this.overlay = null;
     this.room = new SaloonRoom(this, { open: (id) => this.openStation(id), price: () => shop.state().goods[2].price });
-    this.hud = openSaloonHud(shop, { onBag: () => this.openStation('bag'), onRide: () => shop.leave() });
+    this.hud = openSaloonHud(shop, { onBag: () => this.openStation('bag') });
     if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
     sfx('click');
   }

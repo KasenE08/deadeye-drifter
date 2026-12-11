@@ -153,7 +153,7 @@ export class SaloonRoom {
       const y = Math.round(H * 0.6);
       R(cx, 0, y - 5, W, 25, ink);
       drawText(cx, 'THE RUSTY SPUR', W / 2, y, { align: 'c', color: C('#ffd23a'), outline: ink });
-      drawText(cx, 'WALK UP TO THE BAR · THE CARDS · THE TRADER', W / 2, y + 11, { align: 'c', font: 'small', color: C('#e8d8b8'), outline: ink });
+      drawText(cx, 'WALK UP TO SHOP · OUT THE DOORS TO RIDE ON', W / 2, y + 11, { align: 'c', font: 'small', color: C('#e8d8b8'), outline: ink });
       cx.globalAlpha = 1;
     }
     this.drawControls(cx);

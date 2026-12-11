@@ -1,7 +1,14 @@
 {
-  "version": "0.6.0",
+  "version": "0.6.1",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "0.6.1",
+      "date": "2026-12-11",
+      "notes": [
+        "The Saloon is left by walking out the doors. The daily calendar shows a red dot on DAILY instead of popping up."
+      ]
+    },
     {
       "version": "0.6.0",
       "date": "2026-12-11",

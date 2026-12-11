@@ -18,7 +18,7 @@ import { upgradesTab, cratesTab, walletBar, tickHubTimers, fmtGold } from './eco
 import { icon, horseIcon } from './icons.js';
 import * as LO from '../meta/liveops.js';
 import { dayNum } from '../data/liveops.js';
-import { trailLive, passTab, shopTab, streakChip, openStreakInfo, openCalendar, updateBadge, fmtLong } from './liveui.js';
+import { trailLive, passTab, shopTab, streakChip, openStreakInfo, updateBadge, fmtLong } from './liveui.js';
 import { fmtTime } from './ecoui.js';
 
 let app = null;
@@ -28,7 +28,6 @@ let sortBy = 'rarity';   // rarity | slot
 let pickB = null;        // bounty chosen on the Trail tab (null = newest)
 let timerIv = 0;
 let lastDay = null;      // day the hub last rolled over (midnight check)
-let calShownDay = null;  // the calendar pops up once a day
 
 export function initHub(a) { app = a; }
 
@@ -45,27 +44,15 @@ export function openHub(which) {
   renderHub();
   clearInterval(timerIv);
   timerIv = setInterval(() => { if (!document.getElementById('hub')) { clearInterval(timerIv); return; } if (tickHubTimers(app) || tickLive()) renderHub(); }, 1000);
-  maybeCalendar();
   return node;
 }
 export function closeHub() { clearInterval(timerIv); document.getElementById('hub')?.remove(); }
 export function refreshHub() { if (document.getElementById('hub')) renderHub(); }
 
-/** Pop the daily calendar once a day when there's a reward waiting. */
-function maybeCalendar() {
-  // wait a beat: the hub is also opened for a moment on the way into a new run
-  setTimeout(() => { if (document.getElementById('hub') && !document.body.classList.contains('in-run')) showCalendarIfDue(); }, 120);
-}
-function showCalendarIfDue() {
-  const s = app.save, today = dayNum(Date.now());
-  if (calShownDay === today || !s.tutorial.firstRunDone || !LO.loginStatus(s).canClaim || document.querySelector('.modal-back')) return;
-  calShownDay = today;
-  openCalendar(app, renderHub);
-}
 /** Every second: midnight rollover, offer/gift timers, countdown labels. Returns true to re-render. */
 function tickLive() {
   const s = app.save, now = Date.now(), today = dayNum(now);
-  if (today !== lastDay) { lastDay = today; LO.rollover(s, now); app.persist(); maybeCalendar(); return true; }
+  if (today !== lastDay) { lastDay = today; LO.rollover(s, now); app.persist(); return true; }
   if (s.shop.slot !== LO.offerSlot(now)) { LO.ensureShop(s, now); return true; }
   const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
   set('ev-timer', 'ENDS IN ' + fmtLong(LO.eventEndsIn(now)));

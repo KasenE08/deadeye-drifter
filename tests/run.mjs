@@ -41,8 +41,6 @@ function server(dir, port) {
 
 function watch(page, label) {
   const errs = [];
-  // Older blocks play as a returning player who closes the daily calendar pop-up (Phase 6 blocks test it).
-  if (!label.startsWith('p6')) page.addInitScript(() => { new MutationObserver(() => { const b = document.getElementById('cal-close'); if (b) b.click(); }).observe(document, { childList: true, subtree: true }); });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(`[${label}] console: ${m.text()}`); });
   page.on('pageerror', (e) => errs.push(`[${label}] pageerror: ${e.message}`));
   page.on('requestfailed', (r) => errs.push(`[${label}] requestfailed: ${r.url()} ${r.failure() && r.failure().errorText}`));
@@ -904,7 +902,7 @@ async function main() {
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '45-saddlebag.png') });
     const sw = await page.evaluate(() => ({ boots: window.__dd.bounty.build.gear.boots && window.__dd.bounty.build.gear.boots.rarity, loot: window.__dd.bounty.build.loot.length }));
     ok(sw.boots === 3 && sw.loot === 1, 'Saloon: equip from the saddlebag mid-run', JSON.stringify(sw));
-    await page.click('#bag-close'); await page.click('#sal-go'); await page.waitForTimeout(400);
+    await page.click('#bag-close'); await page.evaluate(() => window.__dd.saloonGo('door')); await page.click('#sal-ride'); await page.waitForTimeout(400);
     // Dead Man's Hand: first death is free and silent
     await page.evaluate(() => window.__dd.cheat({ stage: 3 })); await page.waitForTimeout(400);
     await page.evaluate(() => window.__dd.cheat({ skip: true })); await page.waitForTimeout(1200);
@@ -1381,13 +1379,16 @@ async function main() {
     const page = await ctx.newPage();
     const errs = watch(page, 'p6-ui');
     await page.goto(BASE); await page.waitForTimeout(600);
-    await page.click('#btn-play'); await page.waitForSelector('#calendar', { timeout: 3000 }).catch(() => {});
-    ok(!!(await page.$('#calendar')), 'login calendar pops up on the first hub visit of the day');
+    await page.click('#btn-play'); await page.waitForTimeout(600);
+    const cd = await page.evaluate(() => ({ popup: !!document.getElementById('calendar'), dot: !!document.getElementById('dot-daily') }));
+    ok(!cd.popup && cd.dot, 'daily calendar: no pop-up, red dot on the DAILY button', JSON.stringify(cd));
+    await page.click('#hub-calendar'); await page.waitForSelector('#calendar');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '60-calendar.png') });
     const g0 = await page.evaluate(() => window.__dd.save.currency.gold);
     await page.click('#cal-claim'); await page.waitForTimeout(200);
     ok(await page.evaluate((g) => window.__dd.save.currency.gold > g && window.__dd.save.login.idx === 1, g0), 'claim day 1 from the calendar');
     await page.click('#cal-close'); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => !document.getElementById('dot-daily')), 'DAILY dot clears once claimed');
     const tr = await page.evaluate(() => ({ ev: !!document.getElementById('ev-banner'), q: document.querySelectorAll('#quests .q-row').length, streak: !!document.getElementById('hub-streak'), timer: /\d/.test(document.getElementById('ev-timer').textContent), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
     ok(tr.ev && tr.timer && tr.q === 5 && tr.streak, 'Trail tab: event banner + countdown, 3 dailies + bonus chest + weekly, streak flame in the top bar', JSON.stringify(tr));
     ok(tr.fit, 'Trail tab fits without scrolling');
@@ -1447,8 +1448,8 @@ async function main() {
     await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForSelector('#saloon', { timeout: 6000 });
     await page.evaluate(() => { const B = window.__dd.bounty; B.build.gold = 500; B.build.hp = 20; B.hud.render(); });
     await page.waitForTimeout(300);
-    const sr = await page.evaluate(() => ({ mode: window.__dd.bounty.mode, room: !!window.__dd.bounty.room, station: !!document.getElementById('saloon-station'), canPause: window.__dd.bounty.canPause }));
-    ok(sr.mode === 'saloon' && sr.room && !sr.station && sr.canPause, 'Saloon is a room you walk around (no menu until you walk up to something)', JSON.stringify(sr));
+    const sr = await page.evaluate(() => ({ mode: window.__dd.bounty.mode, room: !!window.__dd.bounty.room, station: !!document.getElementById('saloon-station'), canPause: window.__dd.bounty.canPause, noRide: !document.getElementById('sal-go') && !!document.getElementById('sal-bag') }));
+    ok(sr.mode === 'saloon' && sr.room && !sr.station && sr.canPause && sr.noRide, 'Saloon is a room you walk around (no menu until you walk up to something; leave by the doors only)', JSON.stringify(sr));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '65-saloon-room.png') });
     // walk with the touch joystick
     const p0 = await page.evaluate(() => ({ ...window.__dd.bounty.room.p }));

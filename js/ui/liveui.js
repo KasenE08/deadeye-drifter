@@ -130,7 +130,7 @@ export function trailLive(app, rerender, { openCodex }) {
   ]);
   const loginC = LO.loginStatus(s).canClaim ? 1 : 0;
   const btns = el('div', { class: 'live-btns' }, [
-    el('button', { class: 'px-btn small-btn', id: 'hub-calendar', onClick: () => { sfx('click'); openCalendar(app, rerender); } }, [icon('calendar', 1), ' DAILY', dot(loginC)]),
+    el('button', { class: 'px-btn small-btn', id: 'hub-calendar', onClick: () => { sfx('click'); openCalendar(app, rerender); } }, [icon('calendar', 1), ' DAILY', dot(loginC, 'dot-daily')]),
     el('button', { class: 'px-btn small-btn', id: 'hub-trophies', onClick: () => { sfx('click'); openTrophies(app, rerender); } }, [icon('trophy', 1), ' TROPHIES', dot(C.ach)]),
     el('button', { class: 'px-btn small-btn', id: 'hub-codex', onClick: () => { sfx('click'); openCodex(); } }, `CODEX ${Object.keys(s.codex.found).length}/10`),
   ]);
