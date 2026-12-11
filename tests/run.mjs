@@ -68,6 +68,13 @@ const IPHONE = { viewport: { width: 852, height: 393 }, deviceScaleFactor: 2, is
 
 async function main() {
   const browser = await chromium.launch();
+  // First-time tips stay off everywhere except the block that tests them (newContext({ tips: true })).
+  const newCtx = browser.newContext.bind(browser);
+  browser.newContext = async (o = {}) => {
+    const { tips, ...rest } = o, c = await newCtx(rest);
+    if (!tips) await c.addInitScript(() => { try { localStorage.setItem('deadeye.notips', '1'); } catch { /* opaque origin */ } });
+    return c;
+  };
   const srv = await server(root, 8123);
   const BASE = 'http://localhost:8123/';
 
@@ -515,6 +522,17 @@ async function main() {
     ok(rz.gold === 0 && rz.runs === 0, 'reset after double confirm wipes progress');
     ok(rz.sfx === 0.25, 'reset keeps settings');
     ok(rz.b0.reason === 'before reset' && rz.b0.data.currency.gold === 5, 'reset is backed up first');
+    // full round trip: the file exported earlier brings everything back after the reset
+    const tmpf2 = path.join(os.tmpdir(), 'dd-roundtrip-' + Date.now() + '.json');
+    fs.writeFileSync(tmpf2, JSON.stringify(exp));
+    await page.setInputFiles('#import-file', tmpf2); await page.waitForSelector('#import-confirm'); await page.click('#import-confirm-yes'); await page.waitForTimeout(200);
+    fs.rmSync(tmpf2);
+    const rt = await page.evaluate((exp) => {
+      const s = window.__dd.save, keys = ['currency', 'profile', 'records', 'progress', 'gear', 'codex', 'upgrades', 'legend', 'tutorial', 'streak', 'pass', 'quests', 'achievements'];
+      const diff = keys.filter((k) => JSON.stringify(s[k]) !== JSON.stringify(exp.data[k]));
+      return { diff, gold: s.currency.gold, rank: s.profile.rank, best: s.records.bestBounty, stored: JSON.parse(localStorage.getItem('deadeye.save')).currency.gold };
+    }, exp);
+    ok(rt.diff.length === 0 && rt.gold === 321 && rt.rank === 4 && rt.best === 6 && rt.stored === 321, 'export -> reset -> import round trip restores the whole save', JSON.stringify(rt));
     await page.click('#savedata-back');
     ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
     await ctx.close();
@@ -1581,6 +1599,93 @@ async function main() {
     await page.waitForFunction(() => !window.__dd.loading(), null, { timeout: 9000 });
     ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
+  }
+
+  console.log('\nOnboarding tips (iPhone landscape)');
+  {
+    // migration: a fresh save gets an empty tip list, an older save with runs played skips them, saved tips are kept
+    {
+      const ctx = await browser.newContext({ ...IPHONE, tips: true });
+      const page = await ctx.newPage(); const errs = watch(page, 'tips');
+      await page.goto(BASE);
+      const m = await page.evaluate(async () => {
+        const S = await import('/js/meta/save.js');
+        return { fresh: S.migrate({ schema: 7 }).tutorial.tips, vet: S.migrate({ schema: 6, records: { totalRuns: 4 }, tutorial: { firstRunDone: true } }).tutorial.tips,
+          kept: S.migrate({ schema: 7, records: { totalRuns: 9 }, tutorial: { firstRunDone: true, tips: { elite: 1 } } }).tutorial.tips, def: S.defaultSave().tutorial.tips };
+      });
+      ok(JSON.stringify(m.fresh) === '{}' && m.vet.veteran && !m.kept.veteran && m.kept.elite && JSON.stringify(m.def) === '{}', 'save: tips list (new players see them, existing players skip them, seen ones kept)', JSON.stringify(m));
+      // brand-new player: first run
+      await page.waitForFunction(() => window.__dd && window.__dd.run && window.__dd.bounty.mode === 'stage', null, { timeout: 15000 });
+      await page.waitForTimeout(300); await page.evaluate(() => window.__dd.cheat({ god: true }));
+      await page.evaluate(() => window.__dd.run.addXp(window.__dd.run.b.xpNext + 1)); await page.waitForTimeout(500);
+      const lv = await page.evaluate(() => ({ tip: document.querySelector('#tip-pop .px-title')?.textContent, pick: !!document.getElementById('perk-pick'), canPause: window.__dd.bounty.canPause, t: window.__dd.run.timeLeft }));
+      await page.waitForTimeout(400);
+      const t2 = await page.evaluate(() => window.__dd.run.timeLeft);
+      ok(lv.tip === 'LEVEL UP!' && !lv.pick && !lv.canPause && t2 === lv.t, 'first level-up: LEVEL UP tip first (game paused, no pause menu), perk pick waits', JSON.stringify(lv));
+      if (shotsDir) await snap(page, { path: path.join(shotsDir, '85-tip-levelup.png') });
+      await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+      ok(await page.evaluate(() => !document.getElementById('tip-pop') && !document.getElementById('pause') && !!document.getElementById('perk-pick')), 'Esc closes the tip (not the pause menu), then the perk pick opens');
+      await page.evaluate(() => document.querySelector('#perk-pick .perk-card').click()); await page.waitForTimeout(200);
+      await page.evaluate(() => window.__dd.run.spawnElite()); await page.waitForTimeout(300);
+      ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'ELITE!'), 'first elite: ELITE tip');
+      await page.click('#tip-ok'); await page.waitForTimeout(200);
+      ok(await page.evaluate(() => !document.getElementById('tip-pop') && window.__dd.bounty.input.enabled && !window.__dd.bounty.overlay), 'GOT IT closes it and the run goes on');
+      await page.evaluate(() => { window.__dd.run.spawnElite(); window.__dd.run.addXp(window.__dd.run.b.xpNext + 1); });
+      await page.waitForFunction(() => document.getElementById('perk-pick') || document.getElementById('tip-pop'), null, { timeout: 4000 }).catch(() => {});
+      ok(await page.evaluate(() => !document.getElementById('tip-pop') && !!document.getElementById('perk-pick')), 'each tip shows only once (2nd elite / level-up: no tip)');
+      await page.evaluate(() => document.querySelector('#perk-pick .perk-card').click());
+      await page.evaluate(() => window.__dd.run.spawnGolden()); await page.waitForTimeout(300);
+      ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'GOLDEN BANDIT!'), 'first Golden Bandit: tip');
+      await page.click('#tip-ok');
+      await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForTimeout(800);
+      ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'THE SALOON' && !window.__dd.bounty.input.enabled), 'first Saloon: walk-around tip (no walking until it closes)');
+      if (shotsDir) await snap(page, { path: path.join(shotsDir, '86-tip-saloon.png') });
+      await page.click('#tip-ok'); await page.waitForTimeout(200);
+      ok(await page.evaluate(() => window.__dd.bounty.input.enabled && window.__dd.bounty.canPause), 'Saloon: walking again after GOT IT');
+      const seen = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('deadeye.save')).tutorial.tips).sort().join(','));
+      ok(seen === 'elite,golden,levelup,saloon', 'seen tips are saved', seen);
+      ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
+      await ctx.close();
+    }
+    // hub tabs: one tip per tab on the first visit; Settings brings them back
+    {
+      const ctx = await browser.newContext({ ...IPHONE, tips: true });
+      await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 7, tutorial: { firstRunDone: true, tips: {} }, currency: { gold: 500, nuggets: 50 }, records: { totalRuns: 1 } }));`);
+      const page = await ctx.newPage(); const errs = watch(page, 'tips');
+      await page.goto(BASE); await page.waitForTimeout(400);
+      ok(await page.evaluate(() => !document.getElementById('tip-pop')), 'no tip on the title screen');
+      await page.click('#btn-play'); await page.waitForTimeout(400);
+      ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'THE TRAIL'), 'first hub visit: THE TRAIL tip');
+      if (shotsDir) await snap(page, { path: path.join(shotsDir, '87-tip-trail.png') });
+      await page.click('#tip-ok');
+      const tabs = [];
+      for (const [t, want] of [['gear', 'GEAR'], ['upgrades', 'UPGRADES'], ['crates', 'CRATES'], ['pass', 'TRAIL PASS'], ['shop', 'SHOP']]) {
+        await page.click('#hub-tab-' + t); await page.waitForTimeout(200);
+        tabs.push((await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent)) === want);
+        await page.click('#tip-ok');
+      }
+      ok(tabs.every(Boolean), 'each hub tab has its tip on the first visit', tabs.join(','));
+      await page.click('#hub-tab-trail'); await page.waitForTimeout(200); await page.click('#hub-tab-gear'); await page.waitForTimeout(200);
+      ok(await page.evaluate(() => !document.getElementById('tip-pop')), 'no tip on later visits');
+      await page.click('#hub-menu'); await page.click('#btn-settings'); await page.click('#set-tips'); await page.waitForTimeout(100);
+      ok(await page.evaluate(() => JSON.stringify(window.__dd.save.tutorial.tips) === '{}'), 'Settings: SHOW TIPS AGAIN resets them');
+      await page.click('#settings-back'); await page.waitForTimeout(100);
+      await page.click('#btn-play'); await page.waitForTimeout(300);
+      ok(await page.evaluate(() => !!document.getElementById('tip-pop')), 'tips show again after the reset');
+      ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
+      await ctx.close();
+    }
+    // a player from before tips existed: none pop up
+    {
+      const ctx = await browser.newContext({ ...IPHONE, tips: true });
+      await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 7, tutorial: { firstRunDone: true }, records: { totalRuns: 12 } }));`);
+      const page = await ctx.newPage(); const errs = watch(page, 'tips');
+      await page.goto(BASE); await page.waitForTimeout(400);
+      await page.click('#btn-play'); await page.waitForTimeout(300); await page.click('#hub-tab-gear'); await page.waitForTimeout(200);
+      ok(await page.evaluate(() => !document.getElementById('tip-pop')), 'existing players (runs already played) are not shown tips');
+      ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
+      await ctx.close();
+    }
   }
 
   console.log('\nPerformance');

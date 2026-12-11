@@ -169,5 +169,5 @@ export function openSaloonHud(shop, { onBag }) {
 
 export function closeRunOverlays() {
   offKeys();
-  for (const id of ['perk-pick', 'revive', 'saloon', 'saloon-station', 'saddlebag']) document.getElementById(id)?.remove();
+  for (const id of ['perk-pick', 'revive', 'saloon', 'saloon-station', 'saddlebag', 'tip-pop']) document.getElementById(id)?.remove();
 }

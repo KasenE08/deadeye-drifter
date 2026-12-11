@@ -37,7 +37,7 @@ export function defaultSave(now = Date.now()) {
     currency: { gold: 0, nuggets: 0 },
     records: { bestBounty: 0, bestStage: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0, bountiesWon: 0, bestRarity: 0 },
     progress: { bounty: 1 }, // Bounty Level: +1 after each boss win (infinite)
-    tutorial: { firstRunDone: false },
+    tutorial: { firstRunDone: false, tips: {} }, // tips: onboarding pop-ups already seen
     run: null, // in-progress run snapshot: resume restarts the stage it was on
     gear: defaultGearState(), // equipped set + saddlebag (inventory)
     codex: { found: {} },     // Unique id -> first found (ms)
@@ -93,7 +93,10 @@ export function migrate(data) {
     d = MIGRATIONS[v](d);
     d.schema = v;
   }
+  const hadTips = isObj(d.tutorial) && isObj(d.tutorial.tips);
   const out = fillDefaults(d, defaultSave(d.createdAt || Date.now()));
+  // a save from before onboarding tips with runs already played: skip them (Settings can bring them back)
+  if (!hadTips) out.tutorial = { ...out.tutorial, tips: (Number(out.records && out.records.totalRuns) || 0) > 0 ? { veteran: 1 } : {} };
   out.gear = sanitizeGear(out.gear);
   if (!out.codex || typeof out.codex.found !== 'object' || !out.codex.found) out.codex = { found: {} };
   sanitizeEconomy(out);

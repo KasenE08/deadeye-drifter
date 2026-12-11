@@ -1,7 +1,7 @@
 /* Deadeye Drifter service worker.
  * Cache-first for app assets, network-only for version.json.
  * VERSION and ASSETS are rewritten by tools/bump.mjs on every release. */
-const VERSION = '0.7.1';
+const VERSION = '1.0.0';
 const CACHE = 'deadeye-' + VERSION;
 const ASSETS = [
   /*ASSETS-START*/
@@ -62,6 +62,7 @@ const ASSETS = [
   './js/ui/loading.js',
   './js/ui/runui.js',
   './js/ui/screens.js',
+  './js/ui/tips.js',
   './js/update.js',
   './js/version.js',
   './manifest.json',

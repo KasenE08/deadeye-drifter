@@ -629,3 +629,11 @@ p .px-canvas, span .px-canvas, .ic-nugget, .ic-star, .ic-horse { display: inline
 .sal-goods-row { flex-direction: row; justify-content: center; margin-top: 10px; }
 .sal-goods-row .sal-good { min-width: 150px; }
 .sal-door { text-align: center; margin-top: 10px; }
+
+/* ---------- onboarding tips ---------- */
+.tip-back { z-index: 55; }
+.tip-back .modal-panel { max-width: min(440px, 88vw); }
+.tip-body { display: flex; gap: 12px; align-items: flex-start; }
+.tip-body canvas { flex: none; margin-top: 2px; }
+.tip-body p { margin: 0 0 6px; line-height: 1.35; }
+.tip-back .px-btns { justify-content: center; }

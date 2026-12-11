@@ -117,25 +117,46 @@ export function textWidth(str, font = 'big') {
 
 /**
  * Draw pixel text. opts: font, color, shadow (color), outline (color), align (l|c|r), scale.
+ * Each distinct string+style is rendered once (outline baked in) and cached, so drawing it
+ * again is a single drawImage (HUD text was ~6 draws per letter every frame).
  */
+const strCache = new Map();
+const STR_MAX = 600;
 export function drawText(cx, str, x, y, o = {}) {
-  const font = o.font || 'big', f = FONTS[font];
+  const font = o.font || 'big';
   const s = String(font === 'small' ? String(str).toUpperCase() : str);
   const scale = o.scale || 1;
   const w = textWidth(s, font) * scale;
-  let px = Math.round(o.align === 'c' ? x - w / 2 : o.align === 'r' ? x - w : x);
+  if (!s) return w;
+  const px = Math.round(o.align === 'c' ? x - w / 2 : o.align === 'r' ? x - w : x);
   const py = Math.round(y);
+  const key = font + '|' + scale + '|' + (o.color || '#fff') + '|' + (o.outline || '') + '|' + (o.outline ? '' : o.shadow || '') + '|' + s;
+  let c = strCache.get(key);
+  if (c) { strCache.delete(key); strCache.set(key, c); } // keep recently used ones
+  else {
+    c = renderString(s, font, scale, w, o);
+    strCache.set(key, c);
+    if (strCache.size > STR_MAX) strCache.delete(strCache.keys().next().value);
+  }
+  cx.drawImage(c, px - scale, py - scale);
+  return w;
+}
+
+function renderString(s, font, scale, w, o) {
+  const f = FONTS[font];
+  const pick = (ch) => (ch in f.glyphs ? ch : ch.toUpperCase() in f.glyphs ? ch.toUpperCase() : '?');
+  let gh = f.h; for (const ch of s) gh = Math.max(gh, f.glyphs[pick(ch)].h);
+  const c = makeCanvas(w + scale * 2, gh * scale + scale * 2), cx = ctx2d(c);
   const pass = (color, ox, oy) => {
-    let cx0 = px;
+    let cx0 = scale;
     for (const ch of s) {
-      const g = f.glyphs[ch] || f.glyphs[ch.toUpperCase()] || f.glyphs['?'];
-      const gc = glyphCanvas(font, ch in f.glyphs ? ch : (ch.toUpperCase() in f.glyphs ? ch.toUpperCase() : '?'), color);
-      cx.drawImage(gc, cx0 + ox * scale, py + oy * scale, g.w * scale, g.h * scale);
+      const k = pick(ch), g = f.glyphs[k];
+      cx.drawImage(glyphCanvas(font, k, color), cx0 + ox * scale, scale + oy * scale, g.w * scale, g.h * scale);
       cx0 += (g.w + f.gap) * scale;
     }
   };
   if (o.outline) for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) pass(o.outline, ox, oy);
   else if (o.shadow) pass(o.shadow, 0, 1);
   pass(o.color || '#fff', 0, 0);
-  return w;
+  return c;
 }

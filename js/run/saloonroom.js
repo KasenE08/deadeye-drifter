@@ -6,11 +6,10 @@ import * as SP from '../data/sprites.js';
 import { buildSprite, drawSprite, makeCanvas, ctx2d, gradeCanvas } from '../engine/pixel.js';
 import { glow, rng } from '../engine/fx.js';
 import { drawText } from '../engine/font.js';
+import { drawJoystick, touchScreen } from './render.js';
 
 const SPEED = 74;
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
-function disc(cx, x, y, r, c) { cx.fillStyle = c; for (let dy = -r; dy <= r; dy++) { const hw = Math.floor(Math.sqrt(r * r - dy * dy) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
-function ring(cx, x, y, r, c) { cx.fillStyle = c; const n = Math.max(12, Math.round(r * 6.3)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; cx.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 1, 1); } }
 function ellipse(cx, x, y, rx, ry, c) { cx.fillStyle = c; for (let dy = -ry; dy <= ry; dy++) { const hw = Math.floor(rx * Math.sqrt(1 - (dy * dy) / (ry * ry)) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
 
 const TRADER_MATS = { h: '#4a2f5a', j: '#c9a64a', c: '#5a3070', w: '#e8d8b8', r: '#c9a64a' };
@@ -169,15 +168,11 @@ export class SaloonRoom {
   drawControls(cx) {
     const b = this.b, L = b.layout, inp = b.input, ink = ART.ink, txt = ART.gc('#fff6e0');
     if (inp && !b.overlay) {
-      const touchUI = matchMedia('(pointer: coarse)').matches || inp.joy.active;
+      const touchUI = touchScreen() || inp.joy.active;
       const j = inp.joy, show = touchUI && (j.active || b.settings.joyMode === 'fixed');
       if (show) {
-        const bx = j.active ? j.bx : L.fixedBase.x, by = j.active ? j.by : L.fixedBase.y, kx = j.active ? j.kx : bx, ky = j.active ? j.ky : by, R0 = L.joyR;
-        cx.globalAlpha = 0.18; disc(cx, bx, by, R0, ink);
-        cx.globalAlpha = 0.55; ring(cx, bx, by, R0 + 1, ink); ring(cx, bx, by, R0, txt); ring(cx, bx, by, R0 - 1, ink);
-        const kr = Math.round(R0 * 0.4);
-        cx.globalAlpha = 0.7; disc(cx, Math.round(kx), Math.round(ky), kr + 1, ink); disc(cx, Math.round(kx), Math.round(ky), kr, txt);
-        cx.globalAlpha = 1;
+        const bx = j.active ? j.bx : L.fixedBase.x, by = j.active ? j.by : L.fixedBase.y;
+        drawJoystick(cx, bx, by, j.active ? j.kx : bx, j.active ? j.ky : by, L.joyR, ink, txt, false);
       }
     }
     const pb = L.pause;

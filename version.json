@@ -1,7 +1,14 @@
 {
-  "version": "0.7.1",
+  "version": "1.0.0",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-11",
+      "notes": [
+        "Deadeye Drifter 1.0! First-time tips explain each part of the game (Settings: SHOW TIPS AGAIN). Smoother frame rate: the HUD text and touch controls draw much faster. New cowboy-face app icon and iPhone launch screens."
+      ]
+    },
     {
       "version": "0.7.1",
       "date": "2026-12-11",

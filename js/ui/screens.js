@@ -9,6 +9,7 @@ import { exportSave, parseSaveFile, applyImport, readFile, previewOf } from '../
 import { fetchVersionInfo, checkForUpdate } from '../update.js';
 import { sfx } from '../engine/audio.js';
 import { HowTo } from './howto.js';
+import { resetTips } from './tips.js';
 import { lootReveal } from './gearui.js';
 import { resultsLive, resultsQuests, updateBadge, enableBadge, badgeSupported } from './liveui.js';
 import { UNIQUE_BY_ID } from '../data/loot.js';
@@ -88,8 +89,9 @@ export function openSettings() {
         el('p', { class: 'muted', style: { margin: '6px 0 0' } }, badgeSupported() ? 'Red number on the icon for rewards waiting. iPhone asks to allow notifications (none are sent).' : 'Works once the game is installed to your Home Screen.'),
       ]),
     ]),
-    el('div', { class: 'setrow', style: { marginTop: '10px' } }, [verLine,
-      el('button', { class: 'px-btn small-btn', id: 'set-check', onClick: () => { sfx('click'); checkForUpdate({ manual: true }); } }, 'CHECK FOR UPDATES')]),
+    el('div', { class: 'setrow', style: { marginTop: '10px' } }, [verLine, el('div', { style: { display: 'flex', gap: '8px' } }, [
+      el('button', { class: 'px-btn small-btn', id: 'set-tips', onClick: () => { sfx('click'); resetTips(app.save); app.persist(); toast('Tips will show again'); } }, 'SHOW TIPS AGAIN'),
+      el('button', { class: 'px-btn small-btn', id: 'set-check', onClick: () => { sfx('click'); checkForUpdate({ manual: true }); } }, 'CHECK FOR UPDATES')])]),
   ]);
   return screen('settings', 'SETTINGS', body);
 }

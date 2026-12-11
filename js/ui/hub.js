@@ -2,6 +2,7 @@
 // TRAIL (ride out / continue, bounty select, Saloon till, event, quests), GEAR
 // (paper doll, saddlebag), UPGRADES (+ Legend), CRATES, PASS, SHOP. Red dots on
 // tabs with something to claim. Also the Unique Codex screen.
+import { showTip } from './tips.js';
 import { el } from './dom.js';
 import { screen, confirmBox } from './screens.js';
 import { sfx } from '../engine/audio.js';
@@ -87,6 +88,7 @@ function renderHub() {
       el('div', { class: 'px-panel hub-content', id: 'hub-content' }, tab === 'gear' ? gearTab() : tab === 'upgrades' ? upgradesTab(app, renderHub) : tab === 'crates' ? cratesTab(app, renderHub) : tab === 'pass' ? passTab(app, renderHub) : tab === 'shop' ? shopTab(app, renderHub) : trailTab()),
     ]),
   ]));
+  showTip('hub-' + tab); // first visit to each tab: a short how-it-works pop-up
 }
 
 /* ---------------- TRAIL ---------------- */

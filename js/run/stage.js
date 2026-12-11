@@ -874,11 +874,13 @@ export class Stage {
     const t = type || choices[Math.floor(this.r() * choices.length)] || 'coyote';
     const e = this.spawn(t, this.r() * 6.28, { elite: true });
     if (e) e.announced = true;
+    (this.tipQ || (this.tipQ = [])).push('elite');
     this.banner = { text: 'ELITE INCOMING!', sub: 'GOLD = BIG LOOT', t: 0, dur: 1.5, small: true };
     sfx('elite');
   }
   spawnGolden() {
     this.spawn('golden', this.r() * 6.28);
+    (this.tipQ || (this.tipQ = [])).push('golden');
     this.banner = { text: 'GOLDEN BANDIT!', sub: "DON'T LET HIM ESCAPE", t: 0, dur: 1.8, small: true };
     sfx('golden');
   }

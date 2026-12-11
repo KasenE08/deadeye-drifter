@@ -7,6 +7,7 @@ import { toast } from './ui/dom.js';
 import { ART } from './data/art.js';
 import { Vista, SETTINGS } from './gallery/scenes.js';
 import { initLoading, showLoading, loadingState } from './ui/loading.js';
+import { initTips, showTip } from './ui/tips.js';
 import { biomeFor } from './data/enemies.js';
 import { buildSprite, ctx2d } from './engine/pixel.js';
 import { PHONE } from './data/sprites.js';
@@ -60,6 +61,7 @@ function boot() {
   state.save.lastSeenVersion = APP_VERSION;
   persist();
   initLoading({ getSave: () => state.save });
+  initTips({ getSave: () => state.save, persist });
 
   initScreens({ get save() { return state.save; }, persist, applySettings, setSave });
   initHub({ get save() { return state.save; }, persist, startRun, rideOut, abandonSaved, toTitle });
@@ -255,6 +257,7 @@ function startRun({ resume = false, bounty = null } = {}) {
       saveSnapshot: (snap) => { state.save.run = snap; persist(); },
       music: (name) => playMusic(name),
       loading: (o, work) => showLoading(o, work),
+      tip: (id, done) => showTip(id, done),
     },
   });
   state.run.input = input;

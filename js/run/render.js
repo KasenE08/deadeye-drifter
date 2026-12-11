@@ -11,6 +11,27 @@ function disc(cx, x, y, r, c) { cx.fillStyle = c; for (let dy = -r; dy <= r; dy+
 function ring(cx, x, y, r, c, step = 1, sy = 1) { cx.fillStyle = c; const n = Math.max(12, Math.round(r * 6.3 / step)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; cx.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * sy), 1, 1); } }
 function ellipse(cx, x, y, rx, ry, c) { cx.fillStyle = c; for (let dy = -ry; dy <= ry; dy++) { const hw = Math.floor(rx * Math.sqrt(1 - (dy * dy) / (ry * ry)) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
 const byY = (a, b) => a.y - b.y;
+
+/* Touch controls are pixel circles: paint each look once into a small canvas and blit it (was ~1000 fillRects a frame). */
+const stamps = new Map();
+function stamp(key, r, paint) {
+  let s = stamps.get(key);
+  if (!s) { const n = r * 2 + 1, c = makeCanvas(n, n); paint(ctx2d(c), r); s = { c, r }; stamps.set(key, s); if (stamps.size > 64) stamps.delete(stamps.keys().next().value); }
+  return s;
+}
+const blit = (cx, s, x, y) => cx.drawImage(s.c, Math.round(x) - s.r, Math.round(y) - s.r);
+/** Joystick: ring base + knob, drawn from cached stamps (shared with the Saloon). `inner` adds the 2nd light ring. */
+export function drawJoystick(cx, bx, by, kx, ky, R0, ink, txt, inner = true) {
+  const base = stamp(`jb${R0}${ink}${txt}${inner}`, R0 + 2, (c, o) => {
+    c.globalAlpha = 0.18; disc(c, o, o, R0, ink);
+    c.globalAlpha = 0.55; ring(c, o, o, R0 + 1, ink); ring(c, o, o, R0, txt); if (inner) { ring(c, o, o, R0 - 1, txt); ring(c, o, o, R0 - 2, ink); } else ring(c, o, o, R0 - 1, ink);
+  });
+  const kr = Math.round(R0 * 0.4);
+  const knob = stamp(`jk${kr}${ink}${txt}`, kr + 1, (c, o) => { c.globalAlpha = 0.7; disc(c, o, o, kr + 1, ink); disc(c, o, o, kr, txt); });
+  blit(cx, base, bx, by); blit(cx, knob, kx, ky);
+}
+let coarse = null;
+export const touchScreen = () => { if (coarse == null) { coarse = matchMedia('(pointer: coarse)'); } return coarse.matches; };
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 export const RENDER = {
@@ -444,27 +465,21 @@ export const RENDER = {
   drawControls(cx) {
     const C = this.col, L = this.layout, inp = this.input;
     if (!inp) return;
-    const touchUI = matchMedia('(pointer: coarse)').matches || inp.joy.active;
+    const touchUI = touchScreen() || inp.joy.active;
     if (touchUI) {
       const j = inp.joy;
       const show = j.active || this.settings.joyMode === 'fixed';
       if (show) {
         const bx = j.active ? j.bx : L.fixedBase.x, by = j.active ? j.by : L.fixedBase.y;
-        const kx = j.active ? j.kx : bx, ky = j.active ? j.ky : by;
-        const R0 = L.joyR;
-        cx.globalAlpha = 0.18; disc(cx, bx, by, R0, C.ink);
-        cx.globalAlpha = 0.55; ring(cx, bx, by, R0 + 1, C.ink); ring(cx, bx, by, R0, C.txt); ring(cx, bx, by, R0 - 1, C.txt); ring(cx, bx, by, R0 - 2, C.ink);
-        const kr = Math.round(R0 * 0.4);
-        cx.globalAlpha = 0.7; disc(cx, Math.round(kx), Math.round(ky), kr + 1, C.ink); disc(cx, Math.round(kx), Math.round(ky), kr, C.txt);
-        cx.globalAlpha = 1;
+        drawJoystick(cx, bx, by, j.active ? j.kx : bx, j.active ? j.ky : by, L.joyR, C.ink, C.txt);
       }
     }
     const d = L.dash, p = this.p;
-    cx.globalAlpha = 0.9; disc(cx, d.x, d.y, d.r + 1, C.ink); disc(cx, d.x, d.y, d.r, C.btn); cx.globalAlpha = 1;
+    blit(cx, stamp(`db${d.r}${C.ink}${C.btn}`, d.r + 1, (c, o) => { c.globalAlpha = 0.9; disc(c, o, o, d.r + 1, C.ink); disc(c, o, o, d.r, C.btn); }), d.x, d.y);
     const cd = Math.max(0, p.rollCd) / this.S.dashCd;
     if (cd > 0) { cx.globalAlpha = 0.6; cx.fillStyle = C.ink; const top = Math.round(d.y + d.r - cd * d.r * 2); for (let yy = top; yy <= d.y + d.r; yy++) { const dy = yy - d.y; const hw = Math.floor(Math.sqrt(Math.max(0, d.r * d.r - dy * dy))); cx.fillRect(d.x - hw, yy, hw * 2 + 1, 1); } cx.globalAlpha = 1; }
     cx.globalAlpha = cd > 0 ? 0.5 : 1; cx.drawImage(this.spr.boot.c, d.x - (this.spr.boot.w >> 1), d.y - (this.spr.boot.h >> 1)); cx.globalAlpha = 1;
-    if (cd <= 0 && p.rollCd > -0.15) ring(cx, d.x, d.y, d.r + 3, C.gold);
+    if (cd <= 0 && p.rollCd > -0.15) blit(cx, stamp(`dr${d.r}${C.gold}`, d.r + 3, (c, o) => ring(c, o, o, d.r + 3, C.gold)), d.x, d.y);
     drawText(cx, 'DASH', d.x, d.y + d.r + 3, { align: 'c', font: 'small', color: C.txt, outline: C.ink });
   },
 

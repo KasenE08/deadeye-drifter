@@ -24,7 +24,7 @@ if (args[0] && args[0] !== '--sync') {
   fs.writeFileSync(vPath, JSON.stringify(vj, null, 2) + '\n');
 }
 
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'tests', 'tools', 'shots', '.github']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'tests', 'tools', 'shots', '.github', 'splash']); // splash: iOS fetches launch screens itself
 const SKIP_FILES = new Set(['version.json', 'sw.js', 'README.md', '.nojekyll', 'package.json', 'package-lock.json', '.gitignore']);
 const files = [];
 (function walk(dir) {

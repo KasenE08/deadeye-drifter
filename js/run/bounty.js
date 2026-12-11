@@ -150,14 +150,29 @@ export class Bounty {
     if (this.mode === 'loading') return;
     const st = this.stage;
     if (this.revive) { this.revive.tick(dt); return; }
-    if (this.overlay) return; // full pause (perk pick)
+    if (this.overlay) return; // full pause (perk pick, tip)
     st.update(dt);
-    if (st.pickReady) return this.openPick();
+    if (st.tipQ && st.tipQ.length && this.tip(st.tipQ.shift())) return;
+    if (st.pickReady) return this.tip('levelup') || this.openPick();
     if (st.deadReady && !this.revive) return this.onDeath();
     if (st.ended && st.outcome === 'clear') {
       if (st.isBoss) this.stats.bossTime = st.b.bossTime;
       return this.nextStage();
     }
+  }
+
+  /** First-time tip `id` as a full-pause overlay. Returns true if one opened. */
+  tip(id) {
+    if (!this.hooks.tip || this.overlay || this.ended) return false;
+    const o = this.hooks.tip(id, () => {
+      if (this.overlay !== o) return;
+      this.overlay = null;
+      if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
+    });
+    if (!o) return false;
+    this.overlay = o;
+    if (this.input) { this.input.enabled = false; this.input.release(); }
+    return true;
   }
 
   openPick() {
@@ -224,6 +239,7 @@ export class Bounty {
     this.hud = openSaloonHud(shop, { onBag: () => this.openStation('bag') });
     if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
     sfx('click');
+    this.tip('saloon');
   }
   /** Walked up to a station: its menu pops up (movement stops until it closes). */
   openStation(id) {
