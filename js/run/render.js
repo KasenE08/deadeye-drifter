@@ -118,6 +118,7 @@ export const RENDER = {
     this.drawQuickLine(cx, camX, camY);
     this.drawEBullets(cx, camX, camY);
     this.drawHazardRings(cx, camX, camY);
+    this.drawGoldenMarker(cx, camX, camY);
 
     if (this.lvlFx > 0) { const k = 1 - this.lvlFx / 0.9; ring(cx, p.x - camX, p.y - camY - 10, 8 + k * 70, k < 0.5 ? C.gold : C.xp, 2); glow(cx, this.st, p.x - camX, p.y - camY - 10, 26, '#ffd23a', this.lvlFx); }
     // damage numbers
@@ -418,6 +419,27 @@ export const RENDER = {
       cx.globalAlpha = 0.6 * a; ellipse(cx, x, y, Math.round(z.r * 0.6), Math.round(z.r * 0.35), fire ? '#ffb347' : '#8fbf58');
       cx.globalAlpha = 1;
     }
+  },
+  /** Golden Bandit marker: a bouncing gold arrow over him, or an edge arrow pointing to him when he's off-screen. */
+  drawGoldenMarker(cx, camX, camY) {
+    let g = null;
+    for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (e.type === 'golden' && e.hp > 0) { g = e; break; } }
+    if (!g) return;
+    const C = this.col, W = this.w, H = this.h, x = g.x - camX, y = g.y - camY - (g.hy || 8) * 2;
+    const tri = (px, py, a, s, c) => { cx.fillStyle = c; cx.beginPath(); cx.moveTo(px + Math.cos(a) * s, py + Math.sin(a) * s); cx.lineTo(px + Math.cos(a + 2.4) * s, py + Math.sin(a + 2.4) * s); cx.lineTo(px + Math.cos(a - 2.4) * s, py + Math.sin(a - 2.4) * s); cx.closePath(); cx.fill(); };
+    const pulse = Math.sin(this.t * 8);
+    const m = 14, top = 24, inside = x > m && x < W - m && y > top && y < H - m;
+    if (inside) { // bouncing arrow over his head
+      const by = Math.round(y - 12 + pulse * 2);
+      tri(x, by, Math.PI / 2, 6, C.ink); tri(x, by - 1, Math.PI / 2, 4, C.gold);
+      return;
+    }
+    const px = this.p.x - camX, py = this.p.y - camY - 10, a = Math.atan2(y - py, x - px);
+    const M = 22, ex = Math.max(M, Math.min(W - M, x)), ey = Math.max(top + 10, Math.min(H - M, y));
+    glow(cx, this.st, ex, ey, 14, '#ffd23a', 0.55 + pulse * 0.2);
+    disc(cx, ex, ey, 6, C.ink); disc(cx, ex, ey, 5, C.gold); R(cx, ex - 1, ey - 3, 2, 6, C.ink); R(cx, ex - 2, ey - 2, 4, 1, C.ink); R(cx, ex - 2, ey + 1, 4, 1, C.ink); // a gold coin "$"
+    const ax = ex + Math.cos(a) * 11, ay = ey + Math.sin(a) * 11, s = 6 + (pulse > 0 ? 1 : 0);
+    tri(ax, ay, a, s, C.ink); tri(ax, ay, a, s - 2, C.gold);
   },
   /** Black Bart's quickdraw: a red line from his gun through where you stood. */
   drawQuickLine(cx, camX, camY) {

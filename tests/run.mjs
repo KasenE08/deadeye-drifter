@@ -1775,6 +1775,10 @@ async function main() {
         const s2 = mk(); const d2 = s2.spawn('dan', 0, { x: s2.p.x + 30, y: s2.p.y }); d2.spawnT = 1; d2.cd = 0; d2.t = 9; let st = '', stick = null, d0 = 30;
         run(s2, 1, () => { d2.hp = 1e6; if (d2.st === 'flee') st = 'flee'; if (!stick && s2.hazards.n) stick = { fuse: +(s2.hazards.items[0].flight + s2.hazards.items[0].fuse).toFixed(2), near: Math.hypot(s2.hazards.items[0].x - d2.x, s2.hazards.items[0].y - d2.y) < 12 }; });
         o.dan = { hp: E.ENEMIES.dan.hp, big, panic: st, stick, ran: Math.round(Math.hypot(d2.x - s2.p.x, d2.y - s2.p.y)) - d0 }; }
+      // Golden Bandit marker: edge arrow when off-screen, bouncing arrow over him when on-screen (draws without errors)
+      { const s = mk(); const g = s.spawn('golden', 0, { x: s.p.x + 300, y: s.p.y }); g.spawnT = 1; const c = document.createElement('canvas'); c.width = 426; c.height = 197; const cx = c.getContext('2d');
+        s.draw(cx, 60); const edge = cx.getImageData(426 - 30, 80, 30, 40).data; let goldPx = 0; for (let i = 0; i < edge.length; i += 4) if (edge[i] > 230 && edge[i + 1] > 180 && edge[i + 2] < 120) goldPx++;
+        o.goldMarker = { goldPx }; }
       // elites: x3 HP, x1.4 damage, no traits
       { const s = mk(); const e = s.spawn('coyote', 0, { elite: true }); o.elite = { hp: e.maxHp, dmg: e.dmg, mult: [E.ELITE.hp, E.ELITE.dmg] }; }
       // bosses
@@ -1803,6 +1807,7 @@ async function main() {
     ok(r.vulture.flock < 0.7 && r.vulture.self === 3, 'vulture: a hit one screeches and the flock dives early', JSON.stringify(r.vulture));
     ok(r.dan.hp === 48 && r.dan.big === 38, 'Dynamite Dan: 48 HP; every 3rd throw is a big bundle (1.6x radius)', JSON.stringify(r.dan));
     ok(r.dan.panic === 'flee' && r.dan.stick && r.dan.stick.near && r.dan.stick.fuse <= 0.75 && r.dan.ran > 20, 'Dynamite Dan: rush him and he drops a lit stick and runs', JSON.stringify(r.dan));
+    ok(r.goldMarker.goldPx > 20, 'Golden Bandit off-screen: gold edge marker points to him', JSON.stringify(r.goldMarker));
     ok(r.elite.hp === 84 && r.elite.dmg === 14 && r.elite.mult.join() === '3,1.4', 'elites: x3 HP, x1.4 damage, no traits', JSON.stringify(r.elite));
     ok(r.bart.dmg === 15 && r.bart.line && r.bart.fast >= 400, 'Black Bart: quickdraw red line, then a fast shot', JSON.stringify(r.bart));
     ok(r.bart.posse === 4 && r.bart.posseOnce, 'Black Bart rage: whistles in a posse of 4 bandits, once', JSON.stringify(r.bart));
