@@ -6,6 +6,7 @@ import { Stage, newBuild, controlsLayout, safeInsets } from './stage.js';
 import { STAGES, STAGE_ICONS, BOSSES, BIOME_NAMES, biomeFor, bossFor, bountyReward, bountyScale } from '../data/enemies.js';
 import { rollChoices, computeStats, applyPerk, PERK_BY_ID } from '../data/perks.js';
 import { itemName } from '../data/loot.js';
+import { bossNuggets, reviveCost } from '../data/economy.js';
 import { Vista } from '../gallery/scenes.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
@@ -36,14 +37,24 @@ export class Bounty {
       this.deadmansUsed = !!snap.deadmansUsed;
       if (!this.build.gear) this.build.gear = structuredClone(o.gear || newBuild().gear); // v1 snapshots
       if (!this.build.loot) this.build.loot = [];
+      if (o.meta) this.build.meta = o.meta.map((l) => ({ ...l })); // upgrades bought while the run was saved count
+      if (!this.build.meta) this.build.meta = [];
+      if (!this.build.nuggets) this.build.nuggets = 0;
     } else {
-      this.B = Math.max(1, o.bounty || 1); this.index = 0; this.build = newBuild(o.gear);
+      this.B = Math.max(1, o.bounty || 1); this.index = 0; this.build = newBuild(o.gear, o.meta);
       this.deadmansUsed = false;
       this.seed = o.seed ?? ((Date.now() ^ (Math.random() * 1e9)) & 0x7fffffff);
       this.revives = 0; this.firstRun = !!o.firstRun; this.resumed = false;
       this.stats = { stagesCleared: 0 };
     }
     this.r = rng(this.seed + this.index * 7919);
+    if (!snap && o.headStart) { // Legend: Head Start perks (at least Uncommon)
+      const S0 = computeStats([], this.build.gear, this.build.meta);
+      for (let i = 0; i < o.headStart; i++) {
+        const c = rollChoices(this.r, this.build.perks, S0.luck, 1)[0];
+        if (c) applyPerk(this.build, { id: c.id, rarity: Math.max(1, c.rarity) });
+      }
+    }
     this.scale = bountyScale(this.B);
     this.biome = biomeFor(this.B);
     this.bossId = bossFor(this.B);
@@ -161,11 +172,12 @@ export class Bounty {
       st.banner = { text: "DEAD MAN'S HAND!", sub: 'CHEATED DEATH', t: 0, dur: 1.8, small: true };
       return;
     }
-    if (this.revives >= 1) return this.finish('dead');
     if (this.input) { this.input.enabled = false; this.input.release(); }
+    const cost = reviveCost(this.revives), have = this.hooks.nuggets ? this.hooks.nuggets() : 0;
     this.revive = openRevive({
-      lines: this.nearMiss(), free: true,
+      lines: this.nearMiss(), cost, have,
       onRevive: () => {
+        if (!this.hooks.spendNuggets || !this.hooks.spendNuggets(cost)) { this.revive = null; this.finish('dead'); return; }
         this.revive = null; this.revives++;
         this.stage.revive();
         if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
@@ -216,7 +228,8 @@ export class Bounty {
     const b = this.build, st = this.stage, win = outcome === 'win';
     const bankRate = win ? 1 : 0.5;
     const reward = win ? bountyReward(this.B) : 0;
-    const S = computeStats(b.perks, b.gear);
+    const S = computeStats(b.perks, b.gear, b.meta);
+    const bossNug = win ? bossNuggets(this.B, this.scale.mostWanted) : 0;
     const sum = {
       outcome, bounty: this.B, mostWanted: this.scale.mostWanted, biome: this.biome, bossId: this.bossId, bossName: BOSSES[this.bossId].name,
       stage: win ? 5 : this.index + 1, stagesCleared: this.stats.stagesCleared,
@@ -227,6 +240,7 @@ export class Bounty {
       near: outcome === 'win' ? [] : this.nearMiss(),
       bossHpLeft: st && st.isBoss && st.boss ? st.boss.hp / st.boss.maxHp : null,
       loot: b.loot.slice(), gear: b.gear,
+      nuggets: (b.nuggets || 0) + bossNug, bossNuggets: bossNug,
     };
     this.hooks.onEnd(sum);
   }
@@ -309,7 +323,7 @@ export class Shop {
     this.msg = '';
     this.rollPerks();
   }
-  get S() { return computeStats(this.build.perks, this.build.gear); }
+  get S() { return computeStats(this.build.perks, this.build.gear, this.build.meta); }
   rollPerks() {
     this.perks = rollChoices(this.r, this.build.perks, this.S.luck, 3).map((c) => ({ ...c, price: Math.round(PERK_PRICE[c.rarity] * this.k), sold: false }));
   }

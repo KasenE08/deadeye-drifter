@@ -5,7 +5,7 @@ import { PLAYER, DASH } from './enemies.js';
 
 export { RARITY, RARITY_MULT, rarityWeights, rollRarity } from './rarity.js';
 import { RARITY_MULT, rollRarity } from './rarity.js';
-import { GUNS, applyGear } from './loot.js';
+import { GUNS, applyGear, STATS } from './loot.js';
 
 const pct = (v) => Math.round(v * 100) + '%';
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -48,9 +48,10 @@ export function baseStats(gunBase = 'revolver') {
 }
 
 /** Stats from equipped gear {gun, hat, duster, boots, charm} and owned perks [{id, rarity}]. */
-export function computeStats(perks, gear = null) {
+export function computeStats(perks, gear = null, meta = null) {
   const s = baseStats(gear && gear.gun ? gear.gun.base : 'revolver');
   applyGear(s, gear);
+  if (meta) for (const l of meta) if (STATS[l.k]) STATS[l.k].apply(s, l.v); // permanent upgrades + Legend
   for (const o of perks) { const P = PERK_BY_ID[o.id]; if (P) P.apply(s, P.v(RARITY_MULT[o.rarity])); }
   s.armor = Math.min(0.5, s.armor);
   s.dodge = Math.min(0.5, s.dodge);
@@ -81,9 +82,9 @@ export function perkText(o) { const P = PERK_BY_ID[o.id]; return P.text(P.v(RARI
 
 /** Add a perk to a build: keeps the HP gain from max-HP perks, Whiskey heals fully. Returns new stats. */
 export function applyPerk(b, choice) {
-  const before = computeStats(b.perks, b.gear).maxHp;
+  const before = computeStats(b.perks, b.gear, b.meta).maxHp;
   b.perks.push({ id: choice.id, rarity: choice.rarity });
-  const S = computeStats(b.perks, b.gear);
+  const S = computeStats(b.perks, b.gear, b.meta);
   if (S.maxHp > before) b.hp += S.maxHp - before;
   if (choice.id === 'whiskey') b.hp = S.maxHp;
   b.hp = Math.min(b.hp, S.maxHp);

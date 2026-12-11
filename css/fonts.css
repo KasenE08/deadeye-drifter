@@ -13,3 +13,11 @@
   font-style: normal; font-weight: 700; font-display: block;
   src: url('../fonts/pixelify-sans-latin-700-normal.woff2') format('woff2');
 }
+/* Pixelify's small "5" reads like "8"/"S": borrow Press Start 2P's digits (only 0-9) where numbers matter. */
+@font-face {
+  font-family: 'PxDigits';
+  font-style: normal; font-weight: 400 700; font-display: block;
+  src: url('../fonts/press-start-2p-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+  size-adjust: 72%;
+}

@@ -3,6 +3,7 @@
 import { el } from './dom.js';
 import { ART } from '../data/art.js';
 import { PERK_ICONS } from '../data/sprites.js';
+import { nuggetIcon } from './icons.js';
 import { PERK_BY_ID, RARITY, perkText, stacksOf } from '../data/perks.js';
 import { buildSprite } from '../engine/pixel.js';
 import { sfx } from '../engine/audio.js';
@@ -60,8 +61,9 @@ export function openPerkPick({ level, choices, perks, pending, onPick }) {
   return node;
 }
 
-/** Second Wind: 5-second countdown. */
-export function openRevive({ lines, free, onRevive, onGiveUp }) {
+/** Second Wind: 5-second countdown. Costs nuggets (doubles each use in a run). */
+export function openRevive({ lines, cost, have, onRevive, onGiveUp }) {
+  const afford = have >= cost;
   document.getElementById('revive')?.remove();
   let done = false;
   const finish = (yes) => { if (done) return; done = true; offKeys(); node.remove(); (yes ? onRevive : onGiveUp)(); };
@@ -74,13 +76,13 @@ export function openRevive({ lines, free, onRevive, onGiveUp }) {
       el('div', { class: 'rv-timer' }, [num, el('div', { class: 'rv-bar' }, [bar])]),
       el('div', { class: 'res-btns' }, [
         el('button', { class: 'px-btn', id: 'revive-no', onClick: () => { sfx('back'); finish(false); } }, 'GIVE UP'),
-        el('button', { class: 'px-btn primary big', id: 'revive-yes', onClick: () => { sfx('click'); finish(true); } }, free ? 'REVIVE · FREE' : 'REVIVE'),
+        el('button', { class: 'px-btn primary big rv-buy', id: 'revive-yes', disabled: afford ? null : true, onClick: () => { if (!afford) return; sfx('click'); finish(true); } }, [`REVIVE · ${cost} `, nuggetIcon(2)]),
       ]),
-      el('div', { class: 'muted', style: { textAlign: 'center', marginTop: '6px' } }, 'Back up with half HP. Free once per run for now.'),
+      el('div', { class: 'muted', style: { textAlign: 'center', marginTop: '6px' } }, afford ? `Back up with half HP. You have ${have} nuggets.` : `Not enough nuggets (${have}/${cost}).`),
     ]),
   ]);
   document.body.appendChild(node);
-  onKeys((e) => { if (e.key === 'Enter' || e.key === ' ') { finish(true); return true; } if (e.key === 'Escape') { finish(false); return true; } return false; });
+  onKeys((e) => { if ((e.key === 'Enter' || e.key === ' ') && afford) { finish(true); return true; } if (e.key === 'Escape') { finish(false); return true; } return false; });
   let left = 5, lastWhole = 5;
   return {
     node,

@@ -17,6 +17,9 @@ import { initHub, openHub, closeHub, refreshHub, openCodex } from './ui/hub.js';
 import * as Gear from './meta/gear.js';
 import { makeItem, DROPS } from './data/loot.js';
 import { SNAPSHOT_VERSION } from './run/bounty.js';
+import * as Eco from './meta/economy.js';
+import { runRankXp, SALOON } from './data/economy.js';
+import { openNoHorses, openAway } from './ui/ecoui.js';
 
 const BASE_H = 180;
 const state = {
@@ -41,8 +44,10 @@ function setSave(data) {
 }
 
 /* ---------------- boot ---------------- */
+let bootAwayFrom = 0;
 function boot() {
   state.save = Save.load();
+  bootAwayFrom = state.save.updatedAt;
   const prev = state.save.lastSeenVersion;
   if (prev && prev !== APP_VERSION) {
     Save.pushBackup(state.save, 'pre-update ' + prev);
@@ -52,7 +57,7 @@ function boot() {
   persist();
 
   initScreens({ get save() { return state.save; }, persist, applySettings, setSave });
-  initHub({ get save() { return state.save; }, persist, startRun, abandonSaved, toTitle });
+  initHub({ get save() { return state.save; }, persist, startRun, rideOut, abandonSaved, toTitle });
   $('ver').textContent = 'v' + APP_VERSION;
   $('btn-check').addEventListener('click', () => { sfx('click'); checkForUpdate({ manual: true }); });
   $('btn-play').addEventListener('click', () => { sfx('click'); openHub('trail'); });
@@ -71,8 +76,10 @@ function boot() {
   window.addEventListener('keydown', unlock, { capture: true });
 
   initUpdates({ isBlocked: () => state.inRun, beforeReload: persist });
+  let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { persist(); if (canPause()) pause(); }
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); persist(); if (canPause()) pause(); }
+    else if (hiddenAt) { maybeAwayPopup(Date.now() - hiddenAt); hiddenAt = 0; refreshHub(); }
     state.last = 0;
   });
   window.addEventListener('pagehide', persist);
@@ -123,12 +130,33 @@ function boot() {
       persist(); refreshHub(); return out;
     },
     makeItem: (o) => makeItem(Math.random, o),
-    Gear, openHub, openCodex,
+    Gear, Eco, openHub, openCodex, rideOut, awayPopup: (ms) => maybeAwayPopup(ms),
   };
 
 
   // A brand-new save drops straight into the first run.
-  if (!state.save.tutorial.firstRunDone) startRun({ resume: !!state.save.run });
+  if (!state.save.tutorial.firstRunDone) rideOut({ resume: !!state.save.run });
+  else maybeAwayPopup(Date.now() - (bootAwayFrom || Date.now()));
+}
+
+/** "While you were away" — Saloon earnings after being gone a while (not mid-run). */
+function maybeAwayPopup(awayMs) {
+  if (state.inRun || awayMs < SALOON.popupMinMs || document.getElementById('away')) return;
+  const s = state.save, amt = Math.floor(Eco.saloonAccrued(s));
+  if (amt < 1) return;
+  openAway({ amount: amt, awayMs, full: Eco.saloonFullIn(s) <= 0, onCollect: () => { const g = Eco.collectSaloon(s); persist(); refreshHub(); return g; } });
+}
+
+/** Start a bounty from the hub/results: resuming is free, a new run costs a horse. */
+function rideOut({ resume = false, bounty = null } = {}) {
+  const s = state.save;
+  if (resume && s.run) return startRun({ resume: true });
+  if (Eco.spendHorse(s)) { persist(); return startRun({ bounty }); }
+  openNoHorses({
+    get save() { return state.save; },
+    onRefill: () => { const r = Eco.refillHorses(s); if (r.ok) { persist(); refreshHub(); } return r; },
+    onRide: () => rideOut({ bounty }),
+  });
 }
 function closeOverlaysForCheat(B) { for (const id of ['perk-pick', 'revive', 'saloon', 'saddlebag']) document.getElementById(id)?.remove(); B.overlay = null; B.revive = null; }
 
@@ -182,7 +210,7 @@ function layoutRun() {
 }
 
 /* ---------------- run lifecycle ---------------- */
-function startRun({ resume = false } = {}) {
+function startRun({ resume = false, bounty = null } = {}) {
   document.getElementById('results')?.remove();
   for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new', 'hub', 'codex']) document.getElementById(id)?.remove();
   state.inRun = true; state.paused = false;
@@ -190,11 +218,15 @@ function startRun({ resume = false } = {}) {
   const s = state.save;
   const firstRun = !s.tutorial.firstRunDone;
   const snapshot = resume && s.run && s.run.v >= 1 && s.run.v <= SNAPSHOT_VERSION ? s.run : null;
+  const B = Math.max(1, Math.min(s.progress.bounty, bounty || s.progress.bounty));
   state.run = new Bounty({
-    settings: s.settings, firstRun, bounty: s.progress.bounty, snapshot,
+    settings: s.settings, firstRun, bounty: B, snapshot,
     gear: s.gear.equipped, lootBoost: s.records.totalRuns < DROPS.firstRuns,
+    meta: Eco.metaStats(s), headStart: Eco.headStart(s),
     hooks: {
       onEnd,
+      nuggets: () => state.save.currency.nuggets,
+      spendNuggets: (n) => { const c = state.save.currency; if (c.nuggets < n) return false; c.nuggets -= n; persist(); return true; },
       saveSnapshot: (snap) => { state.save.run = snap; persist(); },
       music: (name) => playMusic(name),
     },
@@ -222,14 +254,16 @@ function onEnd(sum) {
     s.progress.bounty = Math.max(s.progress.bounty, sum.bounty + 1);
   }
   s.currency.gold += sum.goldBanked;
+  s.currency.nuggets += sum.nuggets || 0;
+  const rank = Eco.addRankXp(s, runRankXp(sum));
   const bank = Gear.bankRun(s, sum.gear, sum.loot);
   s.tutorial.firstRunDone = true;
   s.run = null;
   persist();
-  state.lastResults = { ...sum, bank };
+  state.lastResults = { ...sum, bank, rank };
   playMusic(sum.outcome === 'win' ? 'saloon' : 'title');
-  openResults(sum, { gold: s.currency.gold, newBestKills, fastestBoss, bank }, {
-    onAgain: () => { if (!flushAfterRun()) startRun(); },
+  openResults(sum, { gold: s.currency.gold, nuggets: s.currency.nuggets, newBestKills, fastestBoss, bank, rank }, {
+    onAgain: () => { if (!flushAfterRun()) { toTitle(); openHub('trail'); rideOut({ bounty: sum.outcome === 'win' ? s.progress.bounty : sum.bounty }); } },
     onMenu: () => { toTitle(); if (!flushAfterRun()) openHub(); },
   });
 }

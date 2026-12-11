@@ -3,6 +3,7 @@
 // all enemy types, elites, Golden Bandit, bosses, hazards, pickups, juice.
 // The player's build (HP, level, perks, gold...) lives in `build` and carries
 // across stages. Everything hot is pooled.
+import { NUGGETS } from '../data/economy.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
 import { PLAYER, DASH, REVOLVER, ENEMIES, ELITE, GOLDEN, BOSSES, bountyScale, xpToNext, WORLD, BOSS_WORLD, STAGE_RAMP } from '../data/enemies.js';
@@ -37,11 +38,11 @@ export function controlsLayout(w, h, s, settings) {
 export function safeInsets(safe) { return { l: Math.max(8, safe.l), r: Math.max(8, safe.r), t: Math.max(3, safe.t), b: Math.max(5, safe.b) }; }
 
 /** A fresh build for a new Bounty run. `gear` = the equipped set it rides out with (copied). */
-export function newBuild(gear = null) {
+export function newBuild(gear = null, meta = null) {
   const g = structuredClone(gear || emptyGear());
   const b = { hp: PLAYER.hp, level: 1, xp: 0, xpNext: xpToNext(1), perks: [], gold: 0, kills: 0, dmg: 0, shots: 0, dashes: 0, levelUps: 0, time: 0, elites: 0, goldens: 0, bossTime: 0,
-    gear: g, loot: [] };
-  b.hp = computeStats([], g).maxHp;
+    gear: g, loot: [], meta: meta ? meta.map((l) => ({ ...l })) : [], nuggets: 0 };
+  b.hp = computeStats([], g, b.meta).maxHp;
   return b;
 }
 
@@ -112,7 +113,7 @@ export class Stage {
   }
 
   refreshStats() {
-    this.S = computeStats(this.b.perks, this.b.gear);
+    this.S = computeStats(this.b.perks, this.b.gear, this.b.meta);
     if (this.p) this.p.ammo = Math.min(this.p.ammo, this.S.cylinder);
   }
 
@@ -657,6 +658,8 @@ export class Stage {
     for (let i = 0; i < gems; i++) this.drop('gem', e.x, y0 + 2, i === 0 ? xp - gems + 1 : 1);
     if (e.type === 'golden') {
       b.goldens++;
+      b.nuggets = (b.nuggets || 0) + NUGGETS.golden;
+      this.num(e.x, y0 - 30, 0, false, false, false, '+' + NUGGETS.golden + ' NUGGETS');
       const n = GOLDEN.coins[0] + Math.floor(this.r() * (GOLDEN.coins[1] - GOLDEN.coins[0]));
       for (let i = 0; i < n; i++) this.drop('coin', e.x, y0, 1 + (this.r() < 0.3 ? 1 : 0));
       for (let i = 0; i < 30; i++) { const a = this.r() * 6.28, s = 40 + this.r() * 90; this.part(e.x, y0, Math.cos(a) * s, Math.sin(a) * s, 0.9, i % 2 ? this.col.gold : this.col.white, 2); }

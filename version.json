@@ -1,7 +1,14 @@
 {
-  "version": "0.4.1",
+  "version": "0.5.0",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-11",
+      "notes": [
+        "Progression & economy: 13 upgrades, Saloon idle income + away pop-up, horses (5, 1 per 20 min), Sheriff Rank rewards, nuggets, revive for nuggets, Ride Into Legend + Legend shop, Wanted Crates with odds, pity and a reveal, bounty replay."
+      ]
+    },
     {
       "version": "0.4.1",
       "date": "2026-12-11",
