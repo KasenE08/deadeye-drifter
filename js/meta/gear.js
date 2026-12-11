@@ -28,20 +28,29 @@ export function unequip(s, slot) {
   return true;
 }
 
-/** Scrap one bag item for gold. Returns the gold earned (0 = nothing scrapped). */
+/** Star / un-star an item (bag or equipped). Favorites can't be scrapped. Returns the new state. */
+export function toggleFav(s, id) {
+  const it = s.gear.bag.find((x) => x.id === id) || Object.values(s.gear.equipped).find((x) => x && x.id === id);
+  if (!it) return false;
+  it.fav = !it.fav;
+  return it.fav;
+}
+const keep = (it, rarity) => it.fav || it.uniq || it.rarity >= rarity;
+
+/** Scrap one bag item for gold. Returns the gold earned (0 = nothing scrapped; favorites are refused). */
 export function scrap(s, id) {
-  const i = find(s, id); if (i < 0) return 0;
+  const i = find(s, id); if (i < 0 || s.gear.bag[i].fav) return 0;
   const g = scrapValue(s.gear.bag[i]);
   s.gear.bag.splice(i, 1);
   s.currency.gold += g;
   return g;
 }
 
-/** Scrap every bag item below `rarity` (Uniques are always kept). Returns {n, gold}. */
+/** Scrap every bag item below `rarity` (Uniques and favorites are always kept). Returns {n, gold}. */
 export function scrapBelow(s, rarity) {
   let n = 0, gold = 0;
   s.gear.bag = s.gear.bag.filter((it) => {
-    if (it.uniq || it.rarity >= rarity) return true;
+    if (keep(it, rarity)) return true;
     n++; gold += scrapValue(it);
     return false;
   });
@@ -50,7 +59,7 @@ export function scrapBelow(s, rarity) {
 }
 export function scrapBelowPreview(s, rarity) {
   let n = 0, gold = 0;
-  for (const it of s.gear.bag) if (!it.uniq && it.rarity < rarity) { n++; gold += scrapValue(it); }
+  for (const it of s.gear.bag) if (!keep(it, rarity)) { n++; gold += scrapValue(it); }
   return { n, gold };
 }
 
@@ -73,11 +82,11 @@ export function bankRun(s, gear, loot, now = Date.now()) {
   while (s.gear.bag.length > s.gear.cap) {
     let worst = -1;
     s.gear.bag.forEach((it, i) => {
-      if (it.uniq) return;
+      if (it.uniq || it.fav) return;
       const w = s.gear.bag[worst];
       if (worst < 0 || it.rarity < w.rarity || (it.rarity === w.rarity && it.ilvl < w.ilvl)) worst = i;
     });
-    if (worst < 0) break; // only Uniques left: let it overflow rather than destroy one
+    if (worst < 0) break; // only Uniques/favorites left: let it overflow rather than destroy one
     const [it] = s.gear.bag.splice(worst, 1);
     const g = scrapValue(it);
     s.currency.gold += g; out.overflowGold += g; out.overflow.push(it);
@@ -100,6 +109,7 @@ export function sanitizeGear(g) {
     it.affixes = it.affixes.filter((a) => a && STATS[a.k] && Number.isFinite(a.v));
     if (typeof it.id !== 'string') it.id = newItemId();
     if (!Number.isInteger(it.ilvl) || it.ilvl < 1) it.ilvl = 1;
+    it.fav = it.fav === true;
     return true;
   };
   for (const slot of SLOTS) { const it = g.equipped && g.equipped[slot]; if (ok(it) && it.slot === slot) out.equipped[slot] = it; }

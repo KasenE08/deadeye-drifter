@@ -99,9 +99,9 @@ function statKV(S) {
 /* ---------------- GEAR ---------------- */
 function sortedBag(s) {
   const order = (it) => SLOTS.indexOf(it.slot);
-  return s.gear.bag.slice().sort((a, b) => sortBy === 'slot'
+  return s.gear.bag.slice().sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || (sortBy === 'slot'
     ? order(a) - order(b) || b.rarity - a.rarity || b.ilvl - a.ilvl
-    : b.rarity - a.rarity || (b.uniq ? 1 : 0) - (a.uniq ? 1 : 0) || order(a) - order(b) || b.ilvl - a.ilvl);
+    : b.rarity - a.rarity || (b.uniq ? 1 : 0) - (a.uniq ? 1 : 0) || order(a) - order(b) || b.ilvl - a.ilvl));
 }
 
 function gearTab() {
@@ -149,23 +149,32 @@ function gearTab() {
   } else if (sel.from === 'eq') {
     right = el('div', { class: 'gear-right' }, [detail(cur, undefined, {
       note: locked ? 'RUN IN PROGRESS: gear is locked.' : null,
-      actions: cur.slot !== 'gun' ? [el('button', { class: 'px-btn small-btn', id: 'gear-unequip', disabled: locked || s.gear.bag.length >= s.gear.cap || null, onClick: () => {
+      actions: [favBtn(cur)].concat(cur.slot !== 'gun' ? [el('button', { class: 'px-btn small-btn', id: 'gear-unequip', disabled: locked || s.gear.bag.length >= s.gear.cap || null, onClick: () => {
         if (Gear.unequip(s, cur.slot)) { sfx('equip'); app.persist(); sel = null; renderHub(); } else sfx('deny');
-      } }, 'TAKE OFF')] : [],
+      } }, 'TAKE OFF')] : []),
     })]);
   } else {
     right = el('div', { class: 'gear-right' }, [detail(cur, eq[cur.slot] || null, {
-      note: locked ? 'RUN IN PROGRESS: gear is locked.' : null,
+      note: locked ? 'RUN IN PROGRESS: gear is locked.' : cur.fav ? 'FAVORITE: safe from scrapping. Un-star it to scrap.' : null,
       actions: [
+        favBtn(cur),
         el('button', { class: 'px-btn primary', id: 'gear-equip', disabled: locked || null, onClick: () => { if (Gear.equip(s, cur.id)) { sfx('equip'); app.persist(); sel = { from: 'eq', slot: cur.slot }; renderHub(); } } }, 'EQUIP'),
-        el('button', { class: 'px-btn small-btn danger', id: 'gear-scrap', disabled: locked || null, onClick: () => scrapOne(cur) }, `SCRAP $${scrapValue(cur)}`),
+        el('button', { class: 'px-btn small-btn danger', id: 'gear-scrap', disabled: locked || cur.fav || null, onClick: () => scrapOne(cur) }, `SCRAP $${scrapValue(cur)}`),
       ],
     })]);
   }
   return el('div', { class: 'gear-tab' }, [left, mid, right]);
 }
 
+/** Star toggle: favorites sort first and are never scrapped (one by one, scrap-all, or a full bag). */
+function favBtn(it) {
+  return el('button', { class: 'px-btn small-btn fav-btn' + (it.fav ? ' on' : ''), id: 'gear-fav', 'aria-pressed': it.fav ? 'true' : 'false', onClick: () => {
+    const on = Gear.toggleFav(app.save, it.id); sfx(on ? 'equip' : 'click'); app.persist(); renderHub();
+  } }, [el('i', { class: 'fav-star' }), it.fav ? 'FAVORITED' : 'FAVORITE']);
+}
+
 async function scrapOne(it) {
+  if (it.fav) { sfx('deny'); return; }
   const s = app.save;
   if (it.rarity >= 3 || it.uniq) {
     const ok = await confirmBox({ id: 'scrap-confirm', title: 'SCRAP IT?', text: `${it.uniq ? 'A Unique! ' : ''}Scrap for $${scrapValue(it)}?`, ok: 'SCRAP', danger: true });
@@ -177,7 +186,7 @@ async function scrapOne(it) {
 async function scrapBelow(r) {
   const s = app.save, pv = Gear.scrapBelowPreview(s, r);
   if (!pv.n) { sfx('deny'); return; }
-  const ok = await confirmBox({ id: 'scrapall-confirm', title: 'SCRAP ALL?', text: `Scrap ${pv.n} item${pv.n === 1 ? '' : 's'} below ${RARITY[r]} for $${pv.gold}? Uniques and equipped gear are kept.`, ok: 'SCRAP', danger: true });
+  const ok = await confirmBox({ id: 'scrapall-confirm', title: 'SCRAP ALL?', text: `Scrap ${pv.n} item${pv.n === 1 ? '' : 's'} below ${RARITY[r]} for $${pv.gold}? Uniques, favorites and equipped gear are kept.`, ok: 'SCRAP', danger: true });
   if (!ok) return;
   Gear.scrapBelow(s, r);
   sfx('scrap'); app.persist(); sel = null; renderHub();

@@ -727,6 +727,20 @@ async function main() {
       o.bank = { added: bank.added, over: bank.overflow.length, overR: bank.overflow.map((x) => x.rarity).join(','), gold: fs.currency.gold - goldB === bank.overflowGold && bank.overflowGold > 0, len: fs.gear.bag.length, nu: bank.newUniques.join(','), codex: G.codexCount(fs), kept: fs.gear.bag.some((x) => x.uniq === 'thunderbird'), gun: fs.gear.equipped.gun.base, newN: G.newCount(fs) };
       G.markSeen(fs, loot[1].id); o.seen = G.newCount(fs) === o.bank.newN - 1;
       o.bank2 = G.bankRun(fs, null, [U('thunderbird')]).newUniques.length === 0; // already in the Codex
+      // favorites: never scrapped (single, scrap-all, full-bag overflow), survive a save round trip
+      { const f = { gear: G.defaultGearState(), codex: { found: {} }, currency: { gold: 0 } };
+        const c0 = L.makeItem(rng(201), { rarity: 0, unique: false }), c1 = L.makeItem(rng(202), { rarity: 0, unique: false });
+        f.gear.bag.push(c0, c1);
+        const on = G.toggleFav(f, c0.id);
+        const single = G.scrap(f, c0.id) === 0 && f.gear.bag.includes(c0);
+        const all = G.scrapBelow(f, 3).n === 1 && f.gear.bag.length === 1 && f.gear.bag[0] === c0;
+        for (let i = 0; i < 29; i++) f.gear.bag.push(L.makeItem(rng(300 + i), { rarity: 2, unique: false }));
+        G.bankRun(f, null, [L.makeItem(rng(400), { rarity: 3, unique: false })]);
+        const over = f.gear.bag.includes(c0) && f.gear.bag.length === 30;
+        const eqFav = G.toggleFav(f, 'starter') && f.gear.equipped.gun.fav === true;
+        const off = G.toggleFav(f, c0.id) === false && G.scrap(f, c0.id) > 0;
+        const kept = G.sanitizeGear(JSON.parse(JSON.stringify({ ...f.gear, bag: [{ ...f.gear.bag[0], fav: true }] }))).bag[0].fav === true;
+        o.fav = { on, single, all, over, eqFav, off, kept }; }
       // ---- in a stage ----
       const mk = (B, idx, gear, extra = {}) => { const s = new Stage({ bounty: B, index: idx, def: E.STAGES[idx], build: newBuild(gear), settings: window.__dd.save.settings, seed: 7, biome: E.biomeFor(B), ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; s.spawnT = 99; s.def = { ...s.def, interval: [99, 99], eliteEvery: 0, eliteAt: 0 }; s.enemies.clear(); return s; };
       const run = (s, sec) => { for (let i = 0; i < sec * 60 && !s.ended; i++) { s.update(1 / 60); s.pendingLevels = 0; } };
@@ -787,6 +801,7 @@ async function main() {
     ok(r.bank.added === 3 && r.bank.len === 30 && r.bank.over === 2 && r.bank.gold && r.bank.kept, 'bank a run: full bag auto-scraps the worst, never a Unique', JSON.stringify(r.bank));
     ok(r.bank.nu === 'thunderbird' && r.bank.codex >= 1 && r.bank2 && r.bank.gun === 'rifle', 'new Unique goes in the Codex once; end-of-run gear stays on', JSON.stringify(r.bank));
     ok(r.bank.newN >= 1 && r.seen, 'new-item dots clear when seen');
+    ok(Object.values(r.fav).every(Boolean), 'favorites: never scrapped (one, scrap-all, full bag); un-star to scrap; saved', JSON.stringify(r.fav));
     ok(r.gavel.shots >= 12 && r.gavel.big === Math.floor(r.gavel.shots / 6) && r.gavel.sixth, "Judge's Gavel: every 6th shot is a 5x slug", JSON.stringify(r.gavel));
     ok(r.ricochet > 0, 'The Peacemaker: bullets ricochet', String(r.ricochet));
     ok(r.boom > 0, 'Widowmaker: crits explode', String(r.boom));
@@ -843,10 +858,14 @@ async function main() {
     const eq = await page.evaluate(() => { const e = window.__dd.save.gear.equipped; return { hat: e.hat && e.hat.base, gun: e.gun.base, charm: e.charm && e.charm.uniq, bag: window.__dd.save.gear.bag.length, starter: window.__dd.save.gear.bag.some((x) => x.id === 'starter') }; });
     ok(eq.hat === 'stetson' && eq.gun === 'scattergun' && eq.charm === 'deadmans' && eq.starter && eq.bag === 4, 'equip from the hub (old gun goes back in the bag)', JSON.stringify(eq));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '42-gear-equipped.png') });
+    await page.click('#bag-' + ids.junk[0]); await page.click('#gear-fav'); await page.waitForTimeout(150);
+    const fv = await page.evaluate((id) => ({ star: !!document.querySelector('#bag-' + id + ' .fav-star'), first: document.querySelector('#bag-cells .item-tile').id === 'bag-' + id, scrapOff: document.getElementById('gear-scrap').disabled, saved: window.__dd.save.gear.bag.find((x) => x.id === id).fav }), ids.junk[0]);
+    ok(fv.star && fv.first && fv.scrapOff && fv.saved, 'favorite: star on the tile, sorts first, scrap button off', JSON.stringify(fv));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '42b-gear-favorite.png') });
     const gold0 = await page.evaluate(() => window.__dd.save.currency.gold);
     await page.click('#scrap-below-1'); await page.click('#scrapall-confirm-yes'); await page.waitForTimeout(200);
-    const sc = await page.evaluate(() => ({ bag: window.__dd.save.gear.bag.length, gold: window.__dd.save.currency.gold }));
-    ok(sc.bag === 0 && sc.gold === gold0 + 16, 'scrap all below Uncommon (with confirm)', JSON.stringify(sc));
+    const sc = await page.evaluate(() => ({ bag: window.__dd.save.gear.bag.map((x) => x.id), gold: window.__dd.save.currency.gold }));
+    ok(sc.bag.length === 1 && sc.bag[0] === ids.junk[0] && sc.gold === gold0 + 12, 'scrap all below Uncommon (with confirm) skips the favorite', JSON.stringify(sc));
     // codex
     await page.click('#hub-tab-trail'); await page.click('#hub-codex'); await page.waitForTimeout(200);
     const cx = await page.evaluate(() => ({ found: [...document.querySelectorAll('.codex-card.found')].map((c) => c.id).join(','), n: document.querySelectorAll('.codex-card').length, hidden: document.querySelector('#codex-ghost .cx-name').textContent }));
@@ -889,7 +908,7 @@ async function main() {
     await page.waitForTimeout(2500);
     const rs2 = await page.evaluate(() => ({ shown: document.querySelectorAll('#res-loot .loot-slot.shown').length, bag: window.__dd.save.gear.bag.length, boots: window.__dd.save.gear.equipped.boots && window.__dd.save.gear.equipped.boots.rarity }));
     ok(rs.slots === 1 && rs2.shown === 1, 'results: loot revealed one by one', JSON.stringify([rs, rs2]));
-    ok(rs2.bag === 1 && rs2.boots === 3, 'death keeps the loot; swapped gear stays on', JSON.stringify(rs2));
+    ok(rs2.bag === 2 && rs2.boots === 3, 'death keeps the loot; swapped gear stays on', JSON.stringify(rs2));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '46-results-loot.png') });
     // snapshot v1 (Phase 3 save closed mid-run) still resumes
     await page.click('#res-menu'); await page.waitForTimeout(300);

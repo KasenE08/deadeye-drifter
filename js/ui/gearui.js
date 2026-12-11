@@ -38,6 +38,7 @@ export function tile(it, { id, selected, onClick, small } = {}) {
   const n = el('button', { class: 'item-tile' + (selected ? ' sel' : '') + (it.uniq ? ' uniq' : '') + (small ? ' small' : ''), id, onClick }, [
     iconCanvas(it, small ? 1.5 : 2),
     it.isNew ? el('i', { class: 'new-dot' }) : null,
+    it.fav ? el('i', { class: 'fav-star', title: 'Favorite' }) : null,
     el('span', { class: 'it-lvl' }, String(it.ilvl || 1)),
   ]);
   n.style.setProperty('--rc', RCOL(it.rarity));

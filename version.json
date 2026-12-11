@@ -1,7 +1,14 @@
 {
-  "version": "0.4.0",
-  "date": "2026-12-10",
+  "version": "0.4.1",
+  "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "0.4.1",
+      "date": "2026-12-11",
+      "notes": [
+        "Favorites: star an item in the saddlebag and it can't be scrapped (one by one, scrap all, or a full bag)"
+      ]
+    },
     {
       "version": "0.4.0",
       "date": "2026-12-10",

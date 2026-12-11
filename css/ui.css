@@ -330,3 +330,12 @@ body:has(#hub) #title, body:has(#codex) #title { visibility: hidden; }
   .results-panel .px-title { margin-bottom: 6px; }
   .res-stats .kv { font-size: 14px; }
 }
+
+/* favorites */
+.fav-star { position: absolute; right: -6px; top: -6px; width: 16px; height: 16px; pointer-events: none; }
+.fav-star::before, .fav-star::after { content: ''; position: absolute; clip-path: polygon(50% 0, 63% 35%, 100% 38%, 71% 61%, 81% 100%, 50% 78%, 19% 100%, 29% 61%, 0 38%, 37% 35%); }
+.fav-star::before { inset: 0; background: var(--ink); }
+.fav-star::after { inset: 2px; background: var(--gold); }
+.fav-btn { display: inline-flex; align-items: center; gap: 6px; }
+.fav-btn .fav-star { position: relative; right: auto; top: auto; flex: none; width: 13px; height: 13px; }
+.fav-btn:not(.on) .fav-star::after { background: var(--paper-lo); }
