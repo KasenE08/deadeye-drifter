@@ -14,7 +14,9 @@ import { buildSprite, drawSprite, makeCanvas, ctx2d, gradeCanvas } from '../engi
 import { glow, rng } from '../engine/fx.js';
 import { drawText } from '../engine/font.js';
 import { sfx } from '../engine/audio.js';
-import { openPerkPick, openRevive, openSaloon, closeRunOverlays } from '../ui/runui.js';
+import { openPerkPick, openRevive, openSaloon, openSaloonHud, closeRunOverlays } from '../ui/runui.js';
+import { openSaddlebag } from '../ui/gearui.js';
+import { SaloonRoom } from './saloonroom.js';
 
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 const TRAIL_TIME = 2.8;
@@ -42,6 +44,7 @@ export class Bounty {
       if (!this.build.nuggets) this.build.nuggets = 0;
     } else {
       this.B = Math.max(1, o.bounty || 1); this.index = 0; this.build = newBuild(o.gear, o.meta);
+      this.build.event = o.event ? { ...o.event } : null;
       this.deadmansUsed = false;
       this.seed = o.seed ?? ((Date.now() ^ (Math.random() * 1e9)) & 0x7fffffff);
       this.revives = 0; this.firstRun = !!o.firstRun; this.resumed = false;
@@ -80,7 +83,7 @@ export class Bounty {
   get layout() { return this.stage ? this.stage.layout : this._layout; }
   get run() { return this.stage; }
   /** Whether the pause menu may open right now (not over a DOM overlay or the death screen). */
-  get canPause() { return !this.ended && !this.overlay && (this.mode === 'trail' || (this.mode === 'stage' && this.stage && this.stage.phase !== 'dead')); }
+  get canPause() { return !this.ended && !this.overlay && (this.mode === 'trail' || this.mode === 'saloon' || (this.mode === 'stage' && this.stage && this.stage.phase !== 'dead')); }
   resize(w, h, safe) {
     this.w = w; this.h = h; this.safe = safeInsets(safe); this.rawSafe = safe;
     this._layout = controlsLayout(w, h, this.safe, this.settings);
@@ -94,7 +97,7 @@ export class Bounty {
 
   /* ---------- flow ---------- */
   enterTrail() {
-    this.mode = 'trail'; this.t = 0; this.stage = null;
+    this.mode = 'trail'; this.t = 0; this.stage = null; this.room = null; this.hud = null;
     const cb = SP.gearCowboy(this.build.gear, ART.rarity); // the rider wears the current gear
     this.icons.cow = cb.frames.walk.map((f, i) => buildSprite(f, ART, { key: 'cow-' + cb.key + 'w' + i, mats: cb.mats }));
     this.hooks.saveSnapshot(this.snapshot()); // resume restarts this stage
@@ -135,7 +138,7 @@ export class Bounty {
       if (this.t > TRAIL_TIME || (skip && this.t > 0.6) || this.skipTrail) { this.skipTrail = false; this.startStage(); }
       return;
     }
-    if (this.mode === 'saloon') return;
+    if (this.mode === 'saloon') { if (this.room) this.room.update(dt); return; }
     const st = this.stage;
     if (this.revive) { this.revive.tick(dt); return; }
     if (this.overlay) return; // full pause (perk pick)
@@ -206,12 +209,32 @@ export class Bounty {
   enterSaloon() {
     this.mode = 'saloon'; this.t = 0;
     this.music('saloon');
-    if (this.input) { this.input.enabled = false; this.input.release(); }
-    const shop = new Shop(this);
-    this.overlay = openSaloon(shop);
+    const shop = this.shop = new Shop(this);
+    this.overlay = null;
+    this.room = new SaloonRoom(this, { open: (id) => this.openStation(id), price: () => shop.state().goods[2].price });
+    this.hud = openSaloonHud(shop, { onBag: () => this.openStation('bag'), onRide: () => shop.leave() });
+    if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
     sfx('click');
   }
-  leaveSaloon() { this.overlay = null; this.nextStage(); }
+  /** Walked up to a station: its menu pops up (movement stops until it closes). */
+  openStation(id) {
+    if (this.mode !== 'saloon' || this.overlay || this.ended) return;
+    if (this.input) { this.input.enabled = false; this.input.release(); }
+    const done = () => {
+      this.overlay = null;
+      if (this.room) this.room.dress();
+      if (this.hud) this.hud.render();
+      if (this.input && !this.ended) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
+    };
+    sfx('click');
+    if (id === 'bag') this.overlay = openSaddlebag(this.shop, done);
+    else this.overlay = openSaloon(this.shop, { station: id, onClose: done, onChange: () => this.hud && this.hud.render() });
+  }
+  leaveSaloon() {
+    closeRunOverlays();
+    this.overlay = null; this.room = null; this.hud = null; this.shop = null;
+    this.nextStage();
+  }
 
   /* ---------- end ---------- */
   quit() { if (!this.ended) this.finish('quit'); }
@@ -235,7 +258,7 @@ export class Bounty {
       stage: win ? 5 : this.index + 1, stagesCleared: this.stats.stagesCleared,
       kills: b.kills, gold: b.gold, bankRate, reward, goldBanked: Math.floor(b.gold * bankRate) + reward,
       level: b.level, xp: b.xp, xpNext: b.xpNext, time: b.time, hp: Math.max(0, Math.round(b.hp)), maxHp: S.maxHp,
-      shots: b.shots, dashes: b.dashes, levelUps: b.levelUps, dmg: Math.round(b.dmg), elites: b.elites, goldens: b.goldens,
+      killsBy: { ...(b.killsBy || {}) }, shots: b.shots, dashes: b.dashes, levelUps: b.levelUps, dmg: Math.round(b.dmg), elites: b.elites, goldens: b.goldens,
       perks: b.perks.length, revives: this.revives, bossTime: win ? b.bossTime : 0,
       near: outcome === 'win' ? [] : this.nearMiss(),
       bossHpLeft: st && st.isBoss && st.boss ? st.boss.hp / st.boss.maxHp : null,
@@ -253,6 +276,7 @@ export class Bounty {
   /* ---------- drawing ---------- */
   draw(cx, fps = 0) {
     if (this.mode === 'stage' && this.stage) return this.stage.draw(cx, fps);
+    if (this.mode === 'saloon' && this.room) return this.room.draw(cx);
     if (this.mode === 'saloon') return this.drawSaloon(cx);
     this.drawTrail(cx);
   }

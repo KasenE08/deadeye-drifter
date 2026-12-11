@@ -4,8 +4,9 @@
 
 import { defaultGearState, sanitizeGear } from './gear.js';
 import { defaultEconomy, sanitizeEconomy } from './economy.js';
+import { defaultLive, sanitizeLive } from './liveops.js';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -21,6 +22,7 @@ export function defaultSettings() {
     joyMode: 'fixed',     // fixed | floating
     leftHanded: false,
     fpsCap: 60,
+    badge: false,         // red count on the app icon (asks for notification permission)
   };
 }
 
@@ -33,13 +35,14 @@ export function defaultSave(now = Date.now()) {
     settings: defaultSettings(),
     profile: { rank: 1, rankXp: 0 },
     currency: { gold: 0, nuggets: 0 },
-    records: { bestBounty: 0, bestStage: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0, bountiesWon: 0 },
+    records: { bestBounty: 0, bestStage: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0, bountiesWon: 0, bestRarity: 0 },
     progress: { bounty: 1 }, // Bounty Level: +1 after each boss win (infinite)
     tutorial: { firstRunDone: false },
     run: null, // in-progress run snapshot: resume restarts the stage it was on
     gear: defaultGearState(), // equipped set + saddlebag (inventory)
     codex: { found: {} },     // Unique id -> first found (ms)
     ...defaultEconomy(now),   // upgrades, legend, horses, saloon, crates
+    ...defaultLive(),         // login, streak, quests, event, pass, shop, achievements
   };
 }
 
@@ -59,6 +62,12 @@ const MIGRATIONS = {
   5: (d) => ({ ...d, gear: defaultGearState(), codex: { found: {} } }),
   // 6: Economy. Full horses, the Saloon starts earning now, no upgrades yet; gold and nuggets kept.
   6: (d) => ({ ...d, ...defaultEconomy(Date.now()) }),
+  // 7: LiveOps. Fresh calendar/streak/quests/pass; best rarity found so far comes from the gear you own.
+  7: (d) => {
+    const g = d.gear || {}, all = [...Object.values(g.equipped || {}), ...(g.bag || [])].filter((x) => x && typeof x === 'object');
+    const bestRarity = all.reduce((m, it) => Math.max(m, Number(it.rarity) || 0), 0);
+    return { ...d, ...defaultLive(), records: { ...(d.records || {}), bestRarity } };
+  },
 };
 
 function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
@@ -88,6 +97,7 @@ export function migrate(data) {
   out.gear = sanitizeGear(out.gear);
   if (!out.codex || typeof out.codex.found !== 'object' || !out.codex.found) out.codex = { found: {} };
   sanitizeEconomy(out);
+  sanitizeLive(out);
   if (!out.profile || !Number.isInteger(out.profile.rank) || out.profile.rank < 1) out.profile = { rank: 1, rankXp: 0 };
   out.profile.rankXp = Math.max(0, Number(out.profile.rankXp) || 0);
   return out;

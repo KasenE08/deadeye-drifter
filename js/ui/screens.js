@@ -10,6 +10,7 @@ import { fetchVersionInfo, checkForUpdate } from '../update.js';
 import { sfx } from '../engine/audio.js';
 import { HowTo } from './howto.js';
 import { lootReveal } from './gearui.js';
+import { resultsLive, resultsQuests, updateBadge, enableBadge, badgeSupported } from './liveui.js';
 import { UNIQUE_BY_ID } from '../data/loot.js';
 
 let app = null;
@@ -82,6 +83,8 @@ export function openSettings() {
         row('Joystick', seg([['floating', 'FLOAT'], ['fixed', 'FIXED']], s.joyMode, (v) => set('joyMode', v), 'set-joymode')),
         row('Left-handed', seg([[false, 'OFF'], [true, 'ON']], s.leftHanded, (v) => set('leftHanded', v), 'set-lefty')),
         el('p', { class: 'muted', style: { margin: '6px 0 0' } }, 'Left-handed swaps the joystick and dash sides.'),
+        row('App icon badge', seg([[false, 'OFF'], [true, 'ON']], s.badge, async (v) => { if (v) await enableBadge(true); set('badge', v); updateBadge(app.save); }, 'set-badge')),
+        el('p', { class: 'muted', style: { margin: '6px 0 0' } }, badgeSupported() ? 'Red number on the icon for rewards waiting. iPhone asks to allow notifications (none are sent).' : 'Works once the game is installed to your Home Screen.'),
       ]),
     ]),
     el('div', { class: 'setrow', style: { marginTop: '10px' } }, [verLine,
@@ -296,12 +299,13 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
           el('div', { class: 'muted', style: { marginTop: '4px' } }, `Total gold: $${totals.gold}`),
           sum.nuggets ? el('div', { class: 'res-nug', id: 'res-nuggets' }, [nuggetIcon(2), ` +${sum.nuggets} nuggets` + (sum.bossNuggets ? ' (boss)' : '')]) : null,
           rank ? rankBar(rank) : null,
+          resultsLive(totals.save, totals.live),
         ]),
       ]),
       el('div', { class: 'res-loot' }, [
         el('div', { class: 'res-loot-h' }, [el('span', {}, `LOOT · ${(sum.loot || []).length} ITEM${(sum.loot || []).length === 1 ? '' : 'S'}`),
           bank.overflow && bank.overflow.length ? el('span', { class: 'muted', id: 'res-overflow' }, `BAG FULL: ${bank.overflow.length} scrapped for $${bank.overflowGold}`) : null]),
-        reveal.node,
+        el('div', { class: 'res-loot-row' }, [reveal.node, resultsQuests(totals.live)]),
       ]),
       el('div', { class: 'res-btns' }, [
         el('button', { class: 'px-btn', id: 'res-menu', onClick: () => { sfx('click'); reveal.skip(); node.remove(); onMenu(); } }, 'HUB'),

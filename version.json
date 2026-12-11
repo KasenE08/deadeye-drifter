@@ -1,7 +1,14 @@
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "0.6.0",
+      "date": "2026-12-11",
+      "notes": [
+        "LiveOps: daily login calendar, streak flame + freezes, daily/weekly quests, weekly events, Trail Pass seasons, Shop with limited offers + free gift, Trophies & records, red dots + app badge. The Saloon is now a room you walk around."
+      ]
+    },
     {
       "version": "0.5.0",
       "date": "2026-12-11",

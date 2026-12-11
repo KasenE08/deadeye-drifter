@@ -7,7 +7,6 @@ import { nuggetIcon } from './icons.js';
 import { PERK_BY_ID, RARITY, perkText, stacksOf } from '../data/perks.js';
 import { buildSprite } from '../engine/pixel.js';
 import { sfx } from '../engine/audio.js';
-import { openSaddlebag } from './gearui.js';
 
 const RCOL = (r) => ART.rarity[r] || '#fff';
 
@@ -98,40 +97,78 @@ export function openRevive({ lines, cost, have, onRevive, onGiveUp }) {
   };
 }
 
-/** The Saloon: spend run gold. `shop` owns prices + logic; this just renders it. */
-export function openSaloon(shop) {
-  document.getElementById('saloon')?.remove();
-  const node = el('div', { class: 'overlay saloon', id: 'saloon' });
+const STATIONS = {
+  bar: { title: 'THE BAR', hello: "What'll it be, partner? Drinks patch you up." },
+  table: { title: 'CARD TABLE', hello: 'Feeling lucky? The pot could be gold, a perk, whiskey... or a rusty spur.' },
+  trader: { title: 'TRADING POST', hello: 'Fresh perks off the wagon. Reroll if nothing suits you.' },
+  door: { title: 'RIDE ON?', hello: 'The next stage is waiting. Unspent gold rides with you.' },
+};
+
+/** A Saloon station's menu. `shop` owns prices + logic; this just renders one station of it. */
+export function openSaloon(shop, { station = 'bar', onClose = () => {}, onChange = () => {} } = {}) {
+  document.getElementById('saloon-station')?.remove();
+  const info = STATIONS[station] || STATIONS.bar;
+  const node = el('div', { class: 'overlay saloon station-' + station, id: 'saloon-station' });
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; offKeys(); node.remove(); onClose(); };
   const render = () => {
     const s = shop.state();
-    node.replaceChildren(el('div', { class: 'px-panel saloon-panel' }, [
+    const goods = s.goods.filter((g) => station === 'bar' ? g.id !== 'bag' : station === 'table' ? g.id === 'bag' : false);
+    const goodBtn = (g) => el('button', {
+      class: 'px-btn sal-good' + (g.disabled ? ' off' : ''), id: g.id === 'bag' ? 'sal-mystery' : 'sal-' + g.id, disabled: g.disabled || null,
+      onClick: () => after(shop.buy(g.id)),
+    }, [el('span', {}, g.id === 'bag' ? 'DEAL ME IN' : g.label), el('b', {}, g.sold ? 'SOLD' : '$' + g.price)]);
+    let body;
+    if (station === 'trader') body = el('div', { class: 'cards sal-cards' }, s.perks.map((o, i) => card(o, s.owned, { id: 'sal-perk-' + i, price: o.price, sold: o.sold, onClick: () => after(shop.buy('perk', i)) })));
+    else if (station === 'door') body = el('div', { class: 'sal-door' }, [el('div', { class: 'muted' }, s.gold > 0 ? `You still have $${s.gold}.` : 'Pockets empty. Good spending.')]);
+    else body = el('div', { class: 'sal-goods sal-goods-row' }, goods.map(goodBtn));
+    const btns = [el('button', { class: 'px-btn', id: 'sal-back', onClick: () => { sfx('back'); close(); } }, station === 'door' ? 'STAY' : 'BACK')];
+    if (station === 'trader') btns.push(el('button', { class: 'px-btn', id: 'sal-reroll', disabled: s.rerollPrice > s.gold || null, onClick: () => after(shop.buy('reroll')) }, `REROLL $${s.rerollPrice}`));
+    if (station === 'door') btns.push(el('button', { class: 'px-btn primary big', id: 'sal-ride', onClick: () => { sfx('click'); closed = true; offKeys(); node.remove(); shop.leave(); } }, 'RIDE ON'));
+    node.replaceChildren(el('div', { class: 'px-panel saloon-panel st-' + station }, [
       el('div', { class: 'sal-head' }, [
-        el('div', { class: 'px-title' }, 'THE RUSTY SPUR'),
-        el('div', { class: 'sal-wallet' }, [el('span', { class: 'sal-gold', id: 'sal-gold' }, '$' + s.gold), el('span', { class: 'sal-hp', id: 'sal-hp' }, `HP ${s.hp}/${s.maxHp}`)]),
+        el('div', { class: 'px-title' }, info.title),
+        el('div', { class: 'sal-wallet' }, [el('span', { class: 'sal-gold', id: 'st-gold' }, '$' + s.gold), el('span', { class: 'sal-hp', id: 'st-hp' }, `HP ${s.hp}/${s.maxHp}`)]),
       ]),
-      el('div', { class: 'sal-body' }, [
-        el('div', { class: 'sal-goods' }, s.goods.map((g) => el('button', {
-          class: 'px-btn sal-good' + (g.disabled ? ' off' : ''), id: g.id === 'bag' ? 'sal-mystery' : 'sal-' + g.id, disabled: g.disabled || null,
-          onClick: () => { const r = shop.buy(g.id); after(r); },
-        }, [el('span', {}, g.label), el('b', {}, g.sold ? 'SOLD' : '$' + g.price)]))),
-        el('div', { class: 'cards sal-cards' }, s.perks.map((o, i) => card(o, s.owned, { id: 'sal-perk-' + i, price: o.price, sold: o.sold, onClick: () => { const r = shop.buy('perk', i); after(r); } }))),
-      ]),
-      el('div', { class: 'sal-msg', id: 'sal-msg' }, s.msg || 'Spend your gold before the boss. It all comes with you.'),
-      el('div', { class: 'res-btns' }, [
-        el('button', { class: 'px-btn', id: 'sal-bag', onClick: () => { sfx('click'); openSaddlebag(shop, render); } }, [`SADDLEBAG (${s.loot.length})`, s.loot.some((x) => x.isNew) ? el('i', { class: 'tab-dot' }, '!') : null]),
-        el('button', { class: 'px-btn', id: 'sal-reroll', disabled: s.rerollPrice > s.gold || null, onClick: () => after(shop.buy('reroll')) }, `REROLL PERKS $${s.rerollPrice}`),
-        el('button', { class: 'px-btn primary big', id: 'sal-go', onClick: () => { sfx('click'); offKeys(); node.remove(); shop.leave(); } }, 'RIDE ON'),
-      ]),
+      body,
+      el('div', { class: 'sal-msg', id: 'sal-msg' }, s.msg && station !== 'door' ? s.msg : info.hello),
+      el('div', { class: 'res-btns' }, btns),
     ]));
   };
-  const after = (r) => { if (r && r.ok) sfx(r.sfx || 'buy'); else sfx('deny'); render(); };
+  const after = (r) => { if (r && r.ok) sfx(r.sfx || 'buy'); else sfx('deny'); render(); onChange(); };
+  shop.msg = '';
   render();
   document.body.appendChild(node);
-  onKeys((e) => { if (e.key === 'Enter') { document.getElementById('sal-go')?.click(); return true; } return e.key === 'Escape'; });
-  return { node, render, close() { offKeys(); node.remove(); } };
+  onKeys((e) => {
+    if (e.key === 'Escape') { sfx('back'); close(); return true; }
+    if (station === 'door' && e.key === 'Enter') { document.getElementById('sal-ride')?.click(); return true; }
+    const n = Number(e.key);
+    if (station === 'trader' && n >= 1 && n <= 3) { document.getElementById('sal-perk-' + (n - 1))?.click(); return true; }
+    return false;
+  });
+  return { node, render, close };
+}
+
+/** The Saloon room HUD: wallet + SADDLEBAG / RIDE ON. Sits over the walkable room. */
+export function openSaloonHud(shop, { onBag, onRide }) {
+  document.getElementById('saloon')?.remove();
+  const node = el('div', { class: 'sal-hud', id: 'saloon' });
+  const render = () => {
+    const s = shop.state();
+    node.replaceChildren(
+      el('div', { class: 'sal-hud-top' }, [el('span', { class: 'sal-gold', id: 'sal-gold' }, '$' + s.gold), el('span', { class: 'sal-hp', id: 'sal-hp' }, `HP ${s.hp}/${s.maxHp}`)]),
+      el('div', { class: 'sal-hud-btns' }, [
+        el('button', { class: 'px-btn', id: 'sal-bag', onClick: () => onBag() }, [`SADDLEBAG (${s.loot.length})`, s.loot.some((x) => x.isNew) ? el('i', { class: 'tab-dot' }, '!') : null]),
+        el('button', { class: 'px-btn primary', id: 'sal-go', onClick: () => { sfx('click'); onRide(); } }, 'RIDE ON'),
+      ]),
+    );
+  };
+  render();
+  document.body.appendChild(node);
+  return { node, render, close() { node.remove(); } };
 }
 
 export function closeRunOverlays() {
   offKeys();
-  for (const id of ['perk-pick', 'revive', 'saloon', 'saddlebag']) document.getElementById(id)?.remove();
+  for (const id of ['perk-pick', 'revive', 'saloon', 'saloon-station', 'saddlebag']) document.getElementById(id)?.remove();
 }

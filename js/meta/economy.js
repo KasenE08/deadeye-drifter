@@ -214,6 +214,7 @@ export function openCrates(s, kind, n, r = Math.random, now = Date.now()) {
       s.crates.pulls++;
     }
     s.crates.opened++;
+    s.records.bestRarity = Math.max(s.records.bestRarity || 0, rarity);
     it.isNew = true;
     if (it.uniq && !s.codex.found[it.uniq]) { s.codex.found[it.uniq] = now; it.firstFind = true; }
     s.gear.bag.push(it);

@@ -41,6 +41,8 @@ function server(dir, port) {
 
 function watch(page, label) {
   const errs = [];
+  // Older blocks play as a returning player who closes the daily calendar pop-up (Phase 6 blocks test it).
+  if (!label.startsWith('p6')) page.addInitScript(() => { new MutationObserver(() => { const b = document.getElementById('cal-close'); if (b) b.click(); }).observe(document, { childList: true, subtree: true }); });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(`[${label}] console: ${m.text()}`); });
   page.on('pageerror', (e) => errs.push(`[${label}] pageerror: ${e.message}`));
   page.on('requestfailed', (r) => errs.push(`[${label}] requestfailed: ${r.url()} ${r.failure() && r.failure().errorText}`));
@@ -118,7 +120,7 @@ async function main() {
     });
     ok(JSON.stringify(r.cmp) === JSON.stringify([1, 0, 1, 1, -1]), 'compareVersions', JSON.stringify(r.cmp));
     ok(JSON.stringify(r.notes) === '["0.1.2","0.1.1"]', 'notesSince returns only newer entries');
-    ok(r.mig.schema === 6 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
+    ok(r.mig.schema === 7 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
     ok(r.joyMig.joyMode === 'fixed' && r.joyMig.sfx === 0.4, 'schema 3: existing saves switch to the fixed stick, keep other settings');
     ok(r.newer === 'threw', 'migrate rejects newer schema');
     ok(r.p4mig.gun === 'revolver' && r.p4mig.rar === 0 && r.p4mig.bag === 0 && r.p4mig.cap === 30 && r.p4mig.codex === 0 && r.p4mig.gold === 12 && r.p4mig.bounty === 3, 'schema 5: adds gear (Common Revolver equipped, empty 30-slot bag) + Codex, keeps progress', JSON.stringify(r.p4mig));
@@ -464,7 +466,7 @@ async function main() {
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     ok(fname === `deadeye-save-${today}.json`, 'export file named deadeye-save-YYYY-MM-DD.json (local date)', fname);
     const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 6 && exp.exportedAt, 'export contains the save + metadata');
+    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 7 && exp.exportedAt, 'export contains the save + metadata');
     // change state, then import the exported file
     await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 5; window.__dd.Save.save(s); });
     const tmpf = path.join(os.tmpdir(), 'dd-import-' + Date.now() + '.json');
@@ -840,7 +842,7 @@ async function main() {
     await page.click('#btn-play'); await page.waitForTimeout(300);
     const h = await page.evaluate(() => ({ hub: !!document.getElementById('hub'), tabs: [...document.querySelectorAll('.hub-tab')].map((t) => t.id + (t.classList.contains('locked') ? ':locked' : '')).join(','), ride: document.getElementById('btn-ride').textContent, codex: document.getElementById('hub-codex').textContent }));
     ok(h.hub && h.ride === 'RIDE OUT', 'PLAY opens the hub on the Trail tab', JSON.stringify(h));
-    ok(/hub-tab-trail,hub-tab-gear,hub-tab-upgrades,hub-tab-crates,hub-tab-pass:locked,hub-tab-shop:locked/.test(h.tabs), 'hub tabs: Trail, Gear, Upgrades, Crates live; Pass + Shop locked for Phase 6', h.tabs);
+    ok(h.tabs === 'hub-tab-trail,hub-tab-gear,hub-tab-upgrades,hub-tab-crates,hub-tab-pass,hub-tab-shop', 'hub tabs: Trail, Gear, Upgrades, Crates, Pass, Shop all live', h.tabs);
     ok(h.codex === 'CODEX 0/10', 'Codex starts at 0/10', h.codex);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '40-hub-trail.png') });
     // put gear in the bag
@@ -1102,7 +1104,7 @@ async function main() {
     ok(up.lvl === 2 && up.gold === 3000 - 60 - 73 && up.cards === 13, 'Upgrades tab: buy Grit twice ($60, $73)', JSON.stringify(up));
     ok(up.fit, 'Upgrades tab fits without scrolling');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '51-upgrades.png') });
-    await page.click('#hub-tab-trail'); await page.waitForTimeout(100);
+    await page.click('#hub-tab-gear'); await page.waitForTimeout(100);
     ok(await page.evaluate(() => document.getElementById('stat-hp').textContent === '112'), 'upgrades show in the hub stats (Max HP 112)');
     // crates
     await page.click('#hub-tab-crates'); await page.waitForTimeout(150);
@@ -1178,6 +1180,316 @@ async function main() {
     ok(await page2.evaluate(() => window.__dd.save.legend.levels.legdmg === 1 && window.__dd.save.legend.stars === 3), 'buy a Legend upgrade with stars');
     if (shotsDir) await snap(page2, { path: path.join(shotsDir, '59-legend-after.png') });
     ok(errs.length + errs2.length === 0, 'no console errors', errs.concat(errs2).join('\n'));
+    await ctx.close();
+  }
+
+  console.log('\nPhase 6 logic: LiveOps (America/New_York clock)');
+  {
+    const ctx = await browser.newContext({ ...IPHONE, timezoneId: 'America/New_York' });
+    await ctx.addInitScript(SEED);
+    const page = await ctx.newPage();
+    const errs = watch(page, 'p6-logic');
+    await page.goto(BASE); await page.waitForTimeout(500);
+    const r = await page.evaluate(async () => {
+      const S = await import('/js/meta/save.js');
+      const LO = await import('/js/meta/liveops.js');
+      const L = await import('/js/data/liveops.js');
+      const E = await import('/js/data/enemies.js');
+      const { Stage, newBuild } = await import('/js/run/stage.js');
+      const { rng } = await import('/js/engine/fx.js');
+      const o = {}, rr = rng(5);
+      const at = (y, m, d, h = 12, mi = 0) => new Date(y, m, d, h, mi).getTime(); // local time
+      const fresh = (extra = {}) => S.migrate({ schema: 6, currency: { gold: 0, nuggets: 1000 }, progress: { bounty: 1 }, ...extra });
+      const D0 = at(2026, 11, 7); // Mon Dec 7 2026, noon
+      const day = (k, h = 12) => D0 + k * 864e5 + (h - 12) * 3600e3;
+      // ---- schema 7 ----
+      const m = S.migrate({ schema: 6, gear: { equipped: { hat: { slot: 'hat', base: 'stetson', rarity: 4, ilvl: 3, affixes: [] } }, bag: [], cap: 30 } });
+      o.mig = { schema: m.schema, br: m.records.bestRarity, has: ['login', 'streak', 'quests', 'event', 'pass', 'shop', 'ach'].every((k) => m[k] && typeof m[k] === 'object'), badge: m.settings.badge };
+      const bad = S.migrate({ schema: 7, login: { idx: 99, last: 1e9 }, streak: { n: -3, freezes: 9, last: 'x' }, pass: { xp: -5, premium: 'yes' }, shop: { giftAt: Date.now() + 9e9, missed: 50 } });
+      o.bad = { idx: bad.login.idx, lastOk: bad.login.last <= L.dayNum(Date.now()), n: bad.streak.n, fr: bad.streak.freezes, xp: bad.pass.xp, prem: bad.pass.premium, gift: LO.giftIn(bad) === 0, missed: bad.shop.missed };
+      // ---- calendar ----
+      const c = fresh(); LO.rollover(c, day(0));
+      const c1 = LO.claimLogin(c, day(0), rr), c1b = LO.claimLogin(c, day(0, 23), rr);
+      const c2 = LO.claimLogin(c, day(1, 0) + 60e3, rr); // 12:01am next day
+      o.cal = { d1: c1.ok && c1.day === 1 && c1.got.gold === 150, twice: !c1b.ok, d2: c2.ok && c2.day === 2 && c2.got.nuggets === 5 };
+      const c3 = LO.claimLogin(c, day(3), rr); // missed day 2 -> back to day 1
+      o.cal.reset = c3.ok && c3.day === 1;
+      c.login.idx = 6; c.login.last = L.dayNum(day(3)); const bag0 = c.gear.bag.length;
+      const c7 = LO.claimLogin(c, day(4), rr);
+      o.cal.d7 = c7.ok && c7.day === 7 && c7.got.items.length === 1 && c7.got.items[0].rarity === 3 && c7.got.nuggets === 25 && c.gear.bag.length === bag0 + 1;
+      o.cal.wrap = LO.loginStatus(c, day(5)).idx === 0;
+      o.calEsc = L.LOGIN.map((x) => (x.gold || 0) / 50 + (x.nuggets || 0) + (x.item != null ? x.item * 10 : 0));
+      // ---- streak + freezes ----
+      const st = fresh(); const sum = { outcome: 'quit', kills: 10, stage: 1, stagesCleared: 0, loot: [], killsBy: {} };
+      const s1 = LO.onRunEnd(st, sum, day(0), rr).streak, s1b = LO.onRunEnd(st, sum, day(0, 20), rr).streak, s2 = LO.onRunEnd(st, sum, day(1, 1), rr).streak;
+      const n0 = st.currency.nuggets; const s3 = LO.onRunEnd(st, sum, day(2), rr).streak;
+      o.streak = { s1: s1.n, same: s1b.n === 1 && !s1b.extended, s2: s2.n, s3: s3.n, ms: s3.milestones.length === 1 && s3.milestones[0].n === 3 && st.currency.nuggets - n0 === 10 };
+      st.streak.freezes = 1;
+      const nf = LO.rollover(st, day(4)); // missed day 3
+      o.streak.freeze = nf.some((x) => x.type === 'freeze') && st.streak.n === 3 && st.streak.freezes === 0 && LO.onRunEnd(st, sum, day(4), rr).streak.n === 4;
+      st.streak.freezes = 1;
+      const nl = LO.rollover(st, day(8)); // missed 3 days, 1 freeze
+      o.streak.lost = nl.some((x) => x.type === 'streakLost' && x.n === 4) && st.streak.n === 0 && st.records.longestStreak === 4;
+      const fz = fresh({ currency: { gold: 0, nuggets: 100 } });
+      o.freeze = [LO.buyFreeze(fz).ok, LO.buyFreeze(fz).ok, LO.buyFreeze(fz).why, fz.currency.nuggets, fz.streak.freezes];
+      // ---- local midnight + DST ----
+      o.dst = [[2026, 2, 8], [2026, 10, 1]].map(([y, mo, d]) => L.dayNum(at(y, mo, d, 0, 30)) - L.dayNum(at(y, mo, d - 1, 23, 30)));
+      o.dstWeek = L.dayNum(at(2026, 2, 15)) - L.dayNum(at(2026, 2, 8)) === 7;
+      const mid = fresh(); LO.claimLogin(mid, at(2026, 11, 10, 23, 58), rr);
+      o.midnight = !LO.loginStatus(mid, at(2026, 11, 10, 23, 59, 59)).canClaim && LO.loginStatus(mid, at(2026, 11, 11, 0, 1)).canClaim;
+      o.resetIn = Math.round(LO.questsResetIn(at(2026, 11, 10, 23, 0)) / 60e3);
+      // ---- quests ----
+      const q = fresh(), q2 = fresh(); LO.rollover(q, day(0)); LO.rollover(q2, day(0, 22));
+      o.q = { n: q.quests.daily.length, distinct: new Set(q.quests.daily.map((x) => x.id)).size === 3, sameForAll: JSON.stringify(q.quests.daily) === JSON.stringify(q2.quests.daily), weekly: !!q.quests.weekly, texts: q.quests.daily.every((x) => LO.questText(x).length > 5) };
+      LO.rollover(q2, day(1)); o.q.newDay = JSON.stringify(q.quests.daily.map((x) => x.id + x.n)) !== JSON.stringify(q2.quests.daily.map((x) => x.id + x.n)) && q2.quests.daily.every((x) => x.p === 0);
+      LO.rollover(q2, day(6)); const wk0 = q2.quests.week; LO.rollover(q2, day(7)); o.q.weekRoll = q2.quests.week === wk0 + 1;
+      o.pool = L.DAILY_POOL.map((x) => x.id).join(',');
+      const big = { outcome: 'win', kills: 2000, stage: 5, stagesCleared: 4, gold: 1e6, dashes: 999, levelUps: 99, elites: 50, loot: [{ rarity: 2 }, { rarity: 3 }, { rarity: 3 }, { rarity: 4 }], killsBy: { coyote: 999, snake: 999, bandit: 999, vulture: 999, dan: 999 } };
+      q.quests.weekly = { id: 'w_daily', t: 'dailies', mode: 'sum', n: 5, p: 0, claimed: false };
+      const pre = q.quests.daily.map((x) => x.p);
+      const moved = LO.onRunEnd(q, big, day(0, 14), rr).quests;
+      o.q.done = q.quests.daily.every((x) => x.p === x.n) && pre.every((p) => p === 0) && moved.length >= 3;
+      o.q.preBonus = !LO.bonusReady(q) && !LO.claimBonus(q, day(0), rr).ok;
+      const g0 = q.currency.gold, k0 = q.currency.nuggets;
+      const cl = [0, 1, 2].map((i) => LO.claimQuest(q, i, day(0), rr).ok);
+      o.q.claim = cl.every(Boolean) && q.currency.gold - g0 === 360 && q.currency.nuggets - k0 === 9 && !LO.claimQuest(q, 0, day(0), rr).ok;
+      o.q.weeklyDailies = q.quests.weekly.p === 3;
+      const bb = q.gear.bag.length, bo = LO.claimBonus(q, day(0), rr);
+      o.q.bonus = bo.ok && bo.got.items[0].rarity === 2 && bo.got.nuggets === 10 && q.gear.bag.length === bb + 1 && !LO.claimBonus(q, day(0), rr).ok;
+      const st2 = fresh(); LO.rollover(st2, day(0)); st2.quests.daily = [{ id: 'stage', t: 'stage', mode: 'max', n: 4, p: 0, claimed: false }];
+      LO.questsRun(st2, { stage: 3 }); LO.questsRun(st2, { stage: 2 }); o.q.max = st2.quests.daily[0].p === 3;
+      // ---- weekly event ----
+      o.ev = { ids: [0, 7, 14, 21].map((k) => LO.currentEvent(day(k)).id).sort().join(','), sameWeek: LO.currentEvent(day(0)).id === LO.currentEvent(day(6, 23)).id };
+      const endsAt = new Date(day(2) + LO.eventEndsIn(day(2)));
+      o.ev.endsMonday = endsAt.getDay() === 1 && endsAt.getHours() === 0 && endsAt.getMinutes() === 0;
+      const e = fresh(); LO.rollover(e, day(0));
+      const er = LO.eventRun(e, LO.runStats({ outcome: 'win', kills: 80, stagesCleared: 4 }), day(0));
+      o.ev.pts = er.gain === 80 + 40 + 50;
+      o.ev.track = L.EVENT_TRACK.length === 5 && L.EVENT_TRACK.every((x, i, a) => i === 0 || x.pts > a[i - 1].pts);
+      o.ev.claim = LO.claimEvent(e, 0, day(0), rr).ok && !LO.claimEvent(e, 0, day(0), rr).ok && !LO.claimEvent(e, 1, day(0), rr).ok;
+      LO.rollover(e, day(7)); o.ev.reset = e.event.pts === 0 && e.event.claimed.length === 0;
+      // event effects inside a run
+      const mk = (event) => { const s = new Stage({ bounty: 2, index: 0, def: E.STAGES[0], build: { ...newBuild(), event }, settings: window.__dd.save.settings, seed: 7, biome: 'desert' }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; return s; };
+      const gA = mk(null), gB = mk({ gold: 2 }); gA.addGold(100); gB.addGold(100);
+      o.goldRush = gB.b.gold === gA.b.gold * 2 || Math.abs(gB.b.gold - gA.b.gold * 2) <= 1;
+      const snA = mk(null), snB = mk({ snake: 3.5 }); snA.B = snB.B = 3; let a = 0, b2 = 0;
+      for (let i = 0; i < 2000; i++) { if (snA.pickType(99) === 'snake') a++; if (snB.pickType(99) === 'snake') b2++; }
+      o.snakes = [a, b2];
+      const ps = fresh(); const snakeDay = [0, 7, 14, 21].map((k) => day(k)).find((t) => LO.currentEvent(t).id === 'snakes'), otherDay = [0, 7, 14, 21].map((k) => day(k)).find((t) => LO.currentEvent(t).id !== 'snakes');
+      LO.rollover(ps, otherDay); const px1 = LO.addPassXp(ps, 100, otherDay); const px2 = LO.addPassXp(ps, 100, snakeDay);
+      o.snakePass = [px1, px2];
+      // ---- Trail Pass ----
+      const p = fresh({ currency: { gold: 0, nuggets: 1000 } }); LO.rollover(p, day(0));
+      const se = LO.seasonEndsIn(day(0)); o.pass = { ends: se > 0 && se <= 28 * 864e5, tiers: L.PASS.tiers, len: L.PASS.days };
+      p.pass.xp = 1250; o.pass.tier = LO.passTier(p);
+      const sk = LO.skipTier(p); o.pass.skip = sk.ok && LO.passTier(p) === 3 && p.currency.nuggets === 975;
+      o.pass.free = LO.passClaimable(p).length === 3;
+      const bp = LO.buyPremium(p); o.pass.prem = bp.ok && p.currency.nuggets === 675 && LO.passClaimable(p).length === 6 && !LO.buyPremium(p).ok;
+      const ca = LO.claimAllPass(p, day(0), rr); o.pass.all = ca.n === 6 && LO.passClaimable(p).length === 0;
+      o.pass.rewards = Array.from({ length: 30 }, (_, i) => [L.passReward(i + 1, false), L.passReward(i + 1, true)]).every(([f, pr]) => f && pr && (f.gold || f.nuggets || f.item != null) && (pr.gold || pr.nuggets || pr.item != null || pr.freeze));
+      o.pass.t30 = L.passReward(30, true).item === 4 && L.passReward(30, false).item === 3;
+      p.pass.xp = 30 * 500; o.pass.maxSkip = LO.skipTier(p).why === 'maxed';
+      const pe = fresh(); LO.rollover(pe, day(0)); pe.pass.season -= 1; pe.pass.xp = 3 * 500; const nug0 = pe.currency.nuggets, gold0 = pe.currency.gold;
+      const notes = LO.rollover(pe, day(0, 13));
+      const sn = notes.find((x) => x.type === 'seasonEnd');
+      o.pass.seasonEnd = !!sn && sn.got.n === 3 && pe.pass.xp === 0 && pe.pass.free.length === 0 && (pe.currency.nuggets > nug0 || pe.currency.gold > gold0);
+      // ---- shop ----
+      const sh = fresh({ currency: { gold: 0, nuggets: 1000 } });
+      const H6 = 6 * 3600e3, base = Math.floor(day(0) / H6) * H6 + 60e3;
+      const offs = []; for (let i = 0; i < 40; i++) offs.push(LO.offerInfo(sh, base + i * H6).id);
+      o.shop = { rotate: offs.every((x, i) => i === 0 || x !== offs[i - 1]), kinds: new Set(offs).size, endsIn: Math.round(LO.offerInfo(sh, base).endsIn / 60e3) };
+      const s2h = fresh({ currency: { gold: 0, nuggets: 1000 } });
+      const i0 = LO.offerInfo(s2h, base); LO.seeOffer(s2h, base);
+      const i1 = LO.offerInfo(s2h, base + H6); const exp1 = Math.max(1, Math.round(i1.was * (1 - i1.off - 0.1)));
+      o.shop.missed = i1.extra === 0.1 && i1.price === exp1 && i1.price < Math.round(i1.was * (1 - i1.off)) && i0.extra === 0;
+      LO.seeOffer(s2h, base + H6); LO.offerInfo(s2h, base + 2 * H6); LO.seeOffer(s2h, base + 2 * H6); LO.offerInfo(s2h, base + 3 * H6); LO.seeOffer(s2h, base + 3 * H6);
+      o.shop.cap = Math.abs(LO.offerInfo(s2h, base + 4 * H6).extra - 0.3) < 1e-9 && Math.abs(LO.offerInfo(s2h, base + 9 * H6).extra - 0.3) < 1e-9;
+      const bo2 = LO.buyOffer(s2h, base + 9 * H6, rr);
+      o.shop.buy = bo2.ok && !LO.buyOffer(s2h, base + 9 * H6, rr).ok && LO.offerInfo(s2h, base + 10 * H6).extra === 0;
+      const unseen = fresh(); LO.offerInfo(unseen, base); o.shop.unseen = LO.offerInfo(unseen, base + H6).extra === 0;
+      const gf = fresh(); const ga = LO.claimGift(gf, base, rr), gb = LO.claimGift(gf, base + 3.9 * 3600e3, rr), gc = LO.claimGift(gf, base + 4 * 3600e3, rr);
+      o.shop.gift = ga.ok && !gb.ok && gc.ok && ga.got.gold === 200 && ga.got.nuggets >= 2 && Math.round(LO.giftIn(gf, base + 4 * 3600e3 + 60e3) / 60e3) === 239;
+      const ex = fresh({ currency: { gold: 0, nuggets: 15 } }); const x1 = LO.exchange(ex), x2 = LO.exchange(ex);
+      o.shop.exchange = x1.ok && x1.gold === 400 && ex.currency.gold === 400 && ex.currency.nuggets === 5 && !x2.ok;
+      // ---- achievements ----
+      const ac = fresh(); ac.records.bountiesWon = 1; ac.records.totalKills = 1500;
+      const al = LO.achList(ac);
+      const an0 = ac.currency.nuggets; const a1 = LO.claimAch(ac, 'first'), a2 = LO.claimAch(ac, 'first'), a3 = LO.claimAch(ac, 'b5');
+      o.ach = { n: al.length, done: al.filter((x) => x.done).map((x) => x.id).sort().join(','), claim: a1.ok && !a2.ok && !a3.ok && ac.currency.nuggets - an0 === 10, uniq: L.ACHIEVEMENTS.every((x) => x.nuggets > 0 && x.name && x.text) };
+      // ---- claimables (dots + badge) ----
+      const cb = fresh(); LO.rollover(cb, base);
+      const k1 = LO.claimables(cb, base);
+      LO.claimLogin(cb, base, rr); LO.seeOffer(cb, base); LO.claimGift(cb, base, rr);
+      const k2 = LO.claimables(cb, base);
+      cb.records.bountiesWon = 1; cb.pass.xp = 1000;
+      const k3 = LO.claimables(cb, base);
+      o.claim = { k1, k2, k3 };
+      // ---- records ----
+      const rc = fresh(); LO.onRunEnd(rc, sum, day(0), rr);
+      o.rec = ['bestBounty', 'mostKills', 'fastestBoss', 'longestStreak'].every((k) => k in rc.records) && rc.records.longestStreak === 1;
+      return o;
+    });
+    ok(r.mig.schema === 7 && r.mig.has && r.mig.br === 4 && r.mig.badge === false, 'schema 7: LiveOps state added; best rarity from owned gear; badge off', JSON.stringify(r.mig));
+    ok(r.bad.idx >= 0 && r.bad.idx <= 6 && r.bad.lastOk && r.bad.n === 0 && r.bad.fr === 2 && r.bad.xp === 0 && r.bad.prem === false && r.bad.gift && r.bad.missed <= 3, 'broken LiveOps save data gets repaired', JSON.stringify(r.bad));
+    ok(r.cal.d1 && r.cal.twice && r.cal.d2, 'login calendar: day 1 ($150), once a day, day 2 right after midnight (5 nuggets)', JSON.stringify(r.cal));
+    ok(r.cal.reset, 'login calendar resets to day 1 after a missed day');
+    ok(r.cal.d7 && r.cal.wrap, 'calendar day 7: Epic item + 25 nuggets, then back to day 1');
+    ok(r.calEsc[6] > r.calEsc[0] && r.calEsc[6] === Math.max(...r.calEsc), 'calendar rewards escalate to day 7', r.calEsc.join(','));
+    ok(r.streak.s1 === 1 && r.streak.same && r.streak.s2 === 2 && r.streak.s3 === 3 && r.streak.ms, 'streak: 1 run a day extends it (not twice a day); 3-day milestone pays 10 nuggets', JSON.stringify(r.streak));
+    ok(r.streak.freeze, 'a Streak Freeze protects a missed day automatically');
+    ok(r.streak.lost, 'too many missed days: streak burns out (longest streak kept)');
+    ok(r.freeze.join(',') === 'true,true,full,20,2', 'buy Streak Freezes for 40 nuggets, hold max 2', r.freeze.join(','));
+    ok(r.dst.join(',') === '1,1' && r.dstWeek, 'days count right across DST changes');
+    ok(r.midnight && r.resetIn === 60, 'daily reset at local midnight', String(r.resetIn));
+    ok(r.q.n === 3 && r.q.distinct && r.q.sameForAll && r.q.weekly && r.q.texts, '3 different daily quests + 1 weekly, same for the whole day', JSON.stringify(r.q));
+    ok(r.q.newDay && r.q.weekRoll, 'new dailies every day, new weekly every Monday');
+    ok(['kills', 'coyote', 'snake', 'bandit', 'stage', 'rare', 'boss', 'gold', 'dash', 'level'].every((x) => r.pool.split(',').includes(x)), 'quest pool: kills, kill X type, reach stage, find Rare+, beat boss, gold, dashes, level ups', r.pool);
+    ok(r.q.done && r.q.preBonus, 'a run moves quest progress; bonus chest waits for all 3');
+    ok(r.q.claim && r.q.weeklyDailies, 'claim quests ($120 + 3 nuggets each, once); "complete dailies" weekly counts them');
+    ok(r.q.bonus, 'bonus chest for all 3: Rare item + 10 nuggets');
+    ok(r.q.max, '"reach stage" quests keep your best, not a sum');
+    ok(r.ev.ids === 'goldrush,lucky,snakes,uprising' && r.ev.sameWeek, 'weekly event rotates: Gold Rush, Outlaw Uprising, Snake Season, Lucky Week', r.ev.ids);
+    ok(r.ev.endsMonday, 'event countdown ends Monday 12:00am');
+    ok(r.ev.pts && r.ev.track && r.ev.claim && r.ev.reset, 'event points from runs; 5-milestone track; claims once; resets weekly');
+    ok(r.goldRush, 'Gold Rush doubles gold in a run');
+    ok(r.snakes[1] > r.snakes[0] * 1.8, 'Snake Season: snakes everywhere', r.snakes.join(' vs '));
+    ok(r.snakePass[1] === r.snakePass[0] * 2, 'Snake Season: 2x pass XP', r.snakePass.join(' vs '));
+    ok(r.pass.ends && r.pass.tiers === 30 && r.pass.len === 28 && r.pass.tier === 2, 'Trail Pass: 28-day season, 30 tiers, 500 XP each', JSON.stringify(r.pass));
+    ok(r.pass.skip && r.pass.free, 'skip a tier for 25 nuggets');
+    ok(r.pass.prem && r.pass.all, 'premium track for 300 nuggets; CLAIM ALL takes both tracks');
+    ok(r.pass.rewards && r.pass.t30 && r.pass.maxSkip, 'every tier has a free + premium reward; tier 30 = Epic / Legendary');
+    ok(r.pass.seasonEnd, 'season ends: unclaimed rewards are handed out, pass resets');
+    ok(r.shop.rotate && r.shop.kinds >= 5 && r.shop.endsIn > 355 && r.shop.endsIn <= 360, 'limited offer rotates every 6 hours, never twice in a row', JSON.stringify(r.shop));
+    ok(r.shop.missed && r.shop.unseen, 'saw it and passed: next offer gets +10% off (not if never seen)');
+    ok(r.shop.cap && r.shop.buy, 'extra discount caps at 30%, resets after buying; one buy per offer');
+    ok(r.shop.gift, 'free gift every 4 hours');
+    ok(r.shop.exchange, 'exchange 10 nuggets for $400');
+    ok(r.ach.n >= 15 && r.ach.uniq && r.ach.done === 'first,k1k' && r.ach.claim, `${r.ach.n} achievements with nugget rewards; claim once`, r.ach.done);
+    ok(r.claim.k1.login === 1 && r.claim.k1.shop === 2 && r.claim.k1.total === r.claim.k1.trail + r.claim.k1.pass + r.claim.k1.shop, 'claimables: login + gift + unseen offer counted', JSON.stringify(r.claim.k1));
+    ok(r.claim.k2.total === 0, 'claimables drop to 0 once claimed/seen', JSON.stringify(r.claim.k2));
+    ok(r.claim.k3.ach === 1 && r.claim.k3.pass === 2 && r.claim.k3.total === 3, 'achievements + pass tiers show up as claimable', JSON.stringify(r.claim.k3));
+    ok(r.rec, 'records: best bounty, most kills, fastest boss, longest streak');
+    ok(errs.length === 0, 'no console errors', errs.join('\n'));
+    await ctx.close();
+  }
+
+  console.log('\niPhone landscape 852x393: LiveOps hub, results, walkable Saloon');
+  {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 6, tutorial: { firstRunDone: true }, currency: { gold: 2000, nuggets: 600 }, progress: { bounty: 3 }, records: { totalRuns: 5, bestBounty: 2, bountiesWon: 2, totalKills: 1200 } }));`);
+    await ctx.addInitScript(() => { window.__badge = []; navigator.setAppBadge = (n) => { window.__badge.push(n); return Promise.resolve(); }; navigator.clearAppBadge = () => { window.__badge.push(0); return Promise.resolve(); }; });
+    const page = await ctx.newPage();
+    const errs = watch(page, 'p6-ui');
+    await page.goto(BASE); await page.waitForTimeout(600);
+    await page.click('#btn-play'); await page.waitForSelector('#calendar', { timeout: 3000 }).catch(() => {});
+    ok(!!(await page.$('#calendar')), 'login calendar pops up on the first hub visit of the day');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '60-calendar.png') });
+    const g0 = await page.evaluate(() => window.__dd.save.currency.gold);
+    await page.click('#cal-claim'); await page.waitForTimeout(200);
+    ok(await page.evaluate((g) => window.__dd.save.currency.gold > g && window.__dd.save.login.idx === 1, g0), 'claim day 1 from the calendar');
+    await page.click('#cal-close'); await page.waitForTimeout(150);
+    const tr = await page.evaluate(() => ({ ev: !!document.getElementById('ev-banner'), q: document.querySelectorAll('#quests .q-row').length, streak: !!document.getElementById('hub-streak'), timer: /\d/.test(document.getElementById('ev-timer').textContent), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
+    ok(tr.ev && tr.timer && tr.q === 5 && tr.streak, 'Trail tab: event banner + countdown, 3 dailies + bonus chest + weekly, streak flame in the top bar', JSON.stringify(tr));
+    ok(tr.fit, 'Trail tab fits without scrolling');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '61-trail-live.png') });
+    const dots = await page.evaluate(() => ['pass', 'shop', 'trail'].map((t) => !!document.querySelector('#dot-' + t)));
+    ok(dots[1], 'red dot on the Shop tab (gift ready)', JSON.stringify(dots));
+    // Gear tab stats (moved off Trail)
+    await page.click('#hub-tab-gear'); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => !!document.getElementById('stat-hp')), 'stats live on the Gear tab');
+    // Event track
+    await page.click('#hub-tab-trail'); await page.click('#ev-banner'); await page.waitForSelector('#event-track');
+    ok(await page.evaluate(() => document.querySelectorAll('#event-track .evt-m').length === 5), 'event track shows 5 milestones');
+    await page.click('#ev-close');
+    // Pass tab
+    await page.click('#hub-tab-pass'); await page.waitForTimeout(200);
+    const n0 = await page.evaluate(() => window.__dd.save.currency.nuggets);
+    await page.click('#pass-skip'); await page.waitForTimeout(100);
+    await page.click('#pass-premium'); await page.waitForTimeout(150);
+    const pt = await page.evaluate(() => ({ tier: document.getElementById('pass-tier').textContent, nug: window.__dd.save.currency.nuggets, prem: window.__dd.save.pass.premium, cells: document.querySelectorAll('#pass-track [id^="pass-f-"]').length, timer: /\d/.test(document.getElementById('pass-timer').textContent) }));
+    ok(/1/.test(pt.tier) && pt.prem && pt.nug === n0 - 25 - 300 && pt.cells === 30 && pt.timer, 'Pass tab: skip a tier (25), unlock premium (300), 30 tiers, season countdown', JSON.stringify(pt));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '62-pass.png') });
+    await page.click('#pass-claimall'); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => window.__dd.save.pass.free.includes(1) && window.__dd.save.pass.prem.includes(1)), 'CLAIM ALL takes tier 1 free + premium');
+    // Shop tab
+    await page.click('#hub-tab-shop'); await page.waitForTimeout(200);
+    const so = await page.evaluate(() => ({ was: !!document.querySelector('.shop-offer s, .shop-offer .so-was'), timer: /\d/.test(document.getElementById('offer-timer').textContent), seen: window.__dd.save.shop.seen, cards: ['horses', 'freeze', 'exchange', 'pass'].every((k) => !!document.getElementById('shop-' + k)) }));
+    ok(so.was && so.timer && so.seen && so.cards, 'Shop: limited offer with "was" price + countdown; refill, freeze, exchange, pass', JSON.stringify(so));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '63-shop.png') });
+    await page.click('#gift-claim'); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => !!document.getElementById('gift-timer') && !document.querySelector('#dot-shop')), 'claim the free gift: 4-hour countdown, Shop dot clears');
+    const fr = await page.evaluate(() => window.__dd.save.streak.freezes);
+    await page.click('#shop-freeze .px-btn'); await page.waitForTimeout(100);
+    ok(await page.evaluate((f) => window.__dd.save.streak.freezes === f + 1, fr), 'buy a Streak Freeze in the Shop');
+    // Trophies
+    await page.click('#hub-tab-trail'); await page.click('#hub-trophies'); await page.waitForTimeout(200);
+    const tro = await page.evaluate(() => ({ n: document.querySelectorAll('[id^="ach-row-"]').length, first: !!document.querySelector('#ach-first:not([disabled])') }));
+    ok(tro.n >= 15 && tro.first, 'Trophies: achievements list, FIRST BOUNTY claimable', JSON.stringify(tro));
+    const an = await page.evaluate(() => window.__dd.save.currency.nuggets);
+    await page.click('#ach-first'); await page.waitForTimeout(100);
+    ok(await page.evaluate((n) => window.__dd.save.currency.nuggets === n + 10, an), 'claim an achievement for nuggets');
+    await page.click('#tro-rec'); await page.waitForTimeout(100);
+    ok(await page.evaluate(() => /LONGEST STREAK/i.test(document.getElementById('records').textContent) && /FASTEST BOSS/i.test(document.getElementById('records').textContent)), 'Records: best bounty, most kills, fastest boss, longest streak');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '64-records.png') });
+    await page.click('#trophies-back'); await page.waitForTimeout(100);
+    // App badge: off by default, on from Settings
+    const b0 = await page.evaluate(() => window.__badge.filter((x) => x > 0).length);
+    await page.evaluate(() => { document.getElementById('hub-menu').click(); }); await page.click('#btn-settings'); await page.waitForTimeout(150);
+    await page.click('#set-badge button[data-v="true"]'); await page.waitForTimeout(200);
+    const bd = await page.evaluate(() => ({ on: window.__dd.save.settings.badge, last: window.__badge[window.__badge.length - 1] }));
+    ok(b0 === 0 && bd.on && bd.last > 0, 'app badge: off until turned on in Settings, then shows the claimable count', JSON.stringify({ b0, ...bd }));
+    await page.click('#settings-back').catch(() => page.keyboard.press('Escape')); await page.waitForTimeout(150);
+    // A run: streak + quests + pass on the results screen
+    await page.evaluate(() => window.__dd.openHub('trail')); await page.waitForTimeout(150);
+    await page.evaluate(() => { window.__dd.save.quests.daily[0] = { id: 'stage', t: 'stage', mode: 'max', n: 5, p: 0, claimed: false }; });
+    await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.bounty, null, { timeout: 5000 });
+    // walkable Saloon
+    await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForSelector('#saloon', { timeout: 6000 });
+    await page.evaluate(() => { const B = window.__dd.bounty; B.build.gold = 500; B.build.hp = 20; B.hud.render(); });
+    await page.waitForTimeout(300);
+    const sr = await page.evaluate(() => ({ mode: window.__dd.bounty.mode, room: !!window.__dd.bounty.room, station: !!document.getElementById('saloon-station'), canPause: window.__dd.bounty.canPause }));
+    ok(sr.mode === 'saloon' && sr.room && !sr.station && sr.canPause, 'Saloon is a room you walk around (no menu until you walk up to something)', JSON.stringify(sr));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '65-saloon-room.png') });
+    // walk with the touch joystick
+    const p0 = await page.evaluate(() => ({ ...window.__dd.bounty.room.p }));
+    const jb = await page.evaluate(() => { const L = window.__dd.bounty.layout, sc = window.__dd.state.scale; return { x: L.fixedBase.x * sc, y: L.fixedBase.y * sc, r: L.joyR * sc }; });
+    await touch(page, 'down', 21, jb.x, jb.y); await touch(page, 'move', 21, jb.x - jb.r, jb.y);
+    await page.waitForTimeout(500);
+    await touch(page, 'up', 21, jb.x - jb.r, jb.y);
+    const p1 = await page.evaluate(() => ({ ...window.__dd.bounty.room.p }));
+    ok(p1.x < p0.x - 15, 'joystick walks the cowboy around the Saloon', `${p0.x.toFixed(0)} -> ${p1.x.toFixed(0)}`);
+    for (const [id, check] of [['bar', '#sal-heal'], ['table', '#sal-mystery'], ['trader', '#sal-perk-0']]) {
+      await page.evaluate((id) => window.__dd.saloonGo(id), id); await page.waitForTimeout(200);
+      const st = await page.evaluate((c) => ({ open: !!document.getElementById('saloon-station'), btn: !!document.querySelector(c), ov: !!window.__dd.bounty.overlay, inp: window.__dd.bounty.input.enabled, pause: window.__dd.bounty.canPause }), check);
+      ok(st.open && st.btn && st.ov && !st.inp && !st.pause, `walk up to the ${id}: its menu pops up, movement stops`, JSON.stringify(st));
+      if (id === 'bar') {
+        const hp0 = await page.evaluate(() => window.__dd.bounty.build.hp);
+        await page.click('#sal-heal'); await page.waitForTimeout(100);
+        const hb = await page.evaluate(() => ({ hp: window.__dd.bounty.build.hp, hud: document.getElementById('sal-gold').textContent, gold: window.__dd.bounty.build.gold }));
+        ok(hb.hp > hp0 && hb.hud === '$' + hb.gold, 'bartender heals; the room HUD gold updates', JSON.stringify(hb));
+        if (shotsDir) await snap(page, { path: path.join(shotsDir, '66-saloon-bar.png') });
+      }
+      if (id === 'trader' && shotsDir) await snap(page, { path: path.join(shotsDir, '67-saloon-trader.png') });
+      await page.click('#sal-back'); await page.waitForTimeout(150);
+      const bk = await page.evaluate(() => ({ open: !!document.getElementById('saloon-station'), inp: window.__dd.bounty.input.enabled }));
+      ok(!bk.open && bk.inp, `BACK closes the ${id} menu and you can walk again`);
+      await page.waitForTimeout(150);
+      ok(await page.evaluate(() => !document.getElementById('saloon-station')), `standing still at the ${id} doesn't reopen it`);
+    }
+    await page.evaluate(() => window.__dd.saloonGo('door')); await page.waitForSelector('#sal-ride', { timeout: 2000 });
+    await page.click('#sal-back'); await page.waitForTimeout(100);
+    await page.evaluate(() => window.__dd.saloonGo('door')); await page.waitForSelector('#sal-ride', { timeout: 2000 });
+    await page.click('#sal-ride'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => window.__dd.bounty.index === 3 && !document.getElementById('saloon') && !window.__dd.bounty.room), 'walk out the batwing doors: RIDE ON to stage 4');
+    // win the bounty -> results
+    await page.evaluate(() => window.__dd.cheat({ stage: 4 })); await page.waitForFunction(() => window.__dd.run && window.__dd.run.boss, null, { timeout: 8000 });
+    await page.evaluate(() => { window.__dd.cheat({ god: true }); window.__dd.cheat({ boss: 0.004 }); });
+    await page.waitForSelector('#results', { timeout: 15000 });
+    await page.waitForTimeout(2600);
+    const rs = await page.evaluate(() => ({ live: !!document.getElementById('res-live'), quests: !!document.getElementById('res-quests'), streak: window.__dd.save.streak.n, last: window.__dd.last && window.__dd.last.live, burst: !!document.getElementById('streak-burst') }));
+    ok(rs.live && rs.quests && rs.streak === 1 && rs.last && rs.last.pass.gain > 0 && rs.last.event.gain > 0, 'results: pass XP bar, event points, quest progress, streak started', JSON.stringify({ ...rs, last: !!rs.last }));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '68-results-live.png') });
+    ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
   }
 
@@ -1286,6 +1598,27 @@ async function main() {
     ok(!(await page.$('#pause')), 'Esc resumes');
     const hint = await page.evaluate(() => window.__dd.run.input.lastKeyboard > 0);
     ok(hint, 'keyboard detected (hint switches to WASD text)');
+    // Saloon: walk to the bar with the keyboard, Esc backs out of its menu
+    await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForSelector('#saloon', { timeout: 6000 }); await page.waitForTimeout(200);
+    const hold = async (keys, ms) => { for (const k of keys) await page.keyboard.down(k); await page.waitForTimeout(ms); for (const k of keys) await page.keyboard.up(k); };
+    const walkTo = async (target) => {
+      for (let i = 0; i < 40; i++) {
+        const st = await page.evaluate((t) => { const R = window.__dd.bounty.room, g = R.g, p = R.p; const tx = (g.bar.x0 + g.bar.x1) / 2 + 10; return { open: !!document.getElementById('saloon-station'), dx: tx - p.x, dy: g.floorTop + 4 - p.y, tableBlock: Math.abs(p.x - g.table.x) < g.table.rx + 16 && p.y > g.table.y - 6 }; }, target);
+        if (st.open) return true;
+        const keys = [];
+        if (Math.abs(st.dx) > 4) keys.push(st.dx < 0 ? 'ArrowLeft' : 'ArrowRight');
+        if (st.dy < -2 && Math.abs(st.dx) < 20 && !st.tableBlock) keys.push('ArrowUp'); // along the floor first, then up to the bar (not past the trader)
+        await hold(keys, 120);
+      }
+      return false;
+    };
+    ok(await walkTo('bar') && await page.evaluate(() => !!document.querySelector('#saloon-station.station-bar')), 'desktop: walk up to the bar with the arrow keys and its menu opens');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '21-desktop-saloon.png') });
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => !document.getElementById('saloon-station') && !document.getElementById('pause') && window.__dd.bounty.input.enabled), 'Esc closes the station menu (not the pause menu)');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    ok(!!(await page.$('#pause')), 'Esc pauses inside the Saloon');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
     ok(errs.length === 0, 'no errors', errs.join('\n'));
     await ctx.close();
   }

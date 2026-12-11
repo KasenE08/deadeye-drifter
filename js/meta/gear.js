@@ -73,6 +73,7 @@ export function bankRun(s, gear, loot, now = Date.now()) {
   const out = { added: 0, overflow: [], overflowGold: 0, newUniques: [] };
   for (const it of loot || []) {
     it.isNew = true;
+    if (s.records) s.records.bestRarity = Math.max(s.records.bestRarity || 0, it.rarity || 0);
     if (it.uniq && !s.codex.found[it.uniq]) { s.codex.found[it.uniq] = now; out.newUniques.push(it.uniq); }
     s.gear.bag.push(it);
     out.added++;

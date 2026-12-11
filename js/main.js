@@ -20,6 +20,8 @@ import { SNAPSHOT_VERSION } from './run/bounty.js';
 import * as Eco from './meta/economy.js';
 import { runRankXp, SALOON } from './data/economy.js';
 import { openNoHorses, openAway } from './ui/ecoui.js';
+import * as LO from './meta/liveops.js';
+import { streakCelebrate, updateBadge } from './ui/liveui.js';
 
 const BASE_H = 180;
 const state = {
@@ -54,6 +56,7 @@ function boot() {
     setTimeout(() => toast(`Updated to v${APP_VERSION}`), 600);
   }
   state.save.lastSeenVersion = APP_VERSION;
+  liveRollover(900);
   persist();
 
   initScreens({ get save() { return state.save; }, persist, applySettings, setSave });
@@ -79,7 +82,7 @@ function boot() {
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); persist(); if (canPause()) pause(); }
-    else if (hiddenAt) { maybeAwayPopup(Date.now() - hiddenAt); hiddenAt = 0; refreshHub(); }
+    else if (hiddenAt) { maybeAwayPopup(Date.now() - hiddenAt); hiddenAt = 0; if (!state.inRun) { liveRollover(300); persist(); } refreshHub(); }
     state.last = 0;
   });
   window.addEventListener('pagehide', persist);
@@ -130,13 +133,24 @@ function boot() {
       persist(); refreshHub(); return out;
     },
     makeItem: (o) => makeItem(Math.random, o),
-    Gear, Eco, openHub, openCodex, rideOut, awayPopup: (ms) => maybeAwayPopup(ms),
+    /** Saloon room: stand next to a station (bag / bar / table / trader / door); its menu opens on the next frame. */
+    saloonGo(id) { const B = state.run; if (B && B.room) B.room.walkTo(id); return !!(B && B.room); },
+    Gear, Eco, LO, liveRollover, openHub, openCodex, rideOut, awayPopup: (ms) => maybeAwayPopup(ms),
   };
 
 
   // A brand-new save drops straight into the first run.
   if (!state.save.tutorial.firstRunDone) rideOut({ resume: !!state.save.run });
   else maybeAwayPopup(Date.now() - (bootAwayFrom || Date.now()));
+}
+
+/** Day rollover: streak freezes used / streak lost / season ended get a toast. */
+function liveRollover(delay = 0) {
+  const notes = LO.rollover(state.save);
+  const msgs = notes.map((n) => n.type === 'freeze' ? `Streak Freeze used: your ${n.n}-day streak is safe` : n.type === 'streakLost' ? `Your ${n.n}-day streak burned out. Start a new one today!` : n.type === 'seasonEnd' ? `Season ${n.season} ended: ${n.got.n} unclaimed Pass rewards added` : null).filter(Boolean);
+  msgs.forEach((m, i) => setTimeout(() => toast(m, 3200), delay + i * 3400));
+  updateBadge(state.save);
+  return notes;
 }
 
 /** "While you were away" — Saloon earnings after being gone a while (not mid-run). */
@@ -158,7 +172,7 @@ function rideOut({ resume = false, bounty = null } = {}) {
     onRide: () => rideOut({ bounty }),
   });
 }
-function closeOverlaysForCheat(B) { for (const id of ['perk-pick', 'revive', 'saloon', 'saddlebag']) document.getElementById(id)?.remove(); B.overlay = null; B.revive = null; }
+function closeOverlaysForCheat(B) { for (const id of ['perk-pick', 'revive', 'saloon', 'saloon-station', 'saddlebag']) document.getElementById(id)?.remove(); B.overlay = null; B.revive = null; }
 
 function refreshTitle() {
   const s = state.save;
@@ -212,17 +226,18 @@ function layoutRun() {
 /* ---------------- run lifecycle ---------------- */
 function startRun({ resume = false, bounty = null } = {}) {
   document.getElementById('results')?.remove();
-  for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new', 'hub', 'codex']) document.getElementById(id)?.remove();
+  for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new', 'hub', 'codex', 'calendar', 'event-track', 'streak-info', 'trophies']) document.getElementById(id)?.remove();
   state.inRun = true; state.paused = false;
   document.body.classList.add('in-run');
   const s = state.save;
   const firstRun = !s.tutorial.firstRunDone;
   const snapshot = resume && s.run && s.run.v >= 1 && s.run.v <= SNAPSHOT_VERSION ? s.run : null;
   const B = Math.max(1, Math.min(s.progress.bounty, bounty || s.progress.bounty));
+  const ev = LO.eventMods();
   state.run = new Bounty({
     settings: s.settings, firstRun, bounty: B, snapshot,
     gear: s.gear.equipped, lootBoost: s.records.totalRuns < DROPS.firstRuns,
-    meta: Eco.metaStats(s), headStart: Eco.headStart(s),
+    meta: Eco.metaStats(s).concat(ev.luck ? [{ k: 'luck', v: ev.luck }] : []), headStart: Eco.headStart(s), event: ev,
     hooks: {
       onEnd,
       nuggets: () => state.save.currency.nuggets,
@@ -257,12 +272,15 @@ function onEnd(sum) {
   s.currency.nuggets += sum.nuggets || 0;
   const rank = Eco.addRankXp(s, runRankXp(sum));
   const bank = Gear.bankRun(s, sum.gear, sum.loot);
+  const live = sum.outcome === 'quit' && sum.stagesCleared === 0 && sum.kills === 0 ? null : LO.onRunEnd(s, sum);
   s.tutorial.firstRunDone = true;
   s.run = null;
   persist();
-  state.lastResults = { ...sum, bank, rank };
+  state.lastResults = { ...sum, bank, rank, live };
+  updateBadge(s);
   playMusic(sum.outcome === 'win' ? 'saloon' : 'title');
-  openResults(sum, { gold: s.currency.gold, nuggets: s.currency.nuggets, newBestKills, fastestBoss, bank, rank }, {
+  if (live) setTimeout(() => streakCelebrate(s, live.streak.milestones), 1400);
+  openResults(sum, { gold: s.currency.gold, nuggets: s.currency.nuggets, newBestKills, fastestBoss, bank, rank, live, save: s }, {
     onAgain: () => { if (!flushAfterRun()) { toTitle(); openHub('trail'); rideOut({ bounty: sum.outcome === 'win' ? s.progress.bounty : sum.bounty }); } },
     onMenu: () => { toTitle(); if (!flushAfterRun()) openHub(); },
   });

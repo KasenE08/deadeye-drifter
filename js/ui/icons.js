@@ -109,7 +109,123 @@ export const CRATE = [
 // Dusty (gold) crate: same box, no poster, rope instead of iron.
 export const DUSTY_CRATE = CRATE.map((r, i) => (i >= 6 && i <= 14 ? r.replace(/[Lkcfy]/g, 'W') : r).replace(/m/g, 't'));
 
-const ICON_ROWS = { nugget: NUGGET, horse: HORSE_ICON, star: STAR, bag: BAG, vault: VAULT, badge: BADGE, mug: MUG, crate: CRATE, dusty: DUSTY_CRATE };
+export const COINS = [
+  '....yyyy....',
+  '...yYYyyy...',
+  '...yyyyyya..',
+  '....aaaaa...',
+  '.yyyy.yyyy..',
+  'yYYyyyYYyyy.',
+  'yyyyyayyyyya',
+  '.aaaaa.aaaa.',
+];
+export const FLAME = [
+  '....F.....',
+  '....FF....',
+  '...FFF....',
+  '...FYF..F.',
+  '..FFYFF.F.',
+  '..FYYYFFF.',
+  '.FFYYYYFF.',
+  '.FRYYYYRF.',
+  '.RRYYYYRR.',
+  '.RRRYYRRR.',
+  '..RRRRRR..',
+  '...RRRR...',
+];
+export const GIFT = [
+  '...RR..RR...',
+  '..R..RR..R..',
+  '...RRRRRR...',
+  'pppppRRppppp',
+  'pPPPPRRPPPPp',
+  'pppppRRppppp',
+  '.pPPPRRPPPp.',
+  '.pPPPRRPPPp.',
+  '.pPPPRRPPPp.',
+  '.pPPPRRPPPp.',
+  '.pppppppppp.',
+];
+export const TICKET = [
+  '.uuuuuuuuuuuu.',
+  'uuuuuukuuuuuuu',
+  'uuRRuukuuyyuuu',
+  'uRRRRuuuyyyyuu',
+  '.uRRuukuuyyuu.',
+  '.uRRuuuuuyyuu.',
+  'uRRRRukuyyyyuu',
+  'uuRRuuuuuyyuuu',
+  'uuuuuukuuuuuuu',
+  '.uuuuuuuuuuuu.',
+];
+export const TROPHY = [
+  '.yyyyyyyyyy.',
+  'yyYYyyyyyyyy',
+  'y.yYyyyyyy.y',
+  'y.yYyyyyyy.y',
+  '.yyYyyyyyyy.',
+  '..yyyyyyyy..',
+  '...yyyyyy...',
+  '....yyyy....',
+  '.....yy.....',
+  '....yyyy....',
+  '...XXXXXX...',
+  '...XXXXXX...',
+];
+export const SCROLL = [
+  '.WWWWWWWWWW.',
+  'WLLLLLLLLLLW',
+  '.WLLLLLLLLW.',
+  '..LkkkkkkL..',
+  '..LLLLLLLL..',
+  '..LkkkkkLL..',
+  '..LLLLLLLL..',
+  '..LkkkkkkL..',
+  '..LLLLLLLL..',
+  '.WLLLLLLLLW.',
+  'WLLLLLLLLLLW',
+  '.WWWWWWWWWW.',
+];
+export const CALENDAR = [
+  '..k......k..',
+  'RRkRRRRRRkRR',
+  'RRRRRRRRRRRR',
+  'LLLLLLLLLLLL',
+  'LkLLkLLkLLkL',
+  'LLLLLLLLLLLL',
+  'LkLLkLLkLLkL',
+  'LLLLLLLLLLLL',
+  'LkLLkLLRRLkL',
+  'LLLLLLLRRLLL',
+  'LLLLLLLLLLLL',
+  'mmmmmmmmmmmm',
+];
+export const FREEZE = [
+  '.....C.....',
+  '..C..C..C..',
+  '...C.C.C...',
+  '....CzC....',
+  '.CCCzzzCCC.',
+  '....CzC....',
+  '...C.C.C...',
+  '..C..C..C..',
+  '.....C.....',
+];
+export const CHEST = [
+  '..XXXXXXXXXX..',
+  '.XWWWWWWWWWWX.',
+  'XWWWWWWWWWWWWX',
+  'XmmmmmmmmmmmmX',
+  'XWWWWWyyWWWWWX',
+  'XWWWWWyYWWWWWX',
+  'XmmmmmmmmmmmmX',
+  'XWWWWWWWWWWWWX',
+  'XWWWWWWWWWWWWX',
+  'XXXXXXXXXXXXXX',
+];
+
+const ICON_ROWS = { nugget: NUGGET, horse: HORSE_ICON, star: STAR, bag: BAG, vault: VAULT, badge: BADGE, mug: MUG, crate: CRATE, dusty: DUSTY_CRATE,
+  coins: COINS, flame: FLAME, gift: GIFT, ticket: TICKET, trophy: TROPHY, scroll: SCROLL, calendar: CALENDAR, freeze: FREEZE, chest: CHEST };
 
 export function rowsFor(name) { return ICON_ROWS[name] || PERK_ICONS[name] || STAR; }
 export function iconSprite(name) { return buildSprite(rowsFor(name), ART, { key: 'ui-ic-' + name }); }

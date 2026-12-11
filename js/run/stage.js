@@ -15,6 +15,7 @@ import { sfx } from '../engine/audio.js';
 import { groundTexture, GROUND } from './world.js';
 import { updateEnemy, updateBoss, bossIntro } from './ai.js';
 import { RENDER } from './render.js';
+const NO_EVENT = {};
 
 export class Pool {
   constructor(cap, make) { this.items = Array.from({ length: cap }, make); this.n = 0; }
@@ -112,6 +113,7 @@ export class Stage {
     if (this.isBoss) bossIntro(this, o.boss);
   }
 
+  get ev() { return this.b.event || NO_EVENT; }
   refreshStats() {
     this.S = computeStats(this.b.perks, this.b.gear, this.b.meta);
     if (this.p) this.p.ammo = Math.min(this.p.ammo, this.S.cylinder);
@@ -646,6 +648,8 @@ export class Stage {
     const d = e.def, b = this.b;
     if (e.boss) return this.bossDown(e);
     b.kills++; this.stageKills++;
+    if (!b.killsBy) b.killsBy = {};
+    b.killsBy[e.type] = (b.killsBy[e.type] || 0) + 1;
     sfx('kill');
     this.shakeBy(e.elite ? 3 : e.type === 'snake' ? 2 : 1.1);
     const hs = e.elite ? 0.09 : d.hitstop;
@@ -674,10 +678,10 @@ export class Stage {
       const n = ELITE.coins[0] + Math.floor(this.r() * (ELITE.coins[1] - ELITE.coins[0]));
       for (let i = 0; i < n; i++) this.drop('coin', e.x, y0, 1 + (this.r() < 0.35 ? 1 : 0));
       sfx('jackpot');
-      if (e.announced || this.r() < DROPS.eliteRandom) this.dropItem(e.x, y0, { floor: DROPS.eliteFloor });
+      if (e.announced || this.r() < DROPS.eliteRandom * (this.ev.loot || 1)) this.dropItem(e.x, y0, { floor: DROPS.eliteFloor });
       return;
     }
-    if (this.r() < (this.o.lootBoost ? DROPS.normalFirstRuns : DROPS.normal) * (1 + 0.05 * this.S.luck)) this.dropItem(e.x, y0);
+    if (this.r() < (this.o.lootBoost ? DROPS.normalFirstRuns : DROPS.normal) * (1 + 0.05 * this.S.luck) * (this.ev.loot || 1)) this.dropItem(e.x, y0);
     const chance = d.coin * (this.o.firstRun ? 1.25 : 1) * (1 + 0.06 * this.S.luck);
     if (this.r() < chance) {
       const n = 1 + (this.r() < 0.3 ? 1 : 0) + (e.type === 'snake' || e.type === 'dan' ? 1 : 0);
@@ -692,7 +696,7 @@ export class Stage {
   }
 
   addGold(v) {
-    const g = v * this.scale.gold * this.S.goldMult + this.goldFrac;
+    const g = v * this.scale.gold * this.S.goldMult * (this.ev.gold || 1) + this.goldFrac;
     const whole = Math.floor(g); this.goldFrac = g - whole;
     this.b.gold += whole;
   }
@@ -851,15 +855,17 @@ export class Stage {
     const a = this.r() * 6.28;
     for (let i = 0; i < group; i++) {
       const type = this.pickType(elapsed);
-      const elite = S.eliteChance && this.r() < S.eliteChance && type !== 'vulture';
+      const ec = (S.eliteChance || 0) * (this.ev.elite || 1) + (this.ev.eliteAdd || 0);
+      const elite = ec > 0 && this.r() < ec && type !== 'vulture';
       this.spawn(type, a + (this.r() - 0.5) * 1.2, { elite });
     }
   }
   pickType(elapsed) {
     const pool = this.def.pool.filter(([t, , from]) => this.B >= from && !(t === 'snake' && this.def.snakeFrom && elapsed < this.def.snakeFrom));
-    let tot = 0; for (const [, w] of pool) tot += w;
+    const wt = (t, w) => (t === 'snake' ? w * (this.ev.snake || 1) : w);
+    let tot = 0; for (const [t, w] of pool) tot += wt(t, w);
     let x = this.r() * tot;
-    for (const [t, w] of pool) { x -= w; if (x < 0) return t; }
+    for (const [t, w] of pool) { x -= wt(t, w); if (x < 0) return t; }
     return 'coyote';
   }
   hasType(t) { for (let i = 0; i < this.enemies.n; i++) if (this.enemies.items[i].type === t && this.enemies.items[i].hp > 0) return true; return false; }

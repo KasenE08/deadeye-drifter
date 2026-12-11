@@ -1,7 +1,7 @@
-// The hub (after PLAY): top bar (rank, gold, nuggets, horses) + side tabs.
-// TRAIL (ride out / continue, bounty select, Saloon till), GEAR (paper doll,
-// saddlebag), UPGRADES (+ Legend), CRATES. Pass / Shop stay locked until
-// Phase 6. Also the Unique Codex screen.
+// The hub (after PLAY): top bar (rank, gold, nuggets, horses, streak) + side tabs.
+// TRAIL (ride out / continue, bounty select, Saloon till, event, quests), GEAR
+// (paper doll, saddlebag), UPGRADES (+ Legend), CRATES, PASS, SHOP. Red dots on
+// tabs with something to claim. Also the Unique Codex screen.
 import { el } from './dom.js';
 import { screen, confirmBox } from './screens.js';
 import { sfx } from '../engine/audio.js';
@@ -16,6 +16,10 @@ import * as Eco from '../meta/economy.js';
 import { rankXpNeeded } from '../data/economy.js';
 import { upgradesTab, cratesTab, walletBar, tickHubTimers, fmtGold } from './ecoui.js';
 import { icon, horseIcon } from './icons.js';
+import * as LO from '../meta/liveops.js';
+import { dayNum } from '../data/liveops.js';
+import { trailLive, passTab, shopTab, streakChip, openStreakInfo, openCalendar, updateBadge, fmtLong } from './liveui.js';
+import { fmtTime } from './ecoui.js';
 
 let app = null;
 let tab = 'trail';
@@ -23,11 +27,13 @@ let sel = null;          // {from:'bag', id} | {from:'eq', slot}
 let sortBy = 'rarity';   // rarity | slot
 let pickB = null;        // bounty chosen on the Trail tab (null = newest)
 let timerIv = 0;
+let lastDay = null;      // day the hub last rolled over (midnight check)
+let calShownDay = null;  // the calendar pops up once a day
 
 export function initHub(a) { app = a; }
 
 const TABS = [
-  ['trail', 'TRAIL'], ['gear', 'GEAR'], ['upgrades', 'UPGRADES'], ['crates', 'CRATES'], ['pass', 'PASS', true], ['shop', 'SHOP', true],
+  ['trail', 'TRAIL'], ['gear', 'GEAR'], ['upgrades', 'UPGRADES'], ['crates', 'CRATES'], ['pass', 'PASS'], ['shop', 'SHOP'],
 ];
 
 export function openHub(which) {
@@ -35,18 +41,47 @@ export function openHub(which) {
   document.getElementById('hub')?.remove();
   const node = el('div', { class: 'screen hub', id: 'hub' });
   document.body.appendChild(node);
+  LO.rollover(app.save); lastDay = dayNum(Date.now());
   renderHub();
   clearInterval(timerIv);
-  timerIv = setInterval(() => { if (!document.getElementById('hub')) { clearInterval(timerIv); return; } if (tickHubTimers(app)) renderHub(); }, 1000);
+  timerIv = setInterval(() => { if (!document.getElementById('hub')) { clearInterval(timerIv); return; } if (tickHubTimers(app) || tickLive()) renderHub(); }, 1000);
+  maybeCalendar();
   return node;
 }
 export function closeHub() { clearInterval(timerIv); document.getElementById('hub')?.remove(); }
 export function refreshHub() { if (document.getElementById('hub')) renderHub(); }
 
+/** Pop the daily calendar once a day when there's a reward waiting. */
+function maybeCalendar() {
+  // wait a beat: the hub is also opened for a moment on the way into a new run
+  setTimeout(() => { if (document.getElementById('hub') && !document.body.classList.contains('in-run')) showCalendarIfDue(); }, 120);
+}
+function showCalendarIfDue() {
+  const s = app.save, today = dayNum(Date.now());
+  if (calShownDay === today || !s.tutorial.firstRunDone || !LO.loginStatus(s).canClaim || document.querySelector('.modal-back')) return;
+  calShownDay = today;
+  openCalendar(app, renderHub);
+}
+/** Every second: midnight rollover, offer/gift timers, countdown labels. Returns true to re-render. */
+function tickLive() {
+  const s = app.save, now = Date.now(), today = dayNum(now);
+  if (today !== lastDay) { lastDay = today; LO.rollover(s, now); app.persist(); maybeCalendar(); return true; }
+  if (s.shop.slot !== LO.offerSlot(now)) { LO.ensureShop(s, now); return true; }
+  const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
+  set('ev-timer', 'ENDS IN ' + fmtLong(LO.eventEndsIn(now)));
+  set('q-timer', 'NEW IN ' + fmtLong(LO.questsResetIn(now)));
+  set('pass-timer', 'ENDS IN ' + fmtLong(LO.seasonEndsIn(now)));
+  const o = document.getElementById('offer-timer'); if (o) o.textContent = 'NEW OFFER IN ' + fmtTime((s.shop.slot + 1) * 6 * 3600e3 - now);
+  const g = document.getElementById('gift-timer'); if (g) { const left = LO.giftIn(s, now); if (!left) return true; g.textContent = fmtTime(left); }
+  return false;
+}
+
 function renderHub() {
   const node = document.getElementById('hub'); if (!node) return;
   const s = app.save;
-  const newN = Gear.newCount(s);
+  const newN = Gear.newCount(s), C = LO.claimables(s);
+  updateBadge(s);
+  const dots = { gear: newN, trail: C.trail, pass: C.pass, shop: C.shop };
   node.replaceChildren(el('div', { class: 'hub-shell' }, [
     el('div', { class: 'hub-top' }, [
       el('div', { class: 'hub-rank', id: 'hub-rank' }, [icon('badge', 2), el('div', {}, [
@@ -54,14 +89,15 @@ function renderHub() {
         el('div', { class: 'xp-bar hr-bar' }, [el('i', { style: { width: Math.min(100, s.profile.rankXp / rankXpNeeded(s.profile.rank) * 100) + '%' } })]),
       ])]),
       walletBar(app),
+      streakChip(app, () => { sfx('click'); openStreakInfo(app); }),
       el('button', { class: 'px-btn small-btn', id: 'hub-menu', onClick: () => { sfx('back'); closeHub(); app.toTitle(); } }, 'MENU'),
     ]),
     el('div', { class: 'hub-main' }, [
       el('nav', { class: 'hub-tabs' }, TABS.map(([id, label, locked]) => el('button', {
         class: 'hub-tab' + (tab === id ? ' on' : '') + (locked ? ' locked' : ''), id: 'hub-tab-' + id,
         onClick: () => { if (locked) { sfx('deny'); return; } sfx('click'); tab = id; sel = null; renderHub(); },
-      }, [el('span', {}, label), locked ? el('small', {}, 'SOON') : null, id === 'gear' && newN ? el('i', { class: 'tab-dot' }, String(newN)) : null]))),
-      el('div', { class: 'px-panel hub-content', id: 'hub-content' }, tab === 'gear' ? gearTab() : tab === 'upgrades' ? upgradesTab(app, renderHub) : tab === 'crates' ? cratesTab(app, renderHub) : trailTab()),
+      }, [el('span', {}, label), locked ? el('small', {}, 'SOON') : null, dots[id] ? el('i', { class: 'tab-dot', id: 'dot-' + id }, String(dots[id])) : null]))),
+      el('div', { class: 'px-panel hub-content', id: 'hub-content' }, tab === 'gear' ? gearTab() : tab === 'upgrades' ? upgradesTab(app, renderHub) : tab === 'crates' ? cratesTab(app, renderHub) : tab === 'pass' ? passTab(app, renderHub) : tab === 'shop' ? shopTab(app, renderHub) : trailTab()),
     ]),
   ]));
 }
@@ -72,7 +108,6 @@ function trailTab() {
   if (pickB == null || pickB > top) pickB = top;
   const B = run ? run.B : pickB, sc = bountyScale(B);
   const boss = BOSSES[bossFor(B)];
-  const S = computeStats([], s.gear.equipped, Eco.metaStats(s));
   const pick = (d) => { sfx('click'); pickB = Math.max(1, Math.min(top, pickB + d)); renderHub(); };
   const sal = Eco.saloonAccrued(s), cap = Eco.saloonCap(s);
   const left = el('div', { class: 'trail-card' }, [
@@ -101,11 +136,7 @@ function trailTab() {
       sfx('jackpot'); app.persist(); renderHub();
     } }, 'COLLECT')]),
   ]);
-  const right = el('div', { class: 'trail-side' }, [
-    el('div', { class: 'doll-mini' }, [cowboyCanvas(s.gear.equipped, 4)]),
-    el('div', { class: 'kv small-kv' }, statKV(S)),
-    el('button', { class: 'px-btn small-btn', id: 'hub-codex', onClick: () => { sfx('click'); openCodex(); } }, `CODEX ${Gear.codexCount(s)}/${UNIQUES.length}`),
-  ]);
+  const right = trailLive(app, renderHub, { openCodex });
   return el('div', { class: 'trail-tab' }, [left, right]);
 }
 
