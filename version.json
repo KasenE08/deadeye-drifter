@@ -1,7 +1,14 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "1.0.5",
+      "date": "2026-12-11",
+      "notes": [
+        "Golden Bandit marker: a gold arrow points to him when he's off-screen and bounces over his head when he's on-screen. Black Bart and the Undertaker have less HP (about -22% and -28%), so all three bosses take a similar time to beat."
+      ]
+    },
     {
       "version": "1.0.4",
       "date": "2026-12-11",
