@@ -142,13 +142,11 @@ function boot() {
   };
 
 
-  // Launch loading screen, then: a brand-new save drops straight into the first run.
-  showLoading({ kind: 'launch' }, () => {
-    liveRollover(500); persist();
-    if (updatedFrom) setTimeout(() => toast(`Updated to v${APP_VERSION}`), 300);
-    if (!state.save.tutorial.firstRunDone) rideOut({ resume: !!state.save.run });
-    else maybeAwayPopup(Date.now() - (bootAwayFrom || Date.now()));
-  });
+  // No loading screen on launch: a brand-new save drops straight into the first run.
+  liveRollover(500); persist();
+  if (updatedFrom) setTimeout(() => toast(`Updated to v${APP_VERSION}`), 300);
+  if (!state.save.tutorial.firstRunDone) rideOut({ resume: !!state.save.run });
+  else maybeAwayPopup(Date.now() - (bootAwayFrom || Date.now()));
 }
 
 /** Day rollover: streak freezes used / streak lost / season ended get a toast. */

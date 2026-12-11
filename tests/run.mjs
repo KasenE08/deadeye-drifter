@@ -1502,38 +1502,48 @@ async function main() {
     await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 7, tutorial: { firstRunDone: true }, currency: { gold: 9000, nuggets: 300 }, progress: { bounty: 9 }, records: { totalRuns: 20, bestBounty: 8, bountiesWon: 8 } }));`);
     const page = await ctx.newPage();
     const errs = watch(page, 'load');
-    // progress curve: monotonic, full before the end, 2.5-7s
+    // progress curve: monotonic, full before the end, 2.5-7s; bullet landing schedule built on it
     await page.goto(BASE);
     const cv = await page.evaluate(async () => {
       const L = await import('/js/ui/loading.js');
-      let mono = true, fullEarly = true, stall = 0;
+      let mono = true, fullEarly = true, stall = 0, sched = true, stallGap = 0, bad = '';
       for (let k = 0; k < 200; k++) {
         const D = 2.5 + Math.random() * 4.5, f = L.progressCurve(D); let prev = 0, flat = 0;
         for (let t = 0; t <= D; t += 0.02) { const p = f(t); if (p < prev - 1e-9) mono = false; if (p - prev < 0.0005 && p < 1) flat++; prev = p; }
         if (f(D * 0.95) !== 1 || f(0) !== 0) fullEarly = false;
         if (flat > 15) stall++;
+        const ls = L.landSchedule(D);
+        const ok = ls.length === 12 && ls[0] >= L.FLIGHT - 1e-9 && ls[11] <= D - 0.1 && ls[11] >= D - 0.3 && ls.every((x, i) => i === 0 || x >= ls[i - 1] - 1e-9);
+        if (!ok && !bad) bad = JSON.stringify({ D, ls });
+        sched = sched && ok;
+        if (ls.some((x, i) => i > 0 && x - ls[i - 1] > 0.45)) stallGap++;
       }
-      return { mono, fullEarly, stall, tips: L.TIPS.length };
+      return { mono, fullEarly, stall, sched, stallGap, bad, flight: L.FLIGHT, tips: L.TIPS.length };
     });
     ok(cv.mono && cv.fullEarly, 'loading bar only moves forward and fills before the screen ends');
     ok(cv.stall > 40, 'the bar sometimes stalls, like a real load', String(cv.stall));
-    await page.waitForFunction(() => window.__dd && !window.__dd.loading(), null, { timeout: 9000 });
-    // 1: app launch
+    ok(cv.sched, 'bullets: 12 landings in order, none before one flight time, the last seats just before the load ends', cv.bad);
+    ok(cv.stallGap > 40, 'bullet pace has stalls too', String(cv.stallGap));
+    // 1: app launch: no loading screen any more
     await page.goto(BASE); await page.waitForTimeout(700);
-    const l1 = await page.evaluate(() => ({ st: window.__dd.loading(), cover: !!document.getElementById('boot-cover'), logo: !!document.querySelector('#loading .ld-logo'), titleHidden: document.getElementById('loading').getBoundingClientRect().width >= window.innerWidth }));
-    ok(l1.st && l1.st.kind === 'launch' && l1.st.D >= 2.5 && l1.st.D <= 7 && l1.logo && !l1.cover && l1.titleHidden, 'app launch: loading screen (logo, 2.5-7s) covers the title', JSON.stringify(l1));
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '80-loading-launch.png') });
-    await page.mouse.click(426, 200); await page.mouse.click(426, 200); await page.keyboard.press('Escape'); await page.keyboard.press('Enter');
-    ok(await page.evaluate(() => !!window.__dd.loading()), "can't tap or key past it");
-    const tl = [];
-    for (let i = 0; i < 40 && (await page.evaluate(() => !!window.__dd.loading())); i++) { tl.push(await page.evaluate(() => window.__dd.loading().bullets)); await page.waitForTimeout(250); }
-    ok(tl.length >= 8 && tl.every((x, i) => i === 0 || x >= tl[i - 1]) && Math.max(...tl) >= 11, 'bullet belt fills one cartridge at a time', tl.join(','));
-    await page.waitForTimeout(500);
-    ok(await page.evaluate(() => !document.getElementById('loading') && getComputedStyle(document.getElementById('title')).display !== 'none'), 'launch loading ends on the title screen');
+    const l1 = await page.evaluate(() => ({ st: window.__dd.loading(), el: !!document.getElementById('loading'), title: getComputedStyle(document.getElementById('title')).display !== 'none' }));
+    ok(!l1.st && !l1.el && l1.title, 'app launch: no loading screen, straight to the title', JSON.stringify(l1));
     // 5: title -> hub
     await page.click('#btn-play'); await page.waitForTimeout(300);
-    const l5 = await page.evaluate(() => ({ st: window.__dd.loading(), hub: !!document.getElementById('hub') }));
-    ok(l5.st && l5.st.kind === 'menu' && !l5.hub, 'PLAY: loading screen first, then the hub', JSON.stringify(l5));
+    const l5 = await page.evaluate(() => ({ st: window.__dd.loading(), hub: !!document.getElementById('hub'), logo: !!document.querySelector('#loading .ld-logo'), cover: document.getElementById('loading').getBoundingClientRect().width >= window.innerWidth }));
+    ok(l5.st && l5.st.kind === 'menu' && l5.st.D >= 2.5 && l5.st.D <= 7 && l5.logo && l5.cover && !l5.hub, 'PLAY: loading screen (logo, 2.5-7s) first, then the hub', JSON.stringify(l5));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '80-loading-menu.png') });
+    await page.mouse.click(426, 200); await page.mouse.click(426, 200); await page.keyboard.press('Escape'); await page.keyboard.press('Enter');
+    ok(await page.evaluate(() => !!window.__dd.loading()), "can't tap or key past it");
+    // sample the belt: a bullet is only in the air during its last FLIGHT seconds, and all 12 are in when the load ends
+    const tl = []; let flightOk = true, last = null;
+    for (let i = 0; i < 120; i++) {
+      const s = await page.evaluate(() => { const st = window.__dd.loading(); return st && { b: st.bullets, air: st.air, land: st.land }; });
+      if (!s) break;
+      tl.push(s.b); last = s; if (s.air > s.land.length - s.b) flightOk = false;
+      await page.waitForTimeout(60);
+    }
+    ok(tl.length >= 20 && tl.every((x, i) => i === 0 || x >= tl[i - 1]) && last && last.b === 12 && flightOk, 'bullet belt fills one cartridge at a time; all 12 are in by the time it loads', tl.join(','));
     await page.waitForFunction(() => !window.__dd.loading() && document.getElementById('hub'), null, { timeout: 9000 });
     // 8: Ride Into Legend
     await page.click('#hub-tab-upgrades'); await page.click('#up-view-legend'); await page.click('#btn-legend'); await page.click('#legend-confirm-yes'); await page.click('#legend-confirm2-yes'); await page.waitForTimeout(300);
@@ -1683,11 +1693,14 @@ async function main() {
     const hold = async (keys, ms) => { for (const k of keys) await page.keyboard.down(k); await page.waitForTimeout(ms); for (const k of keys) await page.keyboard.up(k); };
     const walkTo = async (target) => {
       for (let i = 0; i < 40; i++) {
-        const st = await page.evaluate((t) => { const R = window.__dd.bounty.room, g = R.g, p = R.p; const tx = (g.bar.x0 + g.bar.x1) / 2 + 10; return { open: !!document.getElementById('saloon-station'), dx: tx - p.x, dy: g.floorTop + 4 - p.y, tableBlock: Math.abs(p.x - g.table.x) < g.table.rx + 16 && p.y > g.table.y - 6 }; }, target);
+        const st = await page.evaluate((t) => { const R = window.__dd.bounty.room, g = R.g, p = R.p; const tx = (g.bar.x0 + g.bar.x1) / 2 + 10; return { open: !!document.getElementById('saloon-station'), dx: tx - p.x, dy: g.floorTop + 4 - p.y, tableBlock: Math.abs(p.x - g.table.x) < g.table.rx + 16 && p.y > g.table.y - 6, leftOfTable: p.x < g.table.x }; }, target);
         if (st.open) return true;
         const keys = [];
         if (Math.abs(st.dx) > 4) keys.push(st.dx < 0 ? 'ArrowLeft' : 'ArrowRight');
-        if (st.dy < -2 && Math.abs(st.dx) < 20 && !st.tableBlock) keys.push('ArrowUp'); // along the floor first, then up to the bar (not past the trader)
+        if (st.dy < -2 && Math.abs(st.dx) < 20) { // along the floor first, then up to the bar (not past the trader)
+          if (!st.tableBlock) keys.push('ArrowUp');
+          else if (!keys.length) keys.push(st.leftOfTable ? 'ArrowLeft' : 'ArrowRight'); // step out from under the card table
+        }
         await hold(keys, 120);
       }
       return false;

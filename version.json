@@ -1,7 +1,14 @@
 {
-  "version": "0.7.0",
+  "version": "0.7.1",
   "date": "2026-12-11",
   "changelog": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-11",
+      "notes": [
+        "No loading screen on app launch. Bullets now drop into the belt one by one (same fall speed for each) and the last one lands right as it finishes loading; seated bullets no longer shake."
+      ]
+    },
     {
       "version": "0.7.0",
       "date": "2026-12-11",

@@ -33,7 +33,6 @@ body.in-run #bg, body.in-run #app { display: none; }
 .whats-new .upd-notes { max-height: 50vh; }
 
 /* ---- loading screens ---- */
-#boot-cover { position: fixed; inset: 0; z-index: 89; background: #140b08; }
 .loading { position: fixed; inset: 0; z-index: 90; background: #140b08; overflow: hidden; transition: opacity .35s steps(5); touch-action: none; }
 .loading.out { opacity: 0; pointer-events: none; }
 .ld-cv { position: absolute; left: 0; top: 0; image-rendering: pixelated; }

@@ -1,8 +1,9 @@
 // Loading screens: a sunset desert ride with a bullet-belt progress bar,
 // funny status lines and a gameplay tip. Before a boss it's a WANTED poster.
-// Each one lasts a random 2.5–7s with a bar that bursts and stalls like a
-// real load, and can't be skipped. The work (open the hub, start the run…)
-// happens at the end, under the cover, then the screen fades out.
+// Each one lasts a random 2.5–7s and can't be skipped. Every bullet drops into
+// the belt with the same flight time; they're scheduled (bursts and stalls,
+// like a real load) so the last one seats just as the load finishes. The work
+// (open the hub, start the run…) happens then, under the cover, and it fades out.
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
 import { BOSSES, bountyReward } from '../data/enemies.js';
@@ -17,6 +18,11 @@ const BASE_H = 180;
 const MIN_S = 2.5, MAX_S = 7;
 const BULLETS = 12;
 const FADE_MS = 350;
+/** Seconds every bullet takes to fall from the air into its loop (same for all). */
+export const FLIGHT = 0.4;
+const FALL = 30; // pixels it falls
+/** Beat with the full belt showing before the work runs. */
+const END_BEAT = 0.15;
 
 export const TIPS = [
   "DASH THROUGH BULLETS: YOU CAN'T BE HIT MID-ROLL.",
@@ -57,8 +63,8 @@ const fast = () => { try { return localStorage.getItem('deadeye.fastload') === '
  * Bar progress over time: a few segments, some fast, some stalled, ending full a beat before the end.
  * @returns {(t:number)=>number} t seconds → progress 0..1
  */
-export function progressCurve(D, r = Math.random) {
-  const n = 4 + Math.floor(r() * 3), end = D * (0.86 + r() * 0.06);
+export function progressCurve(D, r = Math.random, end = D * (0.86 + r() * 0.06)) {
+  const n = 4 + Math.floor(r() * 3);
   const tw = Array.from({ length: n }, () => 0.4 + r()), pw = tw.map((_, i) => (i > 0 && i < n - 1 && r() < 0.35 ? 0.03 : 0.4 + r()));
   const ts = tw.reduce((a, b) => a + b, 0), ps = pw.reduce((a, b) => a + b, 0);
   const seg = []; let t0 = 0, p0 = 0;
@@ -71,16 +77,29 @@ export function progressCurve(D, r = Math.random) {
 }
 
 /**
+ * When each bullet seats in the belt (seconds, ascending). The first can't land
+ * before one flight time (it has to fall in), the last lands END_BEAT before D.
+ * @returns {number[]} BULLETS landing times
+ */
+export function landSchedule(D, r = Math.random) {
+  const span = Math.max(0.5, D - FLIGHT - END_BEAT), f = progressCurve(span, r, span);
+  return Array.from({ length: BULLETS }, (_, i) => {
+    const want = (i + 1) / BULLETS; let a = 0, b = span;
+    for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (f(m) >= want - 1e-9) b = m; else a = m; }
+    return FLIGHT + (i === BULLETS - 1 ? span : b);
+  });
+}
+
+/**
  * Show a loading screen, then run `work` under it and fade out.
- * @param {{kind?:'launch'|'menu'|'ride'|'boss', biome?:string, bossId?:string, bounty?:number, seconds?:number}} o
+ * @param {{kind?:'menu'|'ride'|'boss', biome?:string, bossId?:string, bounty?:number, seconds?:number}} o
  * @param {() => void} [work]
  * @returns {Promise<void>} resolves after the fade-out
  */
 export function showLoading(o = {}, work = () => {}) {
-  document.getElementById('boot-cover')?.remove();
   if (active || fast()) { work(); return Promise.resolve(); }
   const D = o.seconds || MIN_S + Math.random() * (MAX_S - MIN_S);
-  const curve = progressCurve(D);
+  const land = landSchedule(D);
   const boss = o.kind === 'boss' ? o.bossId || 'bart' : null;
   const tip = boss ? BOSS_TIPS[boss] : TIPS[Math.floor(Math.random() * TIPS.length)];
   const lines = shuffle((boss ? BOSS_LINES : LINES).slice());
@@ -91,17 +110,17 @@ export function showLoading(o = {}, work = () => {}) {
   const scene = new Scene(o, boss);
   const t0 = performance.now();
   let shown = 0, raf = 0, done = false;
-  const st = active = { kind: o.kind || 'menu', D, boss, tip, node, progress: 0, bullets: 0 };
+  const st = active = { kind: o.kind || 'menu', D, boss, tip, node, land, progress: 0, bullets: 0, air: 0 };
   return new Promise((resolve) => {
     const frame = (now) => {
       const t = Math.max(0, (now - t0) / 1000);
       const scale = Math.max(1, Math.floor(window.innerHeight / BASE_H));
       const w = Math.ceil(window.innerWidth / scale), h = Math.ceil(window.innerHeight / scale);
       if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; ctx2d(cv); cv.style.width = w * scale + 'px'; cv.style.height = h * scale + 'px'; }
-      const p = Math.min(1, curve(t)), n = p >= 1 ? BULLETS : Math.min(BULLETS - 1, Math.floor(p * BULLETS));
+      const n = land.filter((L) => t >= L).length;
       if (n > shown) { shown = n; sfx('tick'); }
-      st.progress = p; st.bullets = n;
-      try { scene.draw(cx, w, h, t, n, lines[Math.floor(t / 1.15) % lines.length], tip); } catch (e) { if (!st.err) { st.err = true; console.warn('loading screen draw', e); } } // never get stuck on a drawing bug
+      st.progress = n / BULLETS; st.bullets = n; st.air = land.filter((L) => t < L && t >= L - FLIGHT).length;
+      try { scene.draw(cx, w, h, t, land, lines[Math.floor(t / 1.15) % lines.length], tip); } catch (e) { if (!st.err) { st.err = true; console.warn('loading screen draw', e); } } // never get stuck on a drawing bug
       if (t >= D && !done) {
         done = true;
         try { work(); } finally {
@@ -115,7 +134,7 @@ export function showLoading(o = {}, work = () => {}) {
   });
 }
 /** For tests / debug: what the current loading screen shows. */
-export const loadingState = () => active && { kind: active.kind, D: active.D, boss: active.boss, tip: active.tip, progress: active.progress, bullets: active.bullets };
+export const loadingState = () => active && { kind: active.kind, D: active.D, boss: active.boss, tip: active.tip, progress: active.progress, bullets: active.bullets, air: active.air, land: active.land.slice() };
 
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
@@ -131,7 +150,7 @@ class Scene {
     this.dust = [];
     if (boss) this.poster = wantedPoster(boss, this.bounty);
   }
-  draw(cx, w, h, t, bullets, line, tip) {
+  draw(cx, w, h, t, land, line, tip) {
     if (!this.vista || this.vista.w !== w || this.vista.h !== h) this.vista = new Vista(ART, this.setting, w, h, { walkers: false });
     const ink = ART.ink, C = (x) => ART.gc(x);
     this.vista.draw(cx, t * (this.boss ? 0.6 : 7));
@@ -139,10 +158,10 @@ class Scene {
     if (this.boss) {
       cx.globalAlpha = 0.5; R(0, 0, w, h, ink); cx.globalAlpha = 1;
       const P = this.poster, ph = Math.min(P.height, h - 46), k = ph / P.height;
-      const pw = Math.round(P.width * k), px = Math.round(w / 2 - pw / 2), py = 8 + Math.round(Math.sin(t * 1.3) * 1);
+      const pw = Math.round(P.width * k), px = Math.round(w / 2 - pw / 2), py = 8;
       cx.save(); cx.globalAlpha = 0.45; R(px + 3, py + 3, pw, ph, ink); cx.restore();
-      cx.drawImage(P, px, py, pw, ph);
-      this.drawBelt(cx, w / 2, py + ph + 10, bullets, t);
+      cx.drawImage(P, px, py + Math.round(Math.sin(t * 1.3)), pw, ph); // the poster sways; the belt stays put
+      this.drawBelt(cx, w / 2, py + ph + 10, land, t);
       drawText(cx, line + dots(t), w / 2, py + ph + 24, { align: 'c', font: 'small', color: C('#fff6e0'), outline: ink });
       this.drawTip(cx, w, h - 9, tip);
       return;
@@ -158,7 +177,7 @@ class Scene {
     drawSprite(cx, this.rider[fi], rx, ry + bob);
     // bottom panel: bullet belt, status line, tip
     const by = Math.round(h * 0.6);
-    this.drawBelt(cx, w / 2, by, bullets, t);
+    this.drawBelt(cx, w / 2, by, land, t);
     drawText(cx, line + dots(t), w / 2, by + 14, { align: 'c', font: 'small', color: C('#fff6e0'), outline: ink });
     this.drawTip(cx, w, by + 26, tip);
   }
@@ -167,24 +186,30 @@ class Scene {
     for (const wd of words) { const tryL = out[out.length - 1] ? out[out.length - 1] + ' ' + wd : wd; if (textWidth(tryL, 'small') > max && out[out.length - 1]) out.push(wd); else out[out.length - 1] = tryL; }
     out.forEach((l, i) => drawText(cx, l, w / 2, y + i * 8 - (out.length - 1) * (this.boss ? 8 : 0), { align: 'c', font: 'small', color: ART.gc(i === 0 ? '#ffd23a' : '#f0e0c0'), outline: ink }));
   }
-  /** A leather belt with BULLETS loops; filled loops hold a brass cartridge. */
-  drawBelt(cx, mx, y, n, t) {
+  /** A leather belt with BULLETS loops. A cartridge appears in the air one FLIGHT before its landing time, falls in, and sits still. */
+  drawBelt(cx, mx, y, land, t) {
     const ink = ART.ink, C = (x) => ART.gc(x), R = (x, yy, ww, hh, c) => { cx.fillStyle = c; cx.fillRect(x | 0, yy | 0, ww | 0, hh | 0); };
     const step = 7, bw = BULLETS * step + 10, x0 = Math.round(mx - bw / 2);
     R(x0 - 1, y - 1, bw + 2, 9, ink); R(x0, y, bw, 7, C('#7a4a28')); R(x0, y, bw, 1, C('#a06a3a')); R(x0, y + 6, bw, 1, C('#4a2a18'));
     for (let x = x0 + 2; x < x0 + bw - 2; x += 3) R(x, y + 3, 1, 1, C('#5a3520')); // stitching
     // buckle
     R(x0 + bw - 1, y - 2, 6, 11, ink); R(x0 + bw, y - 1, 4, 9, C('#c9a64a')); R(x0 + bw + 1, y + 1, 2, 5, C('#7a4a28'));
+    const shell = (bx, top) => {
+      R(bx - 1, top - 1, 5, 13, ink);
+      R(bx, top, 3, 3, C('#c87a40')); R(bx, top, 1, 2, C('#f0b070')); // copper tip
+      R(bx, top + 3, 3, 8, C('#d8a838')); R(bx, top + 3, 1, 8, C('#fff0a0')); R(bx, top + 10, 3, 1, C('#a07820'));
+    };
+    const loop = (bx) => { R(bx - 1, y + 1, 5, 5, C('#5a3520')); R(bx - 1, y + 1, 5, 1, C('#8a5a30')); };
+    let n = 0;
     for (let i = 0; i < BULLETS; i++) {
-      const bx = x0 + 6 + i * step;
-      if (i < n) {
-        const pop = i === n - 1 && n < BULLETS ? Math.max(0, 1 - ((t * 6) % 1)) : 0;
-        const top = y - 6 - Math.round(pop);
-        R(bx - 1, top - 1, 5, 13, ink);
-        R(bx, top, 3, 3, C('#c87a40')); R(bx, top, 1, 2, C('#f0b070')); // copper tip
-        R(bx, top + 3, 3, 8, C('#d8a838')); R(bx, top + 3, 1, 8, C('#fff0a0')); R(bx, top + 10, 3, 1, C('#a07820'));
+      const bx = x0 + 6 + i * step, L = land[i];
+      if (t >= L) {
+        n++; shell(bx, y - 6);
+        if (t - L < 0.1) { R(bx - 3, y - 4, 1, 1, C('#fff6e0')); R(bx + 5, y - 4, 1, 1, C('#fff6e0')); } // seat spark
+      } else if (t >= L - FLIGHT) { // in the air: falls into its loop (gravity ease-in, same flight time for every one)
+        const k = (t - (L - FLIGHT)) / FLIGHT; shell(bx, y - 6 - Math.round(FALL * (1 - k * k)));
       }
-      R(bx - 1, y + 1, 5, 5, C('#5a3520')); R(bx - 1, y + 1, 5, 1, C('#8a5a30')); // loop
+      loop(bx);
     }
     if (n >= BULLETS) glow(cx, ART, mx, y + 3, Math.round(bw * 0.6), '#ffd23a', 0.25 + Math.sin(t * 10) * 0.08);
   }
