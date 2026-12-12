@@ -1,7 +1,22 @@
 {
-  "version": "1.1.1",
+  "version": "1.2.0",
   "date": "2026-12-12",
   "changelog": [
+    {
+      "version": "1.2.0",
+      "date": "2026-12-12",
+      "notes": [
+        "Big update! Old saves start fresh (your settings are kept)",
+        "18 stops: 6 areas, each with 2 bounties and a boss. Hollow Jack is now stop 18",
+        "A bounty is one 90-second fight in 5 waves. Clear all 5 to win early, or just survive the clock",
+        "Boss stops are the boss alone, and you start with 3 free perks",
+        "Gold is the only currency. It drops from elites, the Golden Bandit and bosses, plus a reward for each stop",
+        "Dusty Gulch is a street now. Walk into the Gold Mine, the Casino (blackjack), the Gear Shop and the Sheriff's Office",
+        "Gear Shop: drag gear to the trash to scrap it, or tap the trash can to pick several",
+        "REWARDS on the map: daily rewards and daily quests. Streak freezes come from the calendar",
+        "Gone: the Saloon, revives, nuggets, crates, the shop, the Trail Pass, Sheriff Rank, trophies and weekly events"
+      ]
+    },
     {
       "version": "1.1.1",
       "date": "2026-12-12",
