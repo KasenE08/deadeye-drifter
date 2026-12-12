@@ -1779,7 +1779,7 @@ async function main() {
         o.foes = {};
         for (const id of F.FOE_IDS) {
           const d = F.FOES[id], n = F.AREAS.findIndex((a) => a.id === d.area) * 6 + 3, s = mkL(n);
-          const e = s.spawnFoe(id, s.p.x + 70, s.p.y); e.spawnT = 1;
+          const e = s.spawnFoe(id, s.p.x + 70, s.p.y); e.spawnT = 1; s.S.range = 1; // hold fire: an unkillable foe would just get knocked back
           let hurt = 0, threat = 0; const h0 = s.hurtPlayer.bind(s), t0 = s.tickHurt.bind(s); s.hurtPlayer = (dd, ...a) => { hurt += dd; h0(dd, ...a); }; s.tickHurt = (dd, ...a) => { hurt += dd; t0(dd, ...a); };
           for (let i = 0; i < 60 * 8; i++) { e.hp = e.maxHp; s.b.hp = 1e6; s.p.inv = 0; s.update(1 / 60); threat = Math.max(threat, s.ebullets.n + s.hazards.n + s.zones.n); }
           o.foes[id] = { hp: e.maxHp, want: BAL.foeHp(d.tier, n), hurt: Math.round(hurt), threat };

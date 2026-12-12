@@ -1,7 +1,19 @@
 {
-  "version": "1.0.6",
+  "version": "1.1.0",
   "date": "2026-12-12",
   "changelog": [
+    {
+      "version": "1.1.0",
+      "date": "2026-12-12",
+      "notes": [
+        "The map: ride 36 stops through 6 areas, from Sundown Desert to the Badlands, with a boss at the end of each",
+        "Dusty Gulch: walk around the town Saloon for your gear, upgrades, crates, shop and till",
+        "18 new enemies and 6 bosses: Black Bart, Cannonball Kate, The Undertaker, The Iron Horse, Old Mossback and Hollow Jack",
+        "Gear drops at the stop's level, themed to its area. Replay any beaten stop for loot",
+        "No more horses: ride as often as you like",
+        "Beat Hollow Jack to Ride Into Legend for 10 stars"
+      ]
+    },
     {
       "version": "1.0.6",
       "date": "2026-12-12",
