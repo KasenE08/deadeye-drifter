@@ -1,7 +1,18 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "date": "2026-12-12",
   "changelog": [
+    {
+      "version": "1.2.1",
+      "date": "2026-12-12",
+      "notes": [
+        "Waves come in whole: the counter shows how many are on the board, and the next wave waits until they're all down",
+        "No more clock: clear wave 5 to win",
+        "After each wave: a 5-second break to pick a free perk, plus any level-ups you earned (time runs out and one is picked for you)",
+        "Smaller waves: 5, 6, 8, 10, 12 (the second bounty of an area: 6 to 14)",
+        "Fixed: bat screeches and golem quakes in the Old Mine could mess up the wave counter"
+      ]
+    },
     {
       "version": "1.2.0",
       "date": "2026-12-12",
