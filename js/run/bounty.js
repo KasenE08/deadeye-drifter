@@ -4,7 +4,7 @@
 // end-of-run summary. No revives: when you drop, the bounty's over.
 import { Stage, newBuild, controlsLayout, safeInsets } from './stage.js';
 import { BOSSES2, stopInfo } from '../data/foes.js';
-import { stagesFor, stopReward, goldScale, stopLabel, FIGHT_TIME } from '../data/map.js';
+import { stagesFor, stopReward, goldScale, stopLabel, BREAK_PICK } from '../data/map.js';
 import { rollChoices, computeStats, applyPerk } from '../data/perks.js';
 import { Vista } from '../gallery/scenes.js';
 import { ART } from '../data/art.js';
@@ -124,6 +124,7 @@ export class Bounty {
     this.stage.resize(this.w, this.h, this.rawSafe || this.safe);
     if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
     this.freePicks = def.perks || 0; // boss stop: free perks before the showdown
+    this.inBreak = false; this.breakFree = 0;
   }
 
   nextStage() {
@@ -145,6 +146,7 @@ export class Bounty {
     const st = this.stage;
     if (this.overlay) return; // full pause (perk pick, tip)
     if (this.freePicks > 0) return this.openPick(true);
+    if (st.breakReady) return this.waveBreak();
     st.update(dt);
     if (st.tipQ && st.tipQ.length && this.tip(st.tipQ.shift())) return;
     if (st.pickReady) return this.tip('levelup') || this.openPick();
@@ -169,20 +171,32 @@ export class Bounty {
     return true;
   }
 
-  /** Level-up pick, or (free) one of the boss stop's free perks. */
-  openPick(free = false) {
+  /** Between waves: a free perk, then the level-ups saved from the wave (5s each), then the next wave. */
+  waveBreak() {
+    const st = this.stage;
+    if (!this.inBreak) { this.inBreak = true; this.breakFree = 1; }
+    if (this.breakFree > 0) return this.openPick(true, true);
+    if (st.pendingLevels > 0) return this.tip('levelup') || this.openPick(false, true);
+    this.inBreak = false;
+    st.nextWave();
+    if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
+  }
+
+  /** Level-up pick, or (free) one of the boss stop's free perks / the wave break's free perk. */
+  openPick(free = false, inBreak = false) {
     const st = this.stage, b = this.build;
     if (this.input) { this.input.enabled = false; this.input.release(); }
     const choices = rollChoices(this.r, b.perks, st.S.luck, 3);
-    if (!choices.length) { if (free) this.freePicks = 0; else st.pendingLevels = 0; return; }
-    const pending = free ? this.freePicks : st.pendingLevels;
+    if (!choices.length) { if (inBreak) { this.breakFree = 0; st.pendingLevels = 0; } else if (free) this.freePicks = 0; else st.pendingLevels = 0; return; }
+    const pending = inBreak ? this.breakFree + st.pendingLevels : free ? this.freePicks : st.pendingLevels;
     this.overlay = openPerkPick({
-      level: b.level - st.pendingLevels + 1, title: free ? 'FREE PERK!' : null, choices, perks: b.perks, pending,
+      level: b.level - st.pendingLevels + 1, title: inBreak && free ? 'WAVE CLEAR!' : free ? 'FREE PERK!' : null, choices, perks: b.perks, pending,
+      timer: inBreak ? BREAK_PICK : 0,
       onPick: (c) => {
         st.takePerk(c);
-        if (free) this.freePicks--; else st.pendingLevels--;
+        if (inBreak && free) this.breakFree--; else if (free) this.freePicks--; else st.pendingLevels--;
         this.overlay = null;
-        if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
+        if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = !inBreak; }
       },
     });
   }
@@ -204,10 +218,9 @@ export class Bounty {
     if (st && st.isBoss && st.boss) {
       const pct = Math.max(1, Math.ceil(st.boss.hp / st.boss.maxHp * 100));
       out.push(`${st.boss.def.name} HAD ${pct}% HP LEFT!`);
-    } else if (st && !st.isBoss && st.timeLeft > 0) {
-      const left = Math.ceil(st.timeLeft);
-      out.push(left <= 10 ? `ONLY ${left}S FROM SURVIVING!` : `${left}S LEFT ON THE CLOCK`);
-      if (st.waves && st.wave < st.waves.length && out.length < 2) out.push(`WAVE ${st.wave + 1} OF ${st.waves.length} · ${st.waveLeft} KILL${st.waveLeft === 1 ? '' : 'S'} TO GO`);
+    } else if (st && st.waves && st.wave < st.waves.length) {
+      const last = st.wave === st.waves.length - 1, left = Math.max(0, st.waveLeft);
+      out.push(last ? `LAST WAVE! ONLY ${left} LEFT TO GO` : `WAVE ${st.wave + 1} OF ${st.waves.length} · ${left} LEFT TO GO`);
     }
     const kills = Math.ceil((b.xpNext - b.xp) / 1.5);
     if (kills <= 4 && out.length < 2) out.push(`${kills} KILL${kills === 1 ? '' : 'S'} FROM A LEVEL UP!`);
@@ -287,9 +300,8 @@ export class Bounty {
     const k = Math.min(1, t / 1.1), from = nx(0) - 40;
     const rx = Math.round(from + (nx(0) - from) * (1 - (1 - k) * (1 - k)));
     drawSprite(cx, this.icons.cow[k < 1 ? Math.floor(t * 9) % 4 : 0], boss ? rx - 22 : rx, y - 11);
-    const tm = `${Math.floor(FIGHT_TIME / 60)}:${String(FIGHT_TIME % 60).padStart(2, '0')}`;
-    const what = boss ? `WANTED: ${BOSSES2[this.bossId].name}` : `${n} WAVES · KILLS PER WAVE ABOVE`;
-    drawText(cx, boss ? 'BOSS FIGHT' : `SURVIVE ${tm} OR CLEAR ALL ${n} WAVES`, W / 2, y + 26, { align: 'c', color: C('#fff6e0'), outline: ink });
+    const what = boss ? `WANTED: ${BOSSES2[this.bossId].name}` : 'ENEMIES PER WAVE ABOVE · A FREE PERK AFTER EACH WAVE';
+    drawText(cx, boss ? 'BOSS FIGHT' : `CLEAR ALL ${n} WAVES`, W / 2, y + 26, { align: 'c', color: C('#fff6e0'), outline: ink });
     drawText(cx, what, W / 2, y + 37, { align: 'c', font: 'small', color: boss ? C('#ff3b30') : C('#c8b8a0'), outline: ink });
     if (boss) drawText(cx, `YOU START WITH ${def.perks} FREE PERKS`, W / 2, y + 46, { align: 'c', font: 'small', color: C('#9fe36a'), outline: ink });
     if (!this.replay) drawText(cx, `REWARD $${stopReward(this.B)}`, W / 2, y + (boss ? 55 : 46), { align: 'c', font: 'small', color: C('#ffd23a'), outline: ink });

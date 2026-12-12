@@ -1,20 +1,21 @@
 // The map: Town + 6 areas x (2 bounties + a boss) = 18 stops. Level climbs ~2 a stop (1, 4, 6 ... 36).
-// A bounty is one 90-second fight in 5 waves: each wave has a kill counter; clear wave 5 to win
-// early, or just be alive when the clock runs out. Bounty 1 of an area: Normal + Quick; bounty 2:
-// all three. Elites show up at random in any wave (more often further out).
+// A bounty is one fight in 5 waves, no clock: each wave puts all its enemies on the board, and the
+// next one waits until they're all down. Between waves: a 5-second perk break (a free perk + any
+// level-ups saved from the wave). Clear wave 5 to win. Bounty 1 of an area: Normal + Quick;
+// bounty 2: all three. Elites show up at random in any wave (more often further out).
 // A boss stop is the boss alone (you start with 3 free perks; area stragglers wander in for XP).
 // Gear drops at the stop's level and leans toward the area's look.
 import { AREAS, BOSSES2, stopInfo, tiersAt, levelScale } from './foes.js';
 
 export const STOP_COUNT = 18;
-export const FIGHT_TIME = 90;
+export const BREAK_PICK = 5;   // seconds to choose a perk between waves (then one is picked for you)
 export const LEGEND_STARS = 10; // per Ride into Legend (after Hollow Jack)
 export const BOSS_PERKS = 3;    // free perks at the start of a boss stop
 
-/** The 5 waves of bounty k (1 or 2): kills to clear, how many on screen, spawn gap, speed. */
+/** The 5 waves of bounty k (1 or 2): how many enemies (all on the board at once) and how fast they move. */
 export function wavesFor(k) {
-  const kills = k <= 1 ? [8, 10, 12, 14, 16] : [10, 12, 14, 16, 18];
-  return kills.map((n, w) => ({ kills: n, alive: 5 + 2 * w, interval: Math.round((0.95 - 0.1 * w) * 100) / 100, speed: 1 + 0.05 * w }));
+  const kills = k <= 1 ? [5, 6, 8, 10, 12] : [6, 8, 10, 12, 14];
+  return kills.map((n, w) => ({ kills: n, speed: 1 + 0.05 * w }));
 }
 
 /** Stages for stop n: one fight, or the boss. */
@@ -22,8 +23,8 @@ export function stagesFor(n) {
   const info = stopInfo(n), a = info.areaIndex;
   if (info.boss) return [{ kind: 'boss', label: 'BOSS', perks: BOSS_PERKS, adds: { alive: 3, interval: 3.2, tiers: ['normal', 'quick'] } }];
   return [{
-    kind: 'fight', label: `BOUNTY ${info.k}`, time: FIGHT_TIME, waves: wavesFor(info.k), tiers: tiersAt(info.k),
-    eliteChance: 0.02 + 0.008 * a, // per spawn, any wave
+    kind: 'fight', label: `BOUNTY ${info.k}`, waves: wavesFor(info.k), tiers: tiersAt(info.k),
+    eliteChance: 0.02 + 0.008 * a, // per enemy, any wave (counts toward the wave)
     eliteWave: 1 + ((n * 7) % 3),   // plus one announced elite in wave 2, 3 or 4
   }];
 }

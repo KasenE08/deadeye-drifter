@@ -116,7 +116,7 @@ function clearAll(stopWave = true) {
   if (stopWave) { L.wave = null; drawStops(); s.o.hudLabel = `LAB · ${AREAS[L.area].name}`; }
   const E = s.enemies; for (let i = 0; i < E.n; i++) E.items[i].hp = 0;
   E.clear(); s.ebullets.clear(); s.zones.clear(); s.hazards.clear(); s.marks.clear();
-  if (s.waves) s.waves.length = 0;
+  if (s.shocks) s.shocks.length = 0;
   s.stones = null; s.ring = null;
   s.boss = null; s.isBoss = false; s.dark2 = false; s.dimT = 0; s.paleT = 0; s.banner = null;
   if (s.phase !== 'play') { s.phase = 'play'; s.phaseT = 0; s.slow = 1; }

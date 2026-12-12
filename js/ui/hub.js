@@ -10,7 +10,7 @@ import { screen, confirmBox } from './screens.js';
 import { sfx } from '../engine/audio.js';
 import { stopInfo, BOSSES2, FOES } from '../data/foes.js';
 import { FOE_ART, BOSS_ART } from '../data/foeart.js';
-import { STOP_COUNT, stopReward, LEGEND_STARS, FIGHT_TIME, BOSS_PERKS, wavesFor } from '../data/map.js';
+import { STOP_COUNT, stopReward, LEGEND_STARS, BOSS_PERKS, wavesFor } from '../data/map.js';
 import { computeStats } from '../data/perks.js';
 import { SLOTS, SLOT_NAMES, UNIQUES, scrapValue } from '../data/loot.js';
 import { RARITY } from '../data/rarity.js';
@@ -155,7 +155,7 @@ function stopCard(i) {
   const reward = stopReward(i);
   const kills = wavesFor(info.k).map((w) => w.kills).join('·');
   const what = info.boss ? el('div', { class: 'tc-wanted' }, [el('span', {}, 'WANTED'), el('b', {}, boss.name)])
-    : el('div', { class: 'tc-wanted' }, [el('b', {}, `5 WAVES · ${Math.floor(FIGHT_TIME / 60)}:${String(FIGHT_TIME % 60).padStart(2, '0')}`)]);
+    : el('div', { class: 'tc-wanted' }, [el('b', {}, '5 WAVES · FREE PERK EACH BREAK')]);
   const foes = info.boss ? [`${BOSS_PERKS} FREE PERKS TO START`] : [info.area.normal, info.area.quick, info.k >= 2 ? info.area.slow : null].filter(Boolean).map((id) => FOES[id].name);
   let btns;
   if (run && run.B === i) {
@@ -175,7 +175,7 @@ function stopCard(i) {
     el('div', { class: 'wm-row' }, [el('div', { class: 'wm-boss' }, [portrait(i)]), el('div', { class: 'wm-info' }, [
       el('div', { class: 'tc-biome' }, info.boss ? (i === STOP_COUNT ? `STOP ${i} · FINAL SHOWDOWN` : `STOP ${i} · AREA BOSS`) : `STOP ${i} · BOUNTY ${info.k} OF 2`),
       what,
-      el('div', { class: 'wm-lv' }, [`ENEMY LV ${info.lvl} · GEAR LV ${info.lvl}`, el('br'), foes.join(' · '), info.boss ? null : el('br'), info.boss ? null : `KILLS PER WAVE ${kills}`]),
+      el('div', { class: 'wm-lv' }, [`ENEMY LV ${info.lvl} · GEAR LV ${info.lvl}`, el('br'), foes.join(' · '), info.boss ? null : el('br'), info.boss ? null : `ENEMIES PER WAVE ${kills}`]),
       el('div', { class: 'tc-reward', id: 'wm-reward' }, beaten ? 'BEATEN · REPLAY FOR LOOT + GOLD' : `REWARD $${fmtGold(reward)}`),
     ])]),
     run ? el('div', { class: 'run-info', id: 'run-info' }, `RUN SAVED: STOP ${run.B} · $${run.build.gold}`) : null,

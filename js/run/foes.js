@@ -102,7 +102,7 @@ function hurtP(s, dmg, x, y, src, soft = false) {
   return true;
 }
 function wave(s, src, x, y, max, grow, dmg, kind, extra = {}) {
-  (s.waves || (s.waves = [])).push({ x, y, r: 2, max, speed: max / grow, dmg, kind, src, hit: false, ...extra });
+  (s.shocks || (s.shocks = [])).push({ x, y, r: 2, max, speed: max / grow, dmg, kind, src, hit: false, ...extra });
 }
 function aimAt(s, x, y) { const p = s.p; return Math.atan2(p.y - 9 - y, p.x - x); }
 const muzzle = (e) => ({ x: e.x + e.face * 9, y: e.y - Math.round(e.hy * 1.1) });
@@ -587,7 +587,7 @@ const BOSS = {
 export const FOE_METHODS = {
   /** Spawn a map enemy at (x, y). o: {elite, lvl} */
   spawnFoe(id, x, y, o = {}) {
-    const e = this.enemies.spawn(); if (!e) return null;
+    const e = this.enemies.spawn(); if (!e) return null; e.wv = 0;
     const d = DEFS[id], el = !!o.elite, lvl = o.lvl ?? this.lvl ?? 1, sc = levelScale(lvl);
     e.type = id; e.def = d; e.ai = d.fly ? 'flyer' : 'v2'; e.x = clamp(x, 12, this.W - 12); e.y = clamp(y, 24, this.H - 8);
     e.hp = e.maxHp = foeHp(d.tier, lvl, el); e.lvl = lvl;
@@ -608,7 +608,7 @@ export const FOE_METHODS = {
   },
 
   spawnFoeBoss(id, o = {}) {
-    const e = this.enemies.spawn(); if (!e) return null;
+    const e = this.enemies.spawn(); if (!e) return null; e.wv = 0;
     const def = BDEFS[id], lvl = o.lvl ?? this.lvl ?? 1, sc = levelScale(lvl);
     e.type = id; e.def = def; e.ai = 'v2boss'; e.boss = true; e.elite = false;
     e.hp = e.maxHp = bossHp(def, lvl); e.lvl = lvl;
@@ -785,8 +785,8 @@ export const FOE_METHODS = {
     }
     return false;
   },
-  updateWaves(dt) {
-    const W = this.waves; if (!W || !W.length) return;
+  updateShocks(dt) {
+    const W = this.shocks; if (!W || !W.length) return;
     const p = this.p;
     for (let i = W.length - 1; i >= 0; i--) {
       const w = W[i]; w.r += w.speed * dt;
@@ -967,7 +967,7 @@ export const FOE_METHODS = {
     if (this.dimT > 0) { cx.globalAlpha = Math.min(0.45, this.dimT * 0.6); R(cx, 0, 0, this.w, this.h, '#05040c'); cx.globalAlpha = 1; }
     if (this.paleT > 0) { cx.globalAlpha = this.paleT; R(cx, 0, 0, this.w, this.h, '#dff8ff'); cx.globalAlpha = 1; }
     // expanding rings
-    if (this.waves) for (const w of this.waves) {
+    if (this.shocks) for (const w of this.shocks) {
       const x = Math.round(w.x - camX), y = Math.round(w.y - camY), a = 1 - w.r / w.max;
       const col = w.kind === 'screech' ? '#b08ad0' : w.kind === 'splash' ? '#9fd0c8' : '#c8a878';
       cx.globalAlpha = 0.4 + a * 0.6; ring(cx, x, y, w.r, col, 1, w.sy || 0.6); ring(cx, x, y, Math.max(1, w.r - 2), C.ink, 2, w.sy || 0.6); cx.globalAlpha = 1;

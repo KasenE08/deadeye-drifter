@@ -210,17 +210,19 @@ async function main() {
     const f = await page.evaluate(() => window.__dd.debug());
     ok(f.shots > 5, 'revolver auto-fires', String(f.shots));
     ok(await page.waitForFunction(() => window.__dd.debug().kills >= 1, null, { timeout: 10000 }).then(() => true, () => false), 'enemies get killed', String(f.kills));
-    ok(f.enemies > 0, 'director spawns enemies', String(f.enemies));
+    ok(f.enemies > 0 || f.kills >= 5, 'the wave comes onto the board', JSON.stringify({ n: f.enemies, k: f.kills }));
     const reloads = await page.evaluate(async () => { let seen = false; for (let i = 0; i < 40; i++) { if (window.__dd.run.p.reloadT > 0) seen = true; await new Promise((r) => setTimeout(r, 50)); } return seen; });
     ok(reloads, 'cylinder empties and reloads');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '12-fight.png') });
+    // a cleared wave opens the perk break: pick through it so the fight is running
+    for (let i = 0; i < 12 && (await page.evaluate(() => !!document.getElementById('perk-pick') || window.__dd.run.waveSt !== 'fight')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(250); }
     // pause button
     await touch(page, 'down', 16, (L.pause.x + 7) * sc, (L.pause.y + 7) * sc);
     await touch(page, 'up', 16, (L.pause.x + 7) * sc, (L.pause.y + 7) * sc);
     await page.waitForSelector('#pause', { timeout: 3000 }).catch(() => {});
-    const t0 = await page.evaluate(() => window.__dd.debug().timeLeft);
+    const t0 = await page.evaluate(() => window.__dd.run.t);
     await page.waitForTimeout(600);
-    const t1 = await page.evaluate(() => window.__dd.debug().timeLeft);
+    const t1 = await page.evaluate(() => window.__dd.run.t);
     ok(!!(await page.$('#pause')) && t0 === t1, 'pause button opens pause menu and freezes time');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '13-pause.png') });
     await page.click('#pause-settings'); await page.waitForSelector('#settings');
@@ -230,8 +232,8 @@ async function main() {
     await page.click('#howto-back');
     await page.click('#pause-resume');
     await page.waitForTimeout(400);
-    const t2 = await page.evaluate(() => window.__dd.debug().timeLeft);
-    ok(!(await page.$('#pause')) && t2 < t1, 'resume continues the run');
+    const t2 = await page.evaluate(() => window.__dd.run.t);
+    ok(!(await page.$('#pause')) && t2 > t1, 'resume continues the run');
     // app hidden -> auto pause
     await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState; });
     ok(await page.evaluate(() => window.__dd.state.paused), 'backgrounding the app pauses the run');
@@ -250,8 +252,8 @@ async function main() {
     ok(await page.evaluate(() => window.__dd.state.inRun && window.__dd.bounty.firstRun === false && window.__dd.bounty.mode === 'trail'), 'RIDE AGAIN starts a new bounty on the trail map');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '13b-trail.png') });
     ok(await page.evaluate(() => window.__dd.save.run && window.__dd.save.run.index === 0 && window.__dd.save.run.B === 1), 'resume snapshot saved at fight start');
-    ok(await page.evaluate(() => window.__dd.bounty.stages.length === 1 && window.__dd.bounty.stages[0].kind === 'fight' && window.__dd.bounty.stages[0].time === 90 && window.__dd.bounty.stages[0].waves.map((w) => w.kills).join() === '8,10,12,14,16'),
-      'stop 1: one 90s fight, 5 waves of 8/10/12/14/16 kills');
+    ok(await page.evaluate(() => window.__dd.bounty.stages.length === 1 && window.__dd.bounty.stages[0].kind === 'fight' && !window.__dd.bounty.stages[0].time && window.__dd.bounty.stages[0].waves.map((w) => w.kills).join() === '5,6,8,10,12'),
+      'stop 1: one fight, no clock, 5 waves of 5/6/8/10/12 enemies');
     await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
     ok(true, 'trail rides into the fight on its own');
     await page.evaluate(() => window.__dd.cheat({ god: true }));
@@ -264,19 +266,43 @@ async function main() {
       }
       return false;
     };
-    await page.waitForTimeout(1500);
-    const w1 = await page.evaluate(() => { const r = window.__dd.run, d0 = { wave: r.wave, left: r.waveLeft }; for (let i = 0; i < 8; i++) r.waveKill(); return { d0, wave: r.wave, left: r.waveLeft, banner: r.banner && r.banner.text, hud: r.hudLabel ? r.hudLabel() : null }; });
-    ok(w1.d0.wave === 0 && w1.d0.left === 8 && w1.wave === 1 && w1.left === 10 && w1.banner === 'WAVE 2', '8 kills clear wave 1 -> WAVE 2 (10 to go)', JSON.stringify(w1));
-    await page.waitForTimeout(600);
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '14-wave-2.png') });
+    // the whole wave comes onto the board; the counter is what's left of it
+    await page.waitForFunction(() => window.__dd.run.waveQ === 0, null, { timeout: 8000 });
+    const w0 = await page.evaluate(() => { const r = window.__dd.run; let n = 0; for (let i = 0; i < r.enemies.n; i++) { const e = r.enemies.items[i]; if (e.hp > 0 && e.wv === 1) n++; } return { wave: r.wave, left: r.waveLeft, onBoard: n, st: r.waveSt }; });
+    ok(w0.wave === 0 && w0.left === 5 && w0.onBoard === 5 && w0.st === 'fight', 'wave 1: all 5 enemies on the board, counter says 5', JSON.stringify(w0));
+    await page.evaluate(() => { const r = window.__dd.run; for (let i = 0; i < r.enemies.n; i++) { const e = r.enemies.items[i]; if (e.wv === 1 && e.hp > 0) { e.hp = 0; break; } } });
+    await page.waitForTimeout(100);
+    ok(await page.evaluate(() => window.__dd.run.waveLeft === 4 && window.__dd.run.wave === 0), 'one down: 4 left, same wave');
     const g2 = await page.evaluate(() => window.__dd.run.b.gold);
-    await page.evaluate(() => { const r = window.__dd.run; for (let i = 0; i < 10 + 12 + 14 + 15; i++) r.waveKill(); });
-    const w5 = await page.evaluate(() => ({ wave: window.__dd.run.wave, left: window.__dd.run.waveLeft, phase: window.__dd.debug().phase }));
-    ok(w5.wave === 4 && w5.left === 1 && w5.phase === 'play', 'last wave: one kill to go', JSON.stringify(w5));
-    await page.evaluate(() => window.__dd.run.waveKill());
+    await page.evaluate(() => window.__dd.run.clearWave());
+    const wc = await page.evaluate(() => ({ st: window.__dd.run.waveSt, wave: window.__dd.run.wave, banner: window.__dd.run.banner && window.__dd.run.banner.text, pick: !!document.getElementById('perk-pick') }));
+    ok(wc.st === 'cleared' && wc.wave === 1 && wc.banner === 'WAVE CLEAR!' && !wc.pick, 'wave down: WAVE CLEAR! (a moment to grab the drops)', JSON.stringify(wc));
+    await page.waitForSelector('#perk-pick', { timeout: 4000 });
+    const bk = await page.evaluate(() => ({ title: document.querySelector('#perk-pick .pick-lv').textContent, secs: document.getElementById('pick-secs')?.textContent, bar: !!document.getElementById('pick-timer'), st: window.__dd.run.waveSt, t: window.__dd.run.t }));
+    ok(bk.title === 'WAVE CLEAR!' && bk.secs === '5' && bk.bar && bk.st === 'break', 'perk break: WAVE CLEAR! free perk with a 5-second timer', JSON.stringify(bk));
+    if (shotsDir) { await page.waitForTimeout(1200); await snap(page, { path: path.join(shotsDir, '14-wave-break.png') }); }
+    const perks0 = await page.evaluate(() => window.__dd.run.b.perks.length);
+    const tw = Date.now();
+    await page.waitForFunction(() => !document.getElementById('perk-pick') || document.querySelector('#perk-pick .pick-lv').textContent !== 'WAVE CLEAR!', null, { timeout: 9000 });
+    const waited = Date.now() - tw;
+    for (let i = 0; i < 20 && (await page.evaluate(() => !!document.getElementById('perk-pick') || window.__dd.run.waveSt !== 'fight')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); } // saved level-ups, if any
+    const w2 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.length, st: window.__dd.run.waveSt, wave: window.__dd.run.wave, left: window.__dd.run.waveLeft, banner: window.__dd.run.banner && window.__dd.run.banner.text, t: window.__dd.run.t }));
+    ok(waited > 3000 && waited < 6500 && w2.perks > perks0, 'time runs out: a perk is picked for you', `${waited}ms ${perks0}->${w2.perks}`);
+    ok(w2.st === 'fight' && w2.wave === 1 && w2.left === 6 && w2.banner === 'WAVE 2' && Math.abs(w2.t - bk.t) < 0.5, 'then WAVE 2 rolls in (6 to take down); the game was paused during the break', JSON.stringify(w2));
+    await page.waitForTimeout(900);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '14-wave-2.png') });
+    for (let w = 2; w <= 5; w++) {
+      await page.evaluate(() => window.__dd.run.clearWave());
+      if (w === 5) break;
+      await page.waitForSelector('#perk-pick', { timeout: 4000 });
+      for (let i = 0; i < 10 && (await page.$('#perk-pick')); i++) { await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); }
+      await page.waitForFunction(() => window.__dd.run.waveSt === 'fight', null, { timeout: 3000 });
+    }
+    const w5 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.length }));
+    ok(w5.perks >= 4, '4 breaks: at least 4 perks by the end', JSON.stringify(w5));
     await page.waitForTimeout(300);
     const clr = await page.evaluate(() => ({ ...window.__dd.debug(), won: window.__dd.run.wonEarly, banner: window.__dd.run.banner && window.__dd.run.banner.text }));
-    ok(clr.phase === 'clear' && clr.won && clr.banner === 'ALL WAVES DOWN!', 'clearing wave 5 wins early: ALL WAVES DOWN!', JSON.stringify({ p: clr.phase, w: clr.won, b: clr.banner }));
+    ok(clr.phase === 'clear' && clr.won && clr.banner === 'ALL WAVES DOWN!', 'clearing wave 5 wins: ALL WAVES DOWN!', JSON.stringify({ p: clr.phase, w: clr.won, b: clr.banner }));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '14b-all-waves.png') });
     ok(await pickThrough(() => !!document.getElementById('results'), 9000), 'results after the fight');
     await page.waitForTimeout(1200);
@@ -298,7 +324,7 @@ async function main() {
     await page.click('#btn-ride');
     await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
     ok(await page.evaluate(() => window.__dd.bounty.B === 2 && window.__dd.bounty.biome === 'desert' && !window.__dd.bounty.replay), 'stop 2: still Sundown Desert');
-    ok(await page.evaluate(() => window.__dd.bounty.stages[0].waves.map((w) => w.kills).join() === '10,12,14,16,18' && window.__dd.bounty.stages[0].tiers.length === 3), 'bounty 2 of an area: bigger waves, all three enemy tiers');
+    ok(await page.evaluate(() => window.__dd.bounty.stages[0].waves.map((w) => w.kills).join() === '6,8,10,12,14' && window.__dd.bounty.stages[0].tiers.length === 3), 'bounty 2 of an area: bigger waves, all three enemy tiers');
     await page.waitForTimeout(1500);
     // death: no revive, straight to GUNNED DOWN, half the gold
     const dg = await page.evaluate(() => { window.__dd.run.b.gold = 101; return window.__dd.save.currency.gold; });
@@ -568,7 +594,7 @@ async function main() {
       o.kinds = { b1: kinds(1), b2: kinds(2), boss: kinds(3), n: MAP.STOP_COUNT };
       o.times = [...new Set([1, 2, 4, 17].flatMap((n) => MAP.stagesFor(n).map((x) => x.time)))].join(',');
       o.waves = [1, 2, 17].map((n) => MAP.stagesFor(n)[0].waves.map((w) => w.kills).join('/')).join(' | ');
-      { const w = MAP.stagesFor(1)[0].waves; o.wavesRamp = w.every((x, i) => !i || (x.alive > w[i - 1].alive && x.interval < w[i - 1].interval && x.speed > w[i - 1].speed)); }
+      { const w = MAP.stagesFor(1)[0].waves; o.wavesRamp = w.every((x, i) => !i || (x.kills > w[i - 1].kills && x.speed > w[i - 1].speed)); o.breakPick = MAP.BREAK_PICK; }
       o.elites = [1, 2, 16, 17].map((n) => MAP.stagesFor(n)[0].eliteChance);
       o.eliteWave = [1, 2, 4, 5].map((n) => MAP.stagesFor(n)[0].eliteWave);
       o.tiers = [1, 2, 4, 5].map((n) => MAP.stagesFor(n)[0].tiers.join('+')).join(' | ');
@@ -588,7 +614,7 @@ async function main() {
       const s2 = mk(5, 0);
       run(s2, 3);
       o.noEliteYet = !s2.eliteDone;
-      s2.wave = s2.def.eliteWave; run(s2, 1);
+      s2.wave = s2.def.eliteWave; s2.waveQ = 3; run(s2, 1);
       o.midElite = s2.eliteDone && (s2.enemies.items.slice(0, s2.enemies.n).some((e) => e.elite) || s2.b.elites > 0);
       { s2.enemies.clear(); const nf = s2.spawnFoe(s2.area.normal, s2.p.x + 40, s2.p.y, {}); const pk = s2.pickups.n; s2.damageEnemy(nf, 1e6, false, 1, 0, 0);
         o.normalCoins = s2.pickups.items.slice(pk, s2.pickups.n).filter((k) => k.kind === 'coin').length; }
@@ -630,7 +656,7 @@ async function main() {
     ok(r.thick.hp === 58 && r.thick.max === 118 && r.whiskey, 'max-HP perks add HP; whiskey heals fully', JSON.stringify(r.thick));
     ok(r.texts, 'every perk has card text');
     ok(r.kinds.n === 18 && r.kinds.b1 === 'fight' && r.kinds.b2 === 'fight' && r.kinds.boss === 'boss', '18 stops: a bounty is one fight; a boss stop is the boss only', JSON.stringify(r.kinds));
-    ok(r.times === '90' && r.waves === '8/10/12/14/16 | 10/12/14/16/18 | 10/12/14/16/18' && r.wavesRamp, 'every fight is 90s in 5 waves; waves get bigger, faster, denser', r.times + ' ' + r.waves);
+    ok(r.times === '' && r.waves === '5/6/8/10/12 | 6/8/10/12/14 | 6/8/10/12/14' && r.wavesRamp && r.breakPick === 5, 'every fight: 5 waves, no clock; waves get bigger and faster; 5s perk breaks', r.times + ' ' + r.waves);
     ok(r.elites.every((x) => x > 0) && r.elites[2] > r.elites[0] && r.eliteWave.every((w) => w >= 1 && w <= 3), 'elites can show up in any bounty (more often later) + one announced elite mid-fight', JSON.stringify([r.elites, r.eliteWave]));
     ok(r.tiers === 'normal+quick | normal+quick+slow | normal+quick | normal+quick+slow', 'enemy tiers: bounty 1 normal + quick, bounty 2 all three', r.tiers);
     ok(r.boss.n === 1 && r.boss.perks === 3 && r.boss.adds === 'normal+quick', 'boss stop: 3 free perks, a trickle of adds', JSON.stringify(r.boss));
@@ -1357,8 +1383,8 @@ async function main() {
     await page.evaluate(() => { window.__dd.save.quests.daily[2] = { id: 'wave', t: 'wave', mode: 'max', n: 5, p: 0, claimed: false }; window.__dd.showStop(4); }); await page.waitForTimeout(150);
     await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 8000 });
     await page.evaluate(() => window.__dd.cheat({ skip: true })); await page.waitForFunction(() => window.__dd.run && window.__dd.debug().phase === 'play', null, { timeout: 8000 });
-    await page.evaluate(() => { window.__dd.cheat({ god: true }); const r = window.__dd.run; for (let i = 0; i < 80 && !r.ended && r.phase !== 'clear'; i++) r.waveKill(); });
-    for (let i = 0; i < 80 && !(await page.$('#results')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(150); }
+    await page.evaluate(() => window.__dd.cheat({ god: true }));
+    for (let i = 0; i < 120 && !(await page.$('#results')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); else await page.evaluate(() => window.__dd.run && window.__dd.run.clearWave()); await page.waitForTimeout(150); }
     await page.waitForSelector('#results', { timeout: 5000 });
     await page.waitForTimeout(2600);
     const rs = await page.evaluate(() => ({ live: !!document.getElementById('res-live'), quests: document.getElementById('res-quests') && document.getElementById('res-quests').textContent, streak: window.__dd.save.streak.n, last: window.__dd.last && window.__dd.last.live, wave: document.getElementById('res-wave').textContent, title: document.querySelector('#results .px-title').textContent }));
@@ -1481,22 +1507,35 @@ async function main() {
       await page.click('#tip-ok'); await page.waitForTimeout(200);
       await page.evaluate(() => window.__dd.cheat({ god: true }));
       await page.evaluate(() => window.__dd.run.addXp(window.__dd.run.b.xpNext + 1)); await page.waitForTimeout(500);
-      const lv = await page.evaluate(() => ({ tip: document.querySelector('#tip-pop .px-title')?.textContent, pick: !!document.getElementById('perk-pick'), canPause: window.__dd.bounty.canPause, t: window.__dd.run.timeLeft }));
+      const lv0 = await page.evaluate(() => ({ tip: document.querySelector('#tip-pop .px-title')?.textContent, pick: !!document.getElementById('perk-pick'), pending: window.__dd.run.pendingLevels }));
+      ok(!lv0.tip && !lv0.pick && lv0.pending === 1, 'a level-up mid-wave waits for the break (no menu in the middle of the fight)', JSON.stringify(lv0));
+      await page.waitForFunction(() => window.__dd.run.phase === 'play', null, { timeout: 5000 });
+      await page.evaluate(() => window.__dd.run.clearWave());
+      await page.waitForSelector('#perk-pick', { timeout: 5000 });
+      ok(await page.evaluate(() => document.querySelector('#perk-pick .pick-lv').textContent === 'WAVE CLEAR!' && /2 TO PICK/.test(document.querySelector('#perk-pick .pick-head').textContent)), 'break: the free perk first (2 to pick)');
+      await page.click('#pick-0'); await page.waitForTimeout(300);
+      const lv = await page.evaluate(() => ({ tip: document.querySelector('#tip-pop .px-title')?.textContent, pick: !!document.getElementById('perk-pick'), canPause: window.__dd.bounty.canPause, t: window.__dd.run.t }));
       await page.waitForTimeout(400);
-      const t2 = await page.evaluate(() => window.__dd.run.timeLeft);
-      ok(lv.tip === 'LEVEL UP!' && !lv.pick && !lv.canPause && t2 === lv.t, 'first level-up: LEVEL UP tip first (game paused, no pause menu), perk pick waits', JSON.stringify(lv));
+      const t2 = await page.evaluate(() => window.__dd.run.t);
+      ok(lv.tip === 'LEVEL UP!' && !lv.pick && !lv.canPause && t2 === lv.t, 'first level-up: LEVEL UP tip before its pick (game paused, no pause menu)', JSON.stringify(lv));
       if (shotsDir) await snap(page, { path: path.join(shotsDir, '85-tip-levelup.png') });
       await page.keyboard.press('Escape'); await page.waitForTimeout(300);
       ok(await page.evaluate(() => !document.getElementById('tip-pop') && !document.getElementById('pause') && !!document.getElementById('perk-pick')), 'Esc closes the tip (not the pause menu), then the perk pick opens');
-      await page.evaluate(() => document.querySelector('#perk-pick .perk-card').click()); await page.waitForTimeout(200);
+      await page.evaluate(() => document.querySelector('#perk-pick .perk-card').click());
+      await page.waitForFunction(() => window.__dd.run.waveSt === 'fight' && !document.getElementById('perk-pick'), null, { timeout: 4000 });
       await page.evaluate(() => window.__dd.run.spawnElite()); await page.waitForTimeout(300);
       ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'ELITE!'), 'first elite: ELITE tip');
       await page.click('#tip-ok'); await page.waitForTimeout(200);
       ok(await page.evaluate(() => !document.getElementById('tip-pop') && window.__dd.bounty.input.enabled && !window.__dd.bounty.overlay), 'GOT IT closes it and the run goes on');
-      await page.evaluate(() => { window.__dd.run.spawnElite(); window.__dd.run.addXp(window.__dd.run.b.xpNext + 1); });
+      await page.evaluate(() => { window.__dd.run.spawnElite(); window.__dd.run.addXp(window.__dd.run.b.xpNext + 1); window.__dd.run.clearWave(); });
       await page.waitForFunction(() => document.getElementById('perk-pick') || document.getElementById('tip-pop'), null, { timeout: 4000 }).catch(() => {});
-      ok(await page.evaluate(() => !document.getElementById('tip-pop') && !!document.getElementById('perk-pick')), 'each tip shows only once (2nd elite / level-up: no tip)');
-      await page.evaluate(() => document.querySelector('#perk-pick .perk-card').click());
+      const seen2 = [];
+      for (let i = 0; i < 10 && (await page.evaluate(() => !!document.getElementById('perk-pick') || !!document.getElementById('tip-pop') || window.__dd.run.waveSt !== 'fight')); i++) {
+        const tp = await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent); if (tp) { seen2.push(tp); await page.click('#tip-ok'); }
+        if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {});
+        await page.waitForTimeout(200);
+      }
+      ok(seen2.length === 0, 'each tip shows only once (2nd elite / level-up: no tip)', seen2.join(','));
       await page.evaluate(() => window.__dd.run.spawnGolden()); await page.waitForTimeout(300);
       ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'GOLDEN BANDIT!'), 'first Golden Bandit: tip');
       await page.click('#tip-ok'); await page.waitForTimeout(200);
@@ -1727,10 +1766,11 @@ async function main() {
           r.cheatGod = true;
           while (!r.ended && t < 100) {
             ax.x = Math.cos(t * 0.8); ax.y = Math.sin(t * 0.8);
+            if (r.breakReady) { r.pendingLevels = 0; r.nextWave(); }
             r.update(1 / 60); t += 1 / 60;
             if (r.pendingLevels) r.pendingLevels = 0;
             let on = 0; for (let i = 0; i < r.enemies.n; i++) { const e = r.enemies.items[i]; const sx = e.x - r.cam.x, sy = e.y - r.cam.y; if (e.hp > 0 && sx > -8 && sx < 434 && sy > -8 && sy < 205) on++; }
-            maxOn = Math.max(maxOn, on); if (r.def.time - r.timeLeft < 10) early = Math.max(early, on);
+            maxOn = Math.max(maxOn, on); if (t < 10) early = Math.max(early, on);
           }
           kills += r.stageKills; waves += r.wave;
         }
@@ -1739,10 +1779,10 @@ async function main() {
       return out;
     });
     console.log('    density', JSON.stringify(dens));
-    ok(dens.B1.maxOn <= 16, 'stop 1: never more than ~15 enemies on screen', JSON.stringify(dens.B1));
+    ok(dens.B1.maxOn <= 14, 'stop 1: never more than the biggest wave (12) on screen, give or take a Golden Bandit', JSON.stringify(dens.B1));
     ok(dens.B1.early >= 2, 'stop 1: action from the first seconds', String(dens.B1.early));
-    ok(dens.B1.kills >= 25 && dens.B1.waves >= 2, 'stop 1: plenty to shoot with no perks (25+ kills, wave 3+ reached)', JSON.stringify(dens.B1));
-    ok(Object.values(dens).every((d) => d.maxOn <= 24), 'every bounty (stops 1, 2, 5, 17): crowd stays readable (<= 24 on screen)', JSON.stringify(dens));
+    ok(dens.B1.kills >= 25 && dens.B1.waves >= 3, 'stop 1: plenty to shoot with no perks (25+ kills, wave 4+ reached in 100s)', JSON.stringify(dens.B1));
+    ok(Object.values(dens).every((d) => d.maxOn <= 18), 'every bounty (stops 1, 2, 5, 17): crowd stays readable (<= 18 on screen)', JSON.stringify(dens));
     ok(dens.B5.kills >= 10, 'stop 5: a fresh build still gets kills', String(dens.B5.kills));
     await ctx.close();
   }

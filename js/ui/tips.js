@@ -36,8 +36,8 @@ export const TIPS = {
     'Pick 1 of 3 perks. They stack up for the rest of this bounty.',
     'Rarer cards are stronger. Check the label at the top of each card.'] },
   waves: { icon: 'badge', title: 'WAVES', lines: [
-    'Each bounty is 5 waves. The counter shows how many are left in this wave.',
-    'Clear all 5 waves to win early, or just stay alive until the clock hits 0:00.'] },
+    'Each bounty is 5 waves. The whole wave comes at once: the counter shows how many are left.',
+    'Clear a wave for a 5-second break to pick a free perk (plus any level-ups). Clear wave 5 to win.'] },
   elite: { icon: 'coins', title: 'ELITE!', lines: [
     'Elites glow, hit harder and take more shots.',
     'Take them down: they always drop a pile of gold and a shot at gear.'] },

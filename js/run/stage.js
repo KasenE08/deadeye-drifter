@@ -114,12 +114,13 @@ export class Stage {
     this.boss = null;
     this.stageKills = 0;
     this.stageCount = o.stages || 1;
-    // waves: each has a kill counter; clear the last one to win early (or survive the clock)
+    // waves: the whole wave comes onto the board; the next waits until they're all down (and a perk break)
     this.waves = this.def.waves || null; this.wave = 0; this.waveLeft = this.waves ? this.waves[0].kills : 0; this.waveFx = 0;
+    this.waveSt = 'fight'; this.waveQ = this.waveLeft; this.waveT = 0; this.goldenRolled = false;
     if (this.waves) this.tipQ = ['waves'];
     const tm = this.def.time ? `${Math.floor(this.def.time / 60)}:${String(this.def.time % 60).padStart(2, '0')}` : '';
     this.banner = this.isBoss ? null : this.waves
-      ? { text: 'WAVE 1', sub: `SURVIVE ${tm} OR CLEAR ${this.waves.length} WAVES`, t: 0, dur: 2.2 }
+      ? { text: 'WAVE 1', sub: `${this.waveLeft} TO TAKE DOWN · ${this.waves.length} WAVES`, t: 0, dur: 2.2 }
       : { text: this.def.label, sub: tm ? 'SURVIVE ' + tm : '', t: 0, dur: 2.0 };
     this.hintT = o.firstRun && o.index === 0 ? 0 : -1;
     this.ended = false; this.outcome = null; this.deadReady = false;
@@ -242,7 +243,8 @@ export class Stage {
     if (this.phase === 'intro' && this.phaseT > (this.isBoss ? 2.2 : 0.9)) { this.phase = 'play'; this.phaseT = 0; }
     if (this.phase === 'play') {
       b.time += dt;
-      if (!this.isBoss) { this.timeLeft -= dt; if (this.timeLeft <= 0) this.stageClear(); } else b.bossTime += dt;
+      if (this.waves) this.waveTick(dt);
+      else if (!this.isBoss) { this.timeLeft -= dt; if (this.timeLeft <= 0) this.stageClear(); } else b.bossTime += dt;
     }
     if (this.phase === 'clear' && this.phaseT > (this.isBoss ? 3.2 : 2.6) && this.pendingLevels === 0 && (this.drops.length === 0 || this.phaseT > 5)) return this.finish('clear');
     if (this.phase === 'dead') { this.slow = Math.min(1, 0.3 + this.phaseT * 0.4); if (this.phaseT > 1.4) this.deadReady = true; }
@@ -340,7 +342,7 @@ export class Stage {
 
     // ---- spawner ----
     if (!this.o.lab && (this.phase === 'play' || this.phase === 'intro') && (!this.isBoss || this.def.adds)) this.direct(dt);
-    this.updateWaves(dt);
+    this.updateShocks(dt);
     if (this.stones || this.ring) this.updateStones(dt);
 
     // ---- pickups ----
@@ -402,7 +404,9 @@ export class Stage {
   }
 
   /** Ready to show the perk pick (after the level-up burst has a moment). */
-  get pickReady() { return this.pendingLevels > 0 && this.lvlFx < 0.5 && this.phase !== 'dead' && !this.ended; }
+  get pickReady() { return !this.waves && this.pendingLevels > 0 && this.lvlFx < 0.5 && this.phase !== 'dead' && !this.ended; }
+  /** Wave fights: the perk break between waves is due (level-ups wait for it). */
+  get breakReady() { return !!this.waves && this.waveSt === 'break' && this.phase === 'play' && !this.ended; }
 
   tryDash(ax) {
     const p = this.p;
@@ -733,7 +737,6 @@ export class Stage {
     const d = e.def, b = this.b;
     if (e.boss) return this.bossDown(e);
     b.kills++; this.stageKills++;
-    this.waveKill();
     if (!b.killsBy) b.killsBy = {};
     b.killsBy[e.type] = (b.killsBy[e.type] || 0) + 1;
     sfx('kill');
@@ -770,15 +773,47 @@ export class Stage {
     // regular enemies drop no gold: only elites, the Golden Bandit and bosses do
   }
 
-  /** A kill ticks the wave counter down; at 0 the next wave rolls in (after the last: bounty won). */
-  waveKill() {
-    if (!this.waves || this.phase !== 'play') return;
-    if (--this.waveLeft > 0) return;
+  /** Wave fights: count what's left of this wave (on the board + still to come); at 0 the wave's done. */
+  waveTick(dt) {
+    if (this.waveSt === 'fight') {
+      if (!this.goldenRolled && this.phase === 'play') { this.goldenRolled = true; if (this.r() < GOLDEN.chance * (1 + 0.1 * this.S.luck) && !this.hasType('golden')) this.spawnGolden(); }
+      const tag = this.wave + 1; let alive = 0;
+      for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (e.wv === tag && e.hp > 0) alive++; }
+      const left = alive + this.waveQ;
+      if (left < this.waveLeft) this.waveFx = 1;
+      this.waveLeft = left;
+      if (left <= 0) this.waveDone();
+    } else if (this.waveSt === 'cleared') {
+      this.waveT += dt;
+      if (this.waveT > 1.5 && this.lvlFx < 0.5) this.waveSt = 'break';
+    }
+  }
+  waveDone() {
     this.wave++;
     if (this.wave >= this.waves.length) { this.wonEarly = true; this.stageClear(); return; }
-    this.waveLeft = this.waves[this.wave].kills; this.waveFx = 1;
-    this.banner = { text: 'WAVE ' + (this.wave + 1), sub: this.wave === this.waves.length - 1 ? 'LAST WAVE!' : `${this.waveLeft} TO GO`, t: 0, dur: 1.4, small: true };
+    this.waveSt = 'cleared'; this.waveT = 0;
+    // a clean break: stray summons poof, enemy shots fizzle
+    const E = this.enemies;
+    for (let i = 0; i < E.n; i++) { const e = E.items[i]; if (e.hp <= 0 || e.boss || e.type === 'golden') continue; for (let k = 0; k < 6; k++) this.part(e.x, e.y - 5, (this.r() - 0.5) * 60, (this.r() - 0.5) * 60, 0.5, this.col.dust, 2); e.hp = 0; }
+    this.ebullets.clear();
+    for (let i = this.hazards.n - 1; i >= 0; i--) if (this.hazards.items[i].owner === 'e') this.hazards.kill(i);
+    this.banner = { text: 'WAVE CLEAR!', sub: `WAVE ${this.wave + 1} OF ${this.waves.length} NEXT`, t: 0, dur: 1.5, small: true };
+    sfx('clear');
+  }
+  /** After the perk break: bring on the next wave. */
+  nextWave() {
+    if (!this.waves || this.waveSt === 'fight' || this.ended) return;
+    const W = this.waves[this.wave];
+    this.waveSt = 'fight'; this.waveQ = W.kills; this.waveLeft = W.kills; this.spawnT = 0.4; this.goldenRolled = false; this.waveFx = 1;
+    this.banner = { text: 'WAVE ' + (this.wave + 1), sub: this.wave === this.waves.length - 1 ? `LAST WAVE! ${W.kills} TO TAKE DOWN` : `${W.kills} TO TAKE DOWN`, t: 0, dur: 1.6, small: true };
     sfx('elite');
+  }
+  /** Tests / cheats: finish the current wave now. */
+  clearWave() {
+    if (!this.waves || this.waveSt !== 'fight' || this.phase !== 'play') return;
+    const tag = this.wave + 1; this.waveQ = 0;
+    for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (e.wv === tag && e.hp > 0) { e.hp = 0; this.b.kills++; this.stageKills++; } }
+    this.waveTick(0);
   }
 
   drop(kind, x, y, val) {
@@ -809,7 +844,7 @@ export class Stage {
     const b = this.b, p = this.p;
     b.xp -= b.xpNext; b.level++; b.xpNext = xpToNext(b.level);
     b.levelUps++;
-    if (!(this.isBoss && this.phase === 'clear')) this.pendingLevels++; // no picks once the bounty is won
+    if (!(this.phase === 'clear' && (this.isBoss || this.waves))) this.pendingLevels++; // no picks once the bounty is won
     const heal = Math.min(Math.round(this.S.maxHp * 0.1), this.S.maxHp - b.hp);
     if (heal > 0) { b.hp += heal; this.num(p.x, p.y - 30, heal, false, true); }
     this.lvlFx = 0.9;
@@ -881,6 +916,7 @@ export class Stage {
 
   stageClear() {
     this.phase = 'clear'; this.phaseT = 0; this.timeLeft = 0;
+    if (this.waves) this.pendingLevels = 0; // won: level-ups saved for a break don't hold up the results
     sfx('clear');
     const E = this.enemies;
     for (let i = 0; i < E.n; i++) { const e = E.items[i]; for (let k = 0; k < 6; k++) this.part(e.x, e.y - 5, (this.r() - 0.5) * 60, (this.r() - 0.5) * 60, 0.5, this.col.dust, 2); e.hp = 0; }
@@ -929,6 +965,7 @@ export class Stage {
   // as often per enemy as Normal; Slow half as often. Elites can show up in any wave.
   // Boss stops: a trickle of the area's Normal / Quick for XP.
   direct(dt) {
+    if (this.waves) return this.spawnWave(dt);
     const S = this.def, A = this.isBoss ? S.adds : null;
     const W = A || this.waves[Math.min(this.wave, this.waves.length - 1)];
     const elapsed = this.t;
@@ -948,6 +985,28 @@ export class Stage {
     for (let i = 0; i < n; i++) {
       const elite = tier !== 'quick' && ec > 0 && this.r() < ec;
       this.spawnFoe(id, x + (this.r() - 0.5) * 30, y + (this.r() - 0.5) * 22, { elite, lvl: this.lvl, speed: W.speed || 1 });
+    }
+  }
+  /** Wave fights: bring the whole wave in from off-screen, a group every 0.35s (elites count toward it). */
+  spawnWave(dt) {
+    if (this.waveSt !== 'fight' || this.waveQ <= 0 || this.phase !== 'play') return;
+    this.spawnT -= dt;
+    if (this.spawnT > 0) return;
+    const W0 = this.waves[this.wave];
+    this.spawnT = (W0.interval ?? 0.35) * (this.o.firstRun ? 1.3 : 1); // (interval: tests hold spawns)
+    const S = this.def, W = this.waves[this.wave], tag = this.wave + 1;
+    if (S.eliteWave != null && !this.eliteDone && this.wave >= S.eliteWave) { // the announced elite is one of this wave's
+      this.eliteDone = true; const e = this.spawnElite(); if (e) { e.wv = tag; this.waveQ--; return; }
+    }
+    const tier = this.pickTier(), id = this.area[tier], d = FOES[id];
+    const n = Math.max(1, Math.min(this.waveQ, tier === 'quick' ? (d.group || 3) : 1 + (this.r() < 0.4 ? 1 : 0)));
+    const ec = (S.eliteChance || 0) * (this.ev.elite || 1) + (this.ev.eliteAdd || 0);
+    const a = this.r() * 6.28, [x, y] = this.offscreen(a);
+    for (let i = 0; i < n; i++) {
+      const elite = tier !== 'quick' && ec > 0 && this.r() < ec;
+      const e = this.spawnFoe(id, x + (this.r() - 0.5) * 30, y + (this.r() - 0.5) * 22, { elite, lvl: this.lvl, speed: W.speed || 1 });
+      if (e) e.wv = tag;
+      this.waveQ--;
     }
   }
   pickTier(only) {
@@ -981,6 +1040,7 @@ export class Stage {
     (this.tipQ || (this.tipQ = [])).push('elite');
     this.banner = { text: 'ELITE INCOMING!', sub: 'GOLD = BIG LOOT', t: 0, dur: 1.5, small: true };
     sfx('elite');
+    return e;
   }
   spawnGolden() {
     this.spawn('golden', this.r() * 6.28);
@@ -991,7 +1051,7 @@ export class Stage {
 
   /** Spawn just off-screen at angle `ang` from the player (or at o.x/o.y). */
   spawn(type, ang, o = {}) {
-    const e = this.enemies.spawn(); if (!e) return null;
+    const e = this.enemies.spawn(); if (!e) return null; e.wv = 0;
     const p = this.p, d = ENEMIES[type];
     let x = o.x, y = o.y;
     if (x == null) {
