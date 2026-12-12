@@ -1,14 +1,13 @@
 // Economy UI: Upgrades + Legend tab, Wanted Crates tab (odds, pity, reveal
-// animation), the out-of-horses pop-up and the "while you were away" pop-up.
+// animation) and the "while you were away" pop-up.
 import { el, modal } from './dom.js';
 import { confirmBox } from './screens.js';
 import { sfx } from '../engine/audio.js';
 import { RARITY } from '../data/rarity.js';
 import { itemName, UNIQUE_BY_ID } from '../data/loot.js';
-import { UPGRADES, LEGEND, LEGEND_MIN_BOUNTY, HORSES, CRATES, PITY } from '../data/economy.js';
+import { UPGRADES, LEGEND, LEGEND_STARS, CRATES, PITY } from '../data/economy.js';
 import * as Eco from '../meta/economy.js';
 import { icon, nuggetIcon, horseIcon, starIcon } from './icons.js';
-import { showLoading } from './loading.js';
 import { iconCanvas, RCOL } from './gearui.js';
 
 export const fmtGold = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1) + 'K' : String(Math.floor(n)));
@@ -21,11 +20,11 @@ export function fmtTime(ms) {
 let upView = 'upgrades';
 export function upgradesTab(app, rerender) {
   const s = app.save;
-  const legendOpen = s.legend.rides > 0 || s.progress.bounty >= LEGEND_MIN_BOUNTY;
+  const legendOpen = s.legend.rides > 0 || s.progress.won;
   const toggle = el('div', { class: 'up-toggle' }, [
     el('button', { class: 'px-btn small-btn' + (upView === 'upgrades' ? ' on' : ''), id: 'up-view-upgrades', onClick: () => { sfx('click'); upView = 'upgrades'; rerender(); } }, 'UPGRADES'),
     el('button', { class: 'px-btn small-btn' + (upView === 'legend' ? ' on' : ''), id: 'up-view-legend', onClick: () => { sfx('click'); upView = 'legend'; rerender(); } }, [starIcon(1), ` LEGEND ${s.legend.stars}`]),
-    el('span', { class: 'up-note' }, upView === 'upgrades' ? 'Permanent. Bought with gold.' : legendOpen ? 'Stars are forever.' : `Unlocks at Bounty ${LEGEND_MIN_BOUNTY}.`),
+    el('span', { class: 'up-note' }, upView === 'upgrades' ? 'Permanent. Bought with gold.' : legendOpen ? 'Stars are forever.' : 'Beat Hollow Jack to unlock.'),
   ]);
   return el('div', { class: 'up-tab' }, [toggle, upView === 'legend' ? legendView(app, rerender) : upgradeGrid(app, rerender)]);
 }
@@ -51,18 +50,11 @@ function legendView(app, rerender) {
   const s = app.save, pv = Eco.legendPreview(s), can = Eco.canRideIntoLegend(s);
   const left = el('div', { class: 'leg-ride' }, [
     el('div', { class: 'leg-stars' }, [starIcon(3), el('b', { id: 'leg-stars' }, String(s.legend.stars)), el('span', {}, 'LEGEND STARS')]),
-    el('div', { class: 'leg-txt' }, s.progress.bounty >= LEGEND_MIN_BOUNTY
-      ? `Ride into legend now for ${pv.stars} star${pv.stars === 1 ? '' : 's'}. Resets gold, upgrades (not Saddlebag) and Bounty Level. Keeps gear, nuggets, rank and the Codex.`
-      : `Reach Bounty ${LEGEND_MIN_BOUNTY} to ride into legend (you're on ${s.progress.bounty}). Higher bounty = more stars.`),
+    el('div', { class: 'leg-txt' }, s.progress.won
+      ? `Hollow Jack is down. Ride into legend for ${LEGEND_STARS} stars: the map, your gear, upgrades (not Saddlebag), gold and nuggets reset. Rank, stars and the Codex stay.`
+      : `Beat Hollow Jack at the end of the Badlands to ride into legend for ${LEGEND_STARS} stars (you're on stop ${s.progress.bounty} of 36).`),
     s.run ? el('div', { class: 'det-note' }, 'Finish or abandon your saved run first.') : null,
-    el('button', { class: 'px-btn danger', id: 'btn-legend', disabled: can ? null : true, onClick: async () => {
-      const ok = await confirmBox({ id: 'legend-confirm', title: 'RIDE INTO LEGEND?', text: `You get ${pv.stars} Legend Stars. Gold ($${fmtGold(pv.gold)}), ${pv.upgrades} upgrade levels and Bounty Level ${pv.bounty} reset.`, ok: 'RIDE', danger: true });
-      if (!ok) return;
-      const ok2 = await confirmBox({ id: 'legend-confirm2', title: 'SURE, PARTNER?', text: 'No take-backs. Back to Bounty 1.', ok: 'INTO LEGEND', danger: true });
-      if (!ok2) return;
-      const r = Eco.rideIntoLegend(s);
-      if (r.ok) { app.persist(); showLoading({ kind: 'menu' }, () => { sfx('jackpot'); rerender(); }); }
-    } }, [`RIDE INTO LEGEND · ${pv.stars} `, starIcon(1)]),
+    el('button', { class: 'px-btn danger', id: 'btn-legend', disabled: can ? null : true, onClick: () => app.legendFlow() }, [`RIDE INTO LEGEND · ${pv.stars} `, starIcon(1)]),
     el('div', { class: 'muted' }, `Rides so far: ${s.legend.rides} · stars earned: ${s.legend.earned}`),
   ]);
   const shop = el('div', { class: 'leg-grid' }, LEGEND.map((u) => {
@@ -114,7 +106,7 @@ export function cratesTab(app, rerender) {
   const gold = el('div', { class: 'crate-card' }, [
     el('div', { class: 'crate-h' }, [icon('dusty', 3, 'px-canvas crate-art'), el('div', {}, [el('div', { class: 'crate-name' }, goldC.name), el('div', { class: 'muted' }, 'Cheap and dusty. No pity.')])]),
     oddsTable(goldC.odds),
-    el('div', { class: 'pity muted' }, `Price grows with Bounty Level. Bag: ${free} free.`),
+    el('div', { class: 'pity muted' }, `Price grows with your furthest stop. Bag: ${free} free.`),
     el('div', { class: 'crate-btns' }, [
       el('button', { class: 'px-btn' + (s.currency.gold >= goldCost ? ' primary' : ''), id: 'crate-g1', onClick: () => open('gold', 1) }, 'OPEN 1 · $' + fmtGold(goldCost)),
     ]),
@@ -189,35 +181,6 @@ export function openCrateReveal(items, { kind = 'nugget', onDone, onAgain } = {}
 }
 
 /* ---------------- pop-ups ---------------- */
-/** Out of horses: countdown to the next one, or refill with nuggets. */
-export function openNoHorses({ save, onRefill, onRide }) {
-  document.getElementById('nohorses')?.remove();
-  const s = save, timer = el('b', { id: 'nh-timer' }, fmtTime(Eco.nextHorseIn(s)));
-  const m = modal({
-    id: 'nohorses', title: 'OUT OF HORSES',
-    body: [el('div', { class: 'nh-body' }, [icon('horse', 4), el('div', {}, [
-      el('p', {}, `Every ride costs a horse. They come back one every ${HORSES.regenMs / 60000} minutes.`),
-      el('p', {}, ['Next horse in ', timer]),
-      el('p', { class: 'muted' }, ['Refill all for ' + HORSES.refillCost + ' ', nuggetIcon(1), ` (you have ${s.currency.nuggets}).`]),
-    ])])],
-    buttons: [
-      { label: 'WAIT', id: 'nohorses-no', onClick: () => { sfx('back'); stop(); } },
-      { label: `REFILL · ${HORSES.refillCost} NUGGETS`, id: 'nohorses-refill', primary: true, onClick: () => {
-        const r = onRefill();
-        if (!r.ok) { sfx('deny'); return; }
-        sfx('revive'); stop(); onRide();
-      } },
-    ],
-  });
-  const iv = setInterval(() => {
-    if (!m.el.isConnected) return clearInterval(iv);
-    timer.textContent = fmtTime(Eco.nextHorseIn(s));
-    if (Eco.tickHorses(s).n > 0) { stop(); onRide(); }
-  }, 1000);
-  function stop() { clearInterval(iv); m.close(); }
-  return m;
-}
-
 /** "While you were away you earned $X" + COLLECT. */
 export function openAway({ amount, awayMs, full, onCollect }) {
   const m = modal({
@@ -242,23 +205,14 @@ function fmtAway(ms) {
 /* ---------------- hub top bar pieces ---------------- */
 export function walletBar(app) {
   const s = app.save;
-  Eco.tickHorses(s);
-  const max = Eco.maxHorses(s), next = Eco.nextHorseIn(s);
   return el('div', { class: 'hub-wallet' }, [
     el('span', { class: 'hw-gold', id: 'hub-gold' }, '$' + fmtGold(s.currency.gold)),
     el('span', { class: 'hw-nug', id: 'hub-nuggets' }, [nuggetIcon(2), ' ' + s.currency.nuggets]),
-    el('span', { class: 'hw-horse' + (s.horses.n ? '' : ' empty'), id: 'hub-horses' }, [horseIcon(2), ` ${s.horses.n}/${max}`, next ? el('small', { id: 'hub-horse-timer' }, ' ' + fmtTime(next)) : null]),
   ]);
 }
-/** Called every second while the hub is open: horse timer + saloon till. */
+/** Called every second while the hub is open: the saloon till. */
 export function tickHubTimers(app) {
   const s = app.save;
-  const tEl = document.getElementById('hub-horse-timer'), hEl = document.getElementById('hub-horses');
-  if (hEl) {
-    const before = s.horses.n; Eco.tickHorses(s);
-    if (s.horses.n !== before) return true; // re-render
-    if (tEl) tEl.textContent = ' ' + fmtTime(Eco.nextHorseIn(s));
-  }
   const sal = document.getElementById('saloon-amt');
   if (sal) sal.textContent = '$' + fmtGold(Eco.saloonAccrued(s));
   return false;

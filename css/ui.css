@@ -637,3 +637,45 @@ p .px-canvas, span .px-canvas, .ic-nugget, .ic-star, .ic-horse { display: inline
 .tip-body canvas { flex: none; margin-top: 2px; }
 .tip-body p { margin: 0 0 6px; line-height: 1.35; }
 .tip-back .px-btns { justify-content: center; }
+
+/* ---------- 1.1: world map + Town (drawn on the game canvas; the hub DOM floats on top) ---------- */
+body.in-scene #game { display: block; }
+body.in-scene #bg, body.in-scene #app { display: none; }
+.hub.hub-scene { background: transparent; pointer-events: none; display: block; padding: 0; animation: none; }
+.hub.hub-scene > * { pointer-events: auto; }
+.hub-scene .hub-top { position: fixed; left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); top: calc(6px + var(--safe-t)); }
+.hub-scene::before { content: ''; position: fixed; left: 0; right: 0; top: 0; height: 58px; background: linear-gradient(rgba(12,6,4,.78), rgba(12,6,4,0)); pointer-events: none; }
+.hub-scene .wm-where { position: fixed; left: calc(12px + var(--safe-l)); bottom: calc(12px + var(--safe-b)); pointer-events: none;
+  font-family: 'Press Start 2P', monospace; font-size: 8px; color: #fff4dc; text-shadow: 2px 2px 0 #1a0f0a, -1px -1px 0 #1a0f0a; }
+.hub-town .wm-where { top: calc(40px + var(--safe-t)); bottom: auto; }
+.wm-bar { position: fixed; right: calc(10px + var(--safe-r)); bottom: calc(10px + var(--safe-b)); display: flex; gap: 10px; }
+.wm-bar .px-btn { font-size: 10px; padding: 10px 12px 9px; }
+.hub-town .wm-bar { top: calc(40px + var(--safe-t)); bottom: auto; }
+.wm-card { position: fixed; top: calc(42px + var(--safe-t)); width: 312px; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; animation: fadein .12s steps(3); }
+.wm-card.r { right: calc(12px + var(--safe-r)); }
+.wm-card.l { left: calc(12px + var(--safe-l)); }
+.wm-area { font-family: 'Press Start 2P', monospace; font-size: 12px; color: var(--red); text-shadow: 2px 2px 0 var(--paper-lo); padding-right: 22px; }
+.wm-row { display: flex; gap: 10px; align-items: center; }
+.wm-boss { width: 66px; height: 66px; flex: none; background: #d9bf8c; box-shadow: inset 0 0 0 3px #a3683c; display: grid; place-items: center; overflow: hidden; }
+.wm-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wm-lv { font-family: 'Press Start 2P', monospace; font-size: 7px; color: #7a5a40; line-height: 1.6; }
+.wm-card .tc-wanted b { font-size: 10px; }
+.wm-card .tc-btns { margin-top: 2px; flex-wrap: wrap; gap: 8px; }
+.wm-card .play { font-size: 14px; padding: 12px 18px 11px; animation: playpulse 1.6s steps(2) infinite; }
+.wm-card .run-info { color: var(--ink); text-shadow: none; font-size: 7px; }
+.wm-x { position: absolute; right: 6px; top: 6px; font-family: 'Press Start 2P', monospace; font-size: 10px; color: #7a5a40; background: none; border: 0; padding: 4px 6px; cursor: pointer; }
+/* panels over the map / Town */
+.hub-panel { z-index: 32; }
+#hub-panel ~ .screen, #hub-panel ~ .overlay { z-index: 34; } /* codex, streak info etc. open over a panel */
+.hp-shell { width: 100%; max-width: 1000px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.hp-head { display: flex; align-items: center; gap: 14px; font-family: 'Press Start 2P', monospace; color: #fff4dc; text-shadow: 2px 2px 0 #1a0f0a; }
+.hp-head .hp-title { margin: 0; flex: 1; text-align: left; font-size: 14px; }
+.hp-head .px-btn { min-height: 30px; padding: 8px 10px 7px; font-size: 10px; }
+.till-tab { display: grid; place-items: center; height: 100%; }
+.big-till { font-size: 10px; padding: 14px 16px; gap: 14px; max-width: 520px; }
+.big-till .st-col { display: flex; flex-direction: column; gap: 8px; }
+.big-till small.muted { font-family: 'Pixelify Sans', monospace; font-size: 13px; line-height: 1.3; }
+.quests-tab { display: grid; grid-template-columns: minmax(0, 560px); justify-content: center; }
+.hub.hub-scene > .wm-card { width: 312px; max-width: calc(100vw - 24px); padding: 10px 12px; }
+.hp-head .hp-title { color: var(--gold); text-shadow: 2px 2px 0 #7d1f18, 3px 3px 0 #1a0f0a; }
+.hub-town .wm-where { display: none; }

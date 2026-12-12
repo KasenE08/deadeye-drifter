@@ -37,16 +37,13 @@ export const STREAK_MILESTONES = [
 ];
 
 /* ---------------- quests ---------------- */
-const KILL_NAMES = { coyote: 'coyotes', snake: 'rattlers', bandit: 'bandits', vulture: 'vultures', dan: 'Dynamite Dans' };
 // t: the run stat it counts; mode 'sum' adds every run, 'max' is the best single run.
 export const DAILY_POOL = [
   { id: 'kills', t: 'kills', n: [80, 120, 160], text: (n) => `Gun down ${n} outlaws` },
-  { id: 'coyote', t: 'k_coyote', n: [30, 50], text: (n) => `Shoot ${n} ${KILL_NAMES.coyote}` },
-  { id: 'snake', t: 'k_snake', n: [10, 15], text: (n) => `Shoot ${n} ${KILL_NAMES.snake}` },
-  { id: 'bandit', t: 'k_bandit', n: [20, 30], text: (n) => `Shoot ${n} ${KILL_NAMES.bandit}` },
-  { id: 'vulture', t: 'k_vulture', n: [10, 15], text: (n) => `Shoot ${n} ${KILL_NAMES.vulture}` },
-  { id: 'dan', t: 'k_dan', n: [5, 8], text: (n) => `Blast ${n} ${KILL_NAMES.dan}` },
-  { id: 'stage', t: 'stage', mode: 'max', n: [3, 4, 5], text: (n) => n >= 5 ? 'Reach a boss' : n === 3 ? 'Reach the Saloon' : `Reach stage ${n}` },
+  { id: 'normal', t: 'k_normal', n: [30, 45], text: (n) => `Gun down ${n} Normal enemies` },
+  { id: 'quick', t: 'k_quick', n: [30, 50], text: (n) => `Shoot ${n} Quick enemies` },
+  { id: 'slow', t: 'k_slow', n: [6, 10], text: (n) => `Bring down ${n} Slow brutes` },
+  { id: 'stage', t: 'stage', mode: 'max', n: [3, 4], text: (n) => n >= 4 ? 'Reach the last fight of a bounty' : 'Reach the Saloon' },
   { id: 'rare', t: 'rares', n: [1, 2], text: (n) => `Find ${n} Rare+ item${n > 1 ? 's' : ''}` },
   { id: 'boss', t: 'wins', n: [1], text: () => 'Beat a boss' },
   { id: 'gold', t: 'gold', n: [400, 700], gold: true, text: (n) => `Pick up $${n} in a day` },
@@ -69,7 +66,7 @@ export const WEEKLY_REWARD = { nuggets: 40, item: 3, pxp: 300 };
 export const EVENTS = [
   { id: 'goldrush', name: 'GOLD RUSH', text: '2× gold from every outlaw', mods: { gold: 2 } },
   { id: 'uprising', name: 'OUTLAW UPRISING', text: 'More elites, better loot', mods: { elite: 1.8, eliteAdd: 0.03, loot: 1.6 } },
-  { id: 'snakes', name: 'SNAKE SEASON', text: 'Rattlers everywhere · 2× Pass XP', mods: { snake: 3.5, passXp: 2 } },
+  { id: 'stampede', name: 'STAMPEDE', text: 'Quick enemies everywhere · 2× Pass XP', mods: { quick: 2.5, passXp: 2 } },
   { id: 'lucky', name: 'LUCKY WEEK', text: '+1.5 luck on every run', mods: { luck: 1.5 } },
 ];
 export const eventFor = (day) => EVENTS[((weekNum(day) % EVENTS.length) + EVENTS.length) % EVENTS.length];
@@ -128,9 +125,9 @@ export const OFFERS = [
 // p(s) -> [current, target]
 export const ACHIEVEMENTS = [
   { id: 'first', name: 'FIRST BOUNTY', text: 'Win a bounty', nuggets: 10, p: (s) => [s.records.bountiesWon, 1] },
-  { id: 'b5', name: 'MAKING A NAME', text: 'Beat Bounty 5', nuggets: 15, p: (s) => [s.records.bestBounty, 5] },
-  { id: 'b10', name: 'MOST WANTED', text: 'Beat Bounty 10', nuggets: 30, p: (s) => [s.records.bestBounty, 10] },
-  { id: 'b20', name: 'LIVING LEGEND', text: 'Beat Bounty 20', nuggets: 60, p: (s) => [s.records.bestBounty, 20] },
+  { id: 'b5', name: 'MAKING A NAME', text: 'Beat Black Bart', nuggets: 15, p: (s) => [s.records.bestBounty, 6] },
+  { id: 'b10', name: 'MOST WANTED', text: 'Beat The Iron Horse', nuggets: 30, p: (s) => [s.records.bestBounty, 24] },
+  { id: 'b20', name: 'LIVING LEGEND', text: 'Beat Hollow Jack', nuggets: 60, p: (s) => [s.records.bestBounty, 36] },
   { id: 'k1k', name: 'TRIGGER HAPPY', text: 'Gun down 1,000 outlaws', nuggets: 15, p: (s) => [s.records.totalKills, 1000] },
   { id: 'k10k', name: 'ONE-MAN ARMY', text: 'Gun down 10,000 outlaws', nuggets: 50, p: (s) => [s.records.totalKills, 10000] },
   { id: 'uniq', name: 'ONE OF A KIND', text: 'Find a Unique', nuggets: 20, p: (s) => [Object.keys(s.codex.found).length, 1] },

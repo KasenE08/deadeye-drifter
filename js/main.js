@@ -8,7 +8,8 @@ import { ART } from './data/art.js';
 import { Vista, SETTINGS } from './gallery/scenes.js';
 import { initLoading, showLoading, loadingState } from './ui/loading.js';
 import { initTips, showTip } from './ui/tips.js';
-import { biomeFor } from './data/enemies.js';
+import { stopInfo } from './data/foes.js';
+import { STOP_COUNT } from './data/map.js';
 import { buildSprite, ctx2d } from './engine/pixel.js';
 import { PHONE } from './data/sprites.js';
 import { unlockAudio, setVolumes, sfx } from './engine/audio.js';
@@ -16,19 +17,19 @@ import { Input } from './engine/input.js';
 import { Bounty } from './run/bounty.js';
 import { playMusic, duckMusic, kickMusic, currentSong } from './engine/music.js';
 import { initScreens, openSettings, openSaveData, openHowTo, openCredits, openWhatsNew, openPause, openResults, confirmBox } from './ui/screens.js';
-import { initHub, openHub, closeHub, refreshHub, openCodex } from './ui/hub.js';
+import { initHub, openHub, closeHub, refreshHub, openCodex, openPanel, hubState, showStop } from './ui/hub.js';
 import * as Gear from './meta/gear.js';
 import { makeItem, DROPS } from './data/loot.js';
 import { SNAPSHOT_VERSION } from './run/bounty.js';
 import * as Eco from './meta/economy.js';
 import { runRankXp, SALOON } from './data/economy.js';
-import { openNoHorses, openAway } from './ui/ecoui.js';
+import { openAway } from './ui/ecoui.js';
 import * as LO from './meta/liveops.js';
 import { streakCelebrate, updateBadge } from './ui/liveui.js';
 
 const BASE_H = 180;
 const state = {
-  save: null, inRun: false, run: null, paused: false, scale: 1, w: 426, h: 197, safe: { l: 0, r: 0, t: 0, b: 0 },
+  save: null, inRun: false, run: null, scene: null, paused: false, scale: 1, w: 426, h: 197, safe: { l: 0, r: 0, t: 0, b: 0 },
   fps: 0, last: 0, frames: 0, fpsT: 0, lastResults: null,
 };
 const $ = (id) => document.getElementById(id);
@@ -64,10 +65,12 @@ function boot() {
   initTips({ getSave: () => state.save, persist });
 
   initScreens({ get save() { return state.save; }, persist, applySettings, setSave });
-  initHub({ get save() { return state.save; }, persist, startRun, rideOut, abandonSaved, toTitle });
+  initHub({ get save() { return state.save; }, persist, startRun, rideOut, abandonSaved, toTitle, setScene,
+    toGame: (x, y) => [x / state.scale, y / state.scale], music: (n) => playMusic(n),
+    inputOff: () => { input.enabled = false; input.release(); }, inputOn: () => { input.release(); input.clearEdges(); input.enabled = !!(state.scene && state.scene.wantsInput); } });
   $('ver').textContent = 'v' + APP_VERSION;
   $('btn-check').addEventListener('click', () => { sfx('click'); checkForUpdate({ manual: true }); });
-  $('btn-play').addEventListener('click', () => { sfx('click'); showLoading({ kind: 'menu' }, () => openHub('trail')); });
+  $('btn-play').addEventListener('click', () => { sfx('click'); showLoading({ kind: 'menu' }, () => openHub('map')); });
   $('btn-codex').addEventListener('click', () => { sfx('click'); openCodex(); });
   $('btn-settings').addEventListener('click', () => { sfx('click'); openSettings(); });
   $('btn-save').addEventListener('click', () => { sfx('click'); openSaveData(); });
@@ -125,7 +128,7 @@ function boot() {
       if (o.gold != null) r.b.gold = o.gold;
       if (o.xp) r.addXp(o.xp);
       if (o.boss != null && r.boss) r.boss.hp = Math.max(1, Math.round(r.boss.maxHp * o.boss));
-      if (o.spawn) r.spawn(o.spawn, Math.random() * 6.28, { elite: !!o.elite });
+      if (o.spawn) { if (r.area && r.area[o.spawn]) o.spawn = r.area[o.spawn]; if (o.spawn === 'golden') r.spawn('golden', Math.random() * 6.28); else { const [x, y] = r.offscreen(Math.random() * 6.28); r.spawnFoe(o.spawn, x, y, { elite: !!o.elite, lvl: r.lvl }); } }
       if (o.kill) { r.cheatGod = false; r.p.inv = 0; r.b.hp = 0; r.die(); }
       if (o.drop) r.dropItem(r.p.x + 20, r.p.y, o.drop); // {floor}
       if (o.dropItem) { const it = o.dropItem; const a = r.r() * 6.28; r.drops.push({ kind: 'item', it, spr: r.itemSprite(it), x: r.p.x + 24, y: r.p.y, vx: Math.cos(a) * 30, vy: 0, t: 0, h: 8 }); }
@@ -140,7 +143,8 @@ function boot() {
     /** Saloon room: stand next to a station (bag / bar / table / trader / door); its menu opens on the next frame. */
     saloonGo(id) { const B = state.run; if (B && B.room) B.room.walkTo(id); return !!(B && B.room); },
     loading: loadingState, showLoading,
-    Gear, Eco, LO, liveRollover, openHub, openCodex, rideOut, awayPopup: (ms) => maybeAwayPopup(ms),
+    Gear, Eco, LO, liveRollover, openHub, openCodex, openPanel, showStop, rideOut, awayPopup: (ms) => maybeAwayPopup(ms),
+    get hub() { return hubState(); }, get scene() { return state.scene; },
   };
 
 
@@ -168,22 +172,19 @@ function maybeAwayPopup(awayMs) {
   openAway({ amount: amt, awayMs, full: Eco.saloonFullIn(s) <= 0, onCollect: () => { const g = Eco.collectSaloon(s); persist(); refreshHub(); return g; } });
 }
 
-/** Start a bounty from the hub/results: resuming is free, a new run costs a horse. */
+/** Ride to a map stop (any unlocked one; beaten stops replay at their level), or resume the saved run. */
 function rideOut({ resume = false, bounty = null, loading = false } = {}) {
   const s = state.save;
   const go = (o) => {
     if (!loading) return startRun(o);
-    const B = o.resume ? s.run.B : Math.max(1, Math.min(s.progress.bounty, bounty || s.progress.bounty));
-    showLoading({ kind: 'ride', biome: biomeFor(B), bounty: B }, () => startRun(o));
+    const B = o.resume ? s.run.B : clampStop(bounty);
+    showLoading({ kind: 'ride', biome: stopInfo(B).area.ground, bounty: B }, () => startRun(o));
   };
   if (resume && s.run) return go({ resume: true });
-  if (Eco.spendHorse(s)) { persist(); return go({ bounty }); }
-  openNoHorses({
-    get save() { return state.save; },
-    onRefill: () => { const r = Eco.refillHorses(s); if (r.ok) { persist(); refreshHub(); } return r; },
-    onRide: () => rideOut({ bounty }),
-  });
+  return go({ bounty });
 }
+/** A stop the player may ride to: 1 .. furthest unlocked. */
+function clampStop(n) { const top = state.save.progress.bounty; return Math.max(1, Math.min(top, n || top)); }
 function closeOverlaysForCheat(B) { for (const id of ['perk-pick', 'revive', 'saloon', 'saloon-station', 'saddlebag']) document.getElementById(id)?.remove(); B.overlay = null; B.revive = null; }
 
 function refreshTitle() {
@@ -191,7 +192,7 @@ function refreshTitle() {
   $('btn-play').textContent = s.run ? 'CONTINUE' : 'PLAY';
   const r = s.records;
   $('title-stats').innerHTML = r.totalRuns > 0
-    ? `BOUNTY LV ${s.progress.bounty} · GOLD $${s.currency.gold} · RUNS ${r.totalRuns}<br>BOUNTIES ${r.bountiesWon} · BEST ${r.mostKills} KILLS · ${r.totalKills} TOTAL`
+    ? `STOP ${s.progress.bounty}/${STOP_COUNT} · GOLD $${s.currency.gold} · RUNS ${r.totalRuns}<br>BOUNTIES ${r.bountiesWon} · BEST ${r.mostKills} KILLS · ${r.totalKills} TOTAL`
     : '';
 }
 
@@ -201,7 +202,7 @@ async function abandonSaved() {
   const run = state.save.run; if (!run) return;
   const keep = Math.floor(run.build.gold * 0.5);
   const n = (run.build.loot || []).length;
-  const ok = await confirmBox({ id: 'abandon', title: 'ABANDON RUN?', text: `Bounty ${run.B}, stage ${run.index + 1}. You keep half your gold ($${keep})${n ? ` and the ${n} item${n === 1 ? '' : 's'} you found` : ''}.`, ok: 'ABANDON', danger: true });
+  const ok = await confirmBox({ id: 'abandon', title: 'ABANDON RUN?', text: `Stop ${run.B}, stage ${run.index + 1}. You keep half your gold ($${keep})${n ? ` and the ${n} item${n === 1 ? '' : 's'} you found` : ''}.`, ok: 'ABANDON', danger: true });
   if (!ok || !state.save.run) return;
   const s = state.save;
   s.currency.gold += keep; s.records.totalGold += keep; s.records.totalRuns++; s.records.totalKills += run.build.kills;
@@ -226,6 +227,7 @@ function onResize() {
   const sp = readSafe();
   state.safe = { l: Math.ceil(sp.l / scale), r: Math.ceil(sp.r / scale), t: Math.ceil(sp.t / scale), b: Math.ceil(sp.b / scale) };
   if (state.run) layoutRun();
+  else if (state.scene) layoutScene();
   if (state.inRun && vh > vw && matchMedia('(pointer: coarse)').matches && canPause()) pause();
 }
 function layoutRun() {
@@ -235,19 +237,38 @@ function layoutRun() {
   input.setLayout({ ...L, w: state.w, h: state.h, mode: s.joyMode, toGame: (x, y) => [x / sc, y / sc] });
 }
 
+/** A non-run scene on the game canvas (world map / Town), or null for none. */
+function setScene(sc) {
+  if (state.scene && state.scene !== sc && state.scene.detach) state.scene.detach();
+  state.scene = sc;
+  document.body.classList.toggle('in-scene', !!sc);
+  if (!sc) { if (!state.run) { input.enabled = false; input.release(); } return; }
+  if (sc.attach) sc.attach(gameCv);
+  sc.input = input;
+  layoutScene();
+  input.release(); input.clearEdges(); input.enabled = !!sc.wantsInput;
+  state.last = 0;
+}
+function layoutScene() {
+  const sc = state.scene; if (!sc) return;
+  sc.resize(state.w, state.h, state.safe);
+  if (sc.layout) input.setLayout({ ...sc.layout, w: state.w, h: state.h, mode: state.save.settings.joyMode, toGame: (x, y) => [x / state.scale, y / state.scale] });
+}
+
 /* ---------------- run lifecycle ---------------- */
 function startRun({ resume = false, bounty = null } = {}) {
   document.getElementById('results')?.remove();
+  closeHub();
   for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new', 'hub', 'codex', 'calendar', 'event-track', 'streak-info', 'trophies']) document.getElementById(id)?.remove();
   state.inRun = true; state.paused = false;
   document.body.classList.add('in-run');
   const s = state.save;
   const firstRun = !s.tutorial.firstRunDone;
   const snapshot = resume && s.run && s.run.v >= 1 && s.run.v <= SNAPSHOT_VERSION ? s.run : null;
-  const B = Math.max(1, Math.min(s.progress.bounty, bounty || s.progress.bounty));
+  const B = clampStop(bounty);
   const ev = LO.eventMods();
   state.run = new Bounty({
-    settings: s.settings, firstRun, bounty: B, snapshot,
+    settings: s.settings, firstRun, bounty: B, replay: B < s.progress.bounty || (B === STOP_COUNT && s.progress.won), snapshot,
     gear: s.gear.equipped, lootBoost: s.records.totalRuns < DROPS.firstRuns,
     meta: Eco.metaStats(s).concat(ev.luck ? [{ k: 'luck', v: ev.luck }] : []), headStart: Eco.headStart(s), event: ev,
     hooks: {
@@ -274,14 +295,16 @@ function onEnd(sum) {
   rec.totalRuns++;
   rec.totalKills += sum.kills;
   rec.mostKills = Math.max(rec.mostKills, sum.kills);
-  rec.bestStage = Math.max(rec.bestStage, sum.outcome === 'win' ? 5 : sum.stage - 1);
+  rec.bestStage = Math.max(rec.bestStage, sum.outcome === 'win' ? sum.stages : sum.stage - 1);
   rec.totalGold += sum.goldBanked;
   if (sum.outcome === 'win') {
     rec.bountiesWon++;
     rec.bestBounty = Math.max(rec.bestBounty, sum.bounty);
     if (!rec.fastestBoss || sum.bossTime < rec.fastestBoss) rec.fastestBoss = Math.round(sum.bossTime * 10) / 10;
-    s.progress.bounty = Math.max(s.progress.bounty, sum.bounty + 1);
+    s.progress.bounty = Math.max(s.progress.bounty, Math.min(STOP_COUNT, sum.bounty + 1));
+    if (sum.bounty >= STOP_COUNT) s.progress.won = true; // Hollow Jack is down: Ride into Legend opens
   }
+  sum.unlocked = sum.outcome === 'win' && !sum.replay && sum.bounty < STOP_COUNT ? sum.bounty + 1 : null;
   s.currency.gold += sum.goldBanked;
   s.currency.nuggets += sum.nuggets || 0;
   const rank = Eco.addRankXp(s, runRankXp(sum));
@@ -295,8 +318,12 @@ function onEnd(sum) {
   playMusic(sum.outcome === 'win' ? 'saloon' : 'title');
   if (live) setTimeout(() => streakCelebrate(s, live.streak.milestones), 1400);
   openResults(sum, { gold: s.currency.gold, nuggets: s.currency.nuggets, newBestKills, fastestBoss, bank, rank, live, save: s }, {
-    onAgain: () => { if (!flushAfterRun()) { toTitle(); openHub('trail'); rideOut({ bounty: sum.outcome === 'win' ? s.progress.bounty : sum.bounty }); } },
-    onMenu: () => showLoading({ kind: 'menu' }, () => { toTitle(); if (!flushAfterRun()) openHub(); }),
+    onAgain: () => {
+      if (flushAfterRun()) return;
+      if (sum.outcome === 'win') { showLoading({ kind: 'menu' }, () => { toTitle(); openHub('map', { at: sum.bounty, unlocked: sum.unlocked }); }); return; }
+      toTitle(); openHub('map', { at: sum.bounty }); rideOut({ bounty: sum.bounty });
+    },
+    onMenu: () => showLoading({ kind: 'menu' }, () => { toTitle(); if (!flushAfterRun()) openHub(sum.outcome === 'win' ? 'town' : 'map', { at: sum.bounty, unlocked: sum.outcome === 'win' ? 0 : sum.unlocked }); }),
   });
 }
 
@@ -338,7 +365,7 @@ function resume() {
 function frame(now) {
   requestAnimationFrame(frame);
   const run = state.run;
-  if (!run) { state.last = 0; return; }
+  if (!run && !state.scene) { state.last = 0; return; }
   const cap = state.save.settings.fpsCap === 30 ? 30 : 60;
   if (!state.last) state.last = now - 1000 / 60;
   const elapsed = now - state.last;
@@ -348,6 +375,7 @@ function frame(now) {
   state.frames++; state.fpsT += elapsed;
   if (state.fpsT >= 500) { state.fps = Math.round(state.frames * 1000 / state.fpsT); state.frames = 0; state.fpsT = 0; }
 
+  if (!run) { input.takePause(); state.scene.update(dt); state.scene.draw(gameCx); return; }
   if (state.paused) {
     // Esc / P resumes when no sub-screen is open on top of the pause menu
     if (input.takePause() && !document.querySelector('.screen, .modal-back')) resume();

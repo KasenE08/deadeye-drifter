@@ -6,7 +6,7 @@ import { defaultGearState, sanitizeGear } from './gear.js';
 import { defaultEconomy, sanitizeEconomy } from './economy.js';
 import { defaultLive, sanitizeLive } from './liveops.js';
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -36,12 +36,12 @@ export function defaultSave(now = Date.now()) {
     profile: { rank: 1, rankXp: 0 },
     currency: { gold: 0, nuggets: 0 },
     records: { bestBounty: 0, bestStage: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0, bountiesWon: 0, bestRarity: 0 },
-    progress: { bounty: 1 }, // Bounty Level: +1 after each boss win (infinite)
+    progress: { bounty: 1, won: false }, // furthest unlocked map stop (1-36); won = Hollow Jack beaten (Ride into Legend opens)
     tutorial: { firstRunDone: false, tips: {} }, // tips: onboarding pop-ups already seen
     run: null, // in-progress run snapshot: resume restarts the stage it was on
     gear: defaultGearState(), // equipped set + saddlebag (inventory)
     codex: { found: {} },     // Unique id -> first found (ms)
-    ...defaultEconomy(now),   // upgrades, legend, horses, saloon, crates
+    ...defaultEconomy(now),   // upgrades, legend, saloon, crates
     ...defaultLive(),         // login, streak, quests, event, pass, shop, achievements
   };
 }
@@ -67,6 +67,11 @@ const MIGRATIONS = {
     const g = d.gear || {}, all = [...Object.values(g.equipped || {}), ...(g.bag || [])].filter((x) => x && typeof x === 'object');
     const bestRarity = all.reduce((m, it) => Math.max(m, Number(it.rarity) || 0), 0);
     return { ...d, ...defaultLive(), records: { ...(d.records || {}), bestRarity } };
+  },
+  // 8: The map. 36 stops from the start (Bounty Levels, horses and Most Wanted are gone); a saved run is dropped.
+  8: (d) => {
+    const { horses, ...rest } = d;
+    return { ...rest, progress: { bounty: 1, won: false }, run: null, records: { ...(d.records || {}), bestBounty: 0 } };
   },
 };
 

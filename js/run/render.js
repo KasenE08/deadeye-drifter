@@ -298,7 +298,7 @@ export const RENDER = {
     else if (v2 && e.type === 'gator' && e.st === 'roll') { cx.save(); cx.translate(x, y - fr.h / 2); cx.rotate(e.ph * 2); const s2 = e.face < 0 ? flipped(spr) : spr; cx.drawImage(s2.c, -(s2.w >> 1), -(s2.h >> 1)); cx.restore(); }
     else drawSprite(cx, spr, x, y, { flip: e.face < 0 });
     if (v2) {
-      if (!e.boss && this.o.bars && e.hp < e.maxHp) { const bw = e.elite ? 18 : 12, by = e.ai === 'flyer' ? y + 3 : y + 2; R(cx, x - bw / 2 - 1, by - 1, bw + 2, 4, C.ink); R(cx, x - bw / 2, by, Math.max(1, bw * e.hp / e.maxHp), 2, e.elite ? C.gold : C.hp); }
+      if (!e.boss && (this.o.bars || e.elite || e.def.tier === 'slow') && e.hp < e.maxHp) { const bw = e.elite ? 18 : 12, by = e.ai === 'flyer' ? y + 3 : y + 2; R(cx, x - bw / 2 - 1, by - 1, bw + 2, 4, C.ink); R(cx, x - bw / 2, by, Math.max(1, bw * e.hp / e.maxHp), 2, e.elite ? C.gold : C.hp); }
       return;
     }
     // telegraph glint
@@ -525,8 +525,8 @@ export const RENDER = {
     bar(L + 12, T + 14, 64, 3, b.xp / b.xpNext, C.xp);
     drawText(cx, 'LV ' + b.level, L + 80, T + 13, { font: 'small', color: C.xp, outline: ink });
     // centre: bounty / stage + timer or boss bar
-    const mw = this.scale.mostWanted;
-    drawText(cx, this.o.hudLabel || `BOUNTY ${this.B} · STAGE ${this.o.index + 1}/5`, W / 2, T + 2, { align: 'c', font: 'small', color: mw ? C.gold : C.dim, outline: ink });
+    const mw = false;
+    drawText(cx, this.o.hudLabel || `STOP ${this.lvl} · STAGE ${this.o.index + 1}/${this.stageCount}`, W / 2, T + 2, { align: 'c', font: 'small', color: C.dim, outline: ink });
     if (this.isBoss && this.boss) {
       const e = this.boss, bw = Math.min(170, W - 200), bx = Math.round(W / 2 - bw / 2);
       drawText(cx, e.def.name, W / 2, T + 9, { align: 'c', font: 'small', color: C.txt, outline: ink });

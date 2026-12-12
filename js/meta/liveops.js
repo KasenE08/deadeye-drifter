@@ -4,7 +4,7 @@
 // All "days" are local calendar days (midnight rollover); big gaps and clocks set
 // backwards never crash or hand out duplicate rewards.
 import * as L from '../data/liveops.js';
-import { bountyScale } from '../data/enemies.js';
+import { levelScale, FOES } from '../data/foes.js';
 import { makeItem } from '../data/loot.js';
 import { bankRun } from './gear.js';
 
@@ -39,7 +39,8 @@ export function sanitizeLive(s, now = Date.now()) {
   const st = s.streak; st.n = int(st.n); st.freezes = int(st.freezes, 0, L.FREEZE.max); st.ms = int(st.ms, 0, L.STREAK_MILESTONES.length);
   st.last = dayOrNull(st.last); if (st.last > today) st.last = today;
   const q = s.quests;
-  if (!Array.isArray(q.daily) || q.daily.length > 3 || q.daily.some((x) => !x || typeof x !== 'object')) { q.daily = []; q.day = null; }
+  if (!Array.isArray(q.daily) || q.daily.length > 3 || q.daily.some((x) => !x || typeof x !== 'object' || !questDef(x))) { q.daily = []; q.day = null; }
+  if (q.weekly && (typeof q.weekly !== 'object' || !questDef(q.weekly))) { q.weekly = null; q.week = null; }
   for (const x of q.daily) { x.p = int(x.p); x.n = int(x.n, 1); x.claimed = !!x.claimed; }
   q.bonus = !!q.bonus;
   if (q.weekly && typeof q.weekly === 'object') { q.weekly.p = int(q.weekly.p); q.weekly.n = int(q.weekly.n, 1); q.weekly.claimed = !!q.weekly.claimed; } else { q.weekly = null; q.week = null; }
@@ -56,7 +57,7 @@ export function sanitizeLive(s, now = Date.now()) {
 }
 
 /* ---------------- rewards ---------------- */
-export const goldScale = (s) => bountyScale(s.progress.bounty).gold;
+export const goldScale = (s) => levelScale(s.progress.bounty).gold;
 /** Hand out a reward {gold, nuggets, item (rarity), items (count), freeze, pxp}. Gold scales with Bounty Level. */
 export function grant(s, rw, now = Date.now(), r = Math.random) {
   const out = { gold: 0, nuggets: 0, items: [], freeze: 0, pxp: 0, overflowGold: 0 };
@@ -169,7 +170,7 @@ export function runStats(sum) {
     dashes: sum.dashes || 0, levelUps: sum.levelUps || 0, elites: sum.elites || 0, stagesCleared: sum.stagesCleared || 0,
     rares: (sum.loot || []).filter((it) => it.rarity >= 2).length, epics: (sum.loot || []).filter((it) => it.rarity >= 3).length,
   };
-  for (const [k, v] of Object.entries(sum.killsBy || {})) rs['k_' + k] = v;
+  for (const [k, v] of Object.entries(sum.killsBy || {})) { rs['k_' + k] = v; const t = FOES[k] && FOES[k].tier; if (t) rs['k_' + t] = (rs['k_' + t] || 0) + v; }
   return rs;
 }
 export function questsRun(s, rs) {

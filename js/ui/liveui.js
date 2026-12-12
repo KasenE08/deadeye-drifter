@@ -9,8 +9,7 @@ import { itemName } from '../data/loot.js';
 import * as L from '../data/liveops.js';
 import * as LO from '../meta/liveops.js';
 import * as Eco from '../meta/economy.js';
-import { HORSES } from '../data/economy.js';
-import { icon, nuggetIcon, horseIcon } from './icons.js';
+import { icon, nuggetIcon } from './icons.js';
 import { RCOL } from './gearui.js';
 import { fmtGold, fmtTime } from './ecoui.js';
 
@@ -276,12 +275,9 @@ export function shopTab(app, rerender) {
   const giftIn = LO.giftIn(s, now);
   const card = (id, ic, title, sub, btn) => el('div', { class: 'shop-card', id: 'shop-' + id }, [ic, el('div', { class: 'sc-t' }, title), el('div', { class: 'sc-sub' }, sub), btn]);
   const buyBtn = (id, label, can, fn) => el('button', { class: 'px-btn small-btn' + (can ? ' primary' : ''), id, onClick: fn }, label);
-  const maxH = Eco.maxHorses(s);
   const grid = el('div', { class: 'shop-grid' }, [
     card('gift', icon('gift', 3), 'FREE GIFT', giftIn ? 'Next one in ' : 'Gold + nuggets, free!',
       giftIn ? el('b', { id: 'gift-timer', class: 'sc-timer' }, fmtTime(giftIn)) : buyBtn('gift-claim', 'CLAIM', true, () => { const r = LO.claimGift(s); if (!r.ok) { sfx('deny'); return; } gotToast(r.got, 'FREE GIFT!'); app.persist(); rerender(); })),
-    card('horses', icon('horse', 3), 'REFILL HORSES', `${s.horses.n}/${maxH} horses`,
-      buyBtn('shop-refill', [`${HORSES.refillCost} `, nuggetIcon(1)], s.horses.n < maxH && nug >= HORSES.refillCost, () => { const r = Eco.refillHorses(s); if (!r.ok) { sfx('deny'); toast(r.why === 'full' ? 'Stable is full' : 'Not enough nuggets'); return; } sfx('revive'); app.persist(); rerender(); })),
     card('freeze', icon('freeze', 3), 'STREAK FREEZE', `Have ${s.streak.freezes}/${L.FREEZE.max}`,
       buyBtn('shop-freeze', [`${L.FREEZE.cost} `, nuggetIcon(1)], s.streak.freezes < L.FREEZE.max && nug >= L.FREEZE.cost, () => { const r = LO.buyFreeze(s); if (!r.ok) { sfx('deny'); toast(r.why === 'full' ? `You can hold ${L.FREEZE.max}` : 'Not enough nuggets'); return; } sfx('buy'); app.persist(); rerender(); })),
     card('exchange', icon('vault', 3), 'EXCHANGE', `${L.SHOP.exchange.nuggets} nuggets → $${fmtGold(LO.exchangeGold(s))}`,

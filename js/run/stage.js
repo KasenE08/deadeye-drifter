@@ -6,7 +6,9 @@
 import { NUGGETS } from '../data/economy.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
-import { PLAYER, DASH, REVOLVER, ENEMIES, ELITE, GOLDEN, BOSSES, bountyScale, xpToNext, WORLD, BOSS_WORLD, STAGE_RAMP, PICKUP_LIFE } from '../data/enemies.js';
+import { PLAYER, DASH, REVOLVER, ENEMIES, ELITE, GOLDEN, BOSSES, xpToNext, WORLD, BOSS_WORLD, PICKUP_LIFE } from '../data/enemies.js';
+import { AREAS, FOES, TIERS, levelScale } from '../data/foes.js';
+import { foeHp } from '../data/balance.js';
 import { computeStats, applyPerk } from '../data/perks.js';
 import { makeItem, DROPS, emptyGear } from '../data/loot.js';
 import { buildSprite } from '../engine/pixel.js';
@@ -62,8 +64,10 @@ export class Stage {
     this.b = o.build;
     this.def = o.def;
     this.B = o.bounty;
-    this.scale = bountyScale(o.bounty);
-    this.scale.hp = 1 + (this.scale.hp - 1) * STAGE_RAMP[o.index]; // early stages get less of the bump
+    this.lvl = o.lvl || o.bounty || 1; // stop number = enemy + gear level
+    const ls = levelScale(this.lvl);
+    this.scale = { hp: ls.hp, dmg: ls.dmg, gold: ls.gold, extraAlive: Math.min(4, Math.floor((this.lvl - 1) / 8)), mostWanted: false };
+    this.area = o.area || AREAS[Math.min(5, Math.floor((this.lvl - 1) / 6))];
     this.biome = o.biome || 'desert';
     this.isBoss = o.def.kind === 'boss';
     this.r = rng(o.seed ?? (Date.now() & 0xffff));
@@ -111,12 +115,12 @@ export class Stage {
     this.boss = null;
     this.stageKills = 0;
     const lbl = `STAGE ${o.index + 1} · ${this.def.label}`;
+    this.stageCount = o.stages || 4;
     this.banner = this.isBoss ? null : { text: lbl, sub: this.def.time ? `SURVIVE 0:${String(this.def.time).padStart(2, '0')}` : '', t: 0, dur: 2.0 };
     this.hintT = o.firstRun && o.index === 0 ? 0 : -1;
     this.ended = false; this.outcome = null; this.deadReady = false;
     this.input = null;
-    this.lvl = o.lvl || 1;
-    if (this.isBoss && !o.lab) bossIntro(this, o.boss);
+    if (this.isBoss && !o.lab) this.spawnFoeBoss(o.boss, { lvl: this.lvl });
   }
 
   get ev() { return this.b.event || NO_EVENT; }
@@ -662,7 +666,7 @@ export class Stage {
   /* ---------------- loot ---------------- */
   /** Roll an item and drop it at (x, y) with a rarity beam + jingle. */
   dropItem(x, y, o = {}) {
-    const it = makeItem(this.r, { ilvl: this.B + (this.scale.mostWanted ? 1 : 0), luck: this.S.luck * DROPS.luck, floor: o.floor || 0 });
+    const it = makeItem(this.r, { ilvl: this.lvl, theme: this.area.id, luck: this.S.luck * DROPS.luck, floor: o.floor || 0 });
     const a = this.r() * 6.28;
     this.drops.push({ kind: 'item', it, spr: this.itemSprite(it), x, y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 25, t: 0, h: 10 });
     sfx('loot' + Math.min(5, it.rarity + (it.uniq ? 1 : 0)));
@@ -890,10 +894,10 @@ export class Stage {
     const y0 = e.y - e.hy;
     for (let i = 0; i < 60; i++) { const a = this.r() * 6.28, s = 40 + this.r() * 160; this.part(e.x, y0, Math.cos(a) * s, Math.sin(a) * s, 0.9 + this.r() * 0.5, [this.col.fire, this.col.gold, this.col.smoke, this.col.white][i % 4], 2); }
     for (let k = 0; k < 4; k++) { const f = this.flashes.spawn(); if (f) { f.x = e.x + (this.r() - 0.5) * 30; f.y = y0 + (this.r() - 0.5) * 20; f.life = 0.4 + k * 0.1; f.r = 60; } }
-    const coins = this.o.lab ? 0 : 20 + this.B * 4;
+    const coins = this.o.lab ? 0 : 20 + this.lvl * 2;
     for (let i = 0; i < coins; i++) this.drop('coin', e.x, y0, 2);
     if (!this.o.lab) for (let i = 0; i < 10; i++) this.drop('gem', e.x, y0, 2);
-    if (!this.o.lab) for (let k = 0; k < (this.scale.mostWanted ? 2 : 1); k++) this.dropItem(e.x, y0, { floor: DROPS.bossFloor });
+    if (!this.o.lab) this.dropItem(e.x, y0, { floor: DROPS.bossFloor });
     const E = this.enemies;
     for (let i = 0; i < E.n; i++) { const o = E.items[i]; if (o !== e && o.hp > 0) { o.hp = 0; for (let k = 0; k < 6; k++) this.part(o.x, o.y - 5, (this.r() - 0.5) * 60, (this.r() - 0.5) * 60, 0.5, this.col.dust, 2); } }
     this.ebullets.clear(); this.zones.clear();
@@ -910,22 +914,12 @@ export class Stage {
   }
 
   /* ---------------- spawning ---------------- */
+  // Map fights: the area's Normal / Quick / Slow (by bounty: 1 Normal, 2 +Quick, 3+ all three).
+  // Per enemy, Quick spawns twice as often as Normal and Slow half as often; Quick come in groups.
   direct(dt) {
     const S = this.def, elapsed = S.time - this.timeLeft;
     const gentle = this.o.firstRun ? 1.15 : 1;
-    if (S.packAt && !this.packDone && elapsed >= S.packAt) {
-      this.packDone = true;
-      const a = this.r() * 6.28;
-      for (let i = 0; i < S.packSize; i++) this.spawn('coyote', a + (this.r() - 0.5) * 0.6);
-      this.banner = { text: 'COYOTE PACK!', sub: '', t: 0, dur: 1.4, small: true };
-      sfx('roar');
-      return;
-    }
-    if (S.eliteAt && !this.eliteDone && elapsed >= S.eliteAt) {
-      this.eliteDone = true;
-      this.spawnElite();
-      return;
-    }
+    if (S.eliteAt && !this.eliteDone && elapsed >= S.eliteAt) { this.eliteDone = true; this.spawnElite(); return; }
     if (S.eliteEvery) {
       this.eliteT -= dt;
       if (this.eliteT <= 0 && elapsed > 4) { this.eliteT = S.eliteEvery; this.spawnElite(); return; }
@@ -937,28 +931,43 @@ export class Stage {
     if (this.enemies.n >= cap) { this.spawnT = 0.15; return; }
     this.spawnT = (S.interval[0] + (S.interval[1] - S.interval[0]) * k) * gentle;
     if (this.r() < GOLDEN.chance * (1 + 0.1 * this.S.luck) && !this.hasType('golden')) { this.spawnGolden(); return; }
-    const group = Math.min(cap - this.enemies.n, (elapsed < 2 ? 2 : 1) + (elapsed > 25 && this.r() < 0.3 ? 1 : 0));
-    const a = this.r() * 6.28;
-    for (let i = 0; i < group; i++) {
-      const type = this.pickType(elapsed);
-      const ec = (S.eliteChance || 0) * (this.ev.elite || 1) + (this.ev.eliteAdd || 0);
-      const elite = ec > 0 && this.r() < ec && type !== 'vulture';
-      this.spawn(type, a + (this.r() - 0.5) * 1.2, { elite });
+    const tier = this.pickTier(), id = this.area[tier], d = FOES[id];
+    const room = cap - this.enemies.n;
+    const n = Math.max(1, Math.min(room, tier === 'quick' ? (d.group || 3) : (elapsed < 2 ? 2 : 1) + (elapsed > 25 && this.r() < 0.3 ? 1 : 0)));
+    const ec = (S.eliteChance || 0) * (this.ev.elite || 1) + (this.ev.eliteAdd || 0);
+    const a = this.r() * 6.28, [x, y] = this.offscreen(a);
+    for (let i = 0; i < n; i++) {
+      const elite = tier !== 'quick' && ec > 0 && this.r() < ec;
+      this.spawnFoe(id, x + (this.r() - 0.5) * 30, y + (this.r() - 0.5) * 22, { elite, lvl: this.lvl });
     }
   }
-  pickType(elapsed) {
-    const pool = this.def.pool.filter(([t, , from]) => this.B >= from && !(t === 'snake' && this.def.snakeFrom && elapsed < this.def.snakeFrom));
-    const wt = (t, w) => (t === 'snake' ? w * (this.ev.snake || 1) : w);
-    let tot = 0; for (const [t, w] of pool) tot += wt(t, w);
+  pickTier() {
+    const tiers = this.def.tiers || ['normal'];
+    const w = (t) => TIERS[t].spawn / (t === 'quick' ? (FOES[this.area.quick].group || 3) / (this.ev.quick || 1) : 1);
+    let tot = 0; for (const t of tiers) tot += w(t);
     let x = this.r() * tot;
-    for (const [t, w] of pool) { x -= wt(t, w); if (x < 0) return t; }
-    return 'coyote';
+    for (const t of tiers) { x -= w(t); if (x < 0) return t; }
+    return tiers[0];
+  }
+  /** A point just off-screen at angle `ang` from the player. */
+  offscreen(ang) {
+    const p = this.p; let x = p.x, y = p.y;
+    for (let tries = 0; tries < 6; tries++) {
+      const dist = Math.hypot(this.w, this.h) / 2 + 14 + this.r() * 30;
+      x = Math.max(12, Math.min(this.W - 12, p.x + Math.cos(ang) * dist));
+      y = Math.max(20, Math.min(this.H - 8, p.y + Math.sin(ang) * dist));
+      const sx = x - this.cam.x, sy = y - this.cam.y;
+      if (sx < -6 || sy < -6 || sx > this.w + 6 || sy > this.h + 6) break;
+      ang += 1.3;
+    }
+    return [x, y];
   }
   hasType(t) { for (let i = 0; i < this.enemies.n; i++) if (this.enemies.items[i].type === t && this.enemies.items[i].hp > 0) return true; return false; }
-  spawnElite(type) {
-    const choices = this.def.pool.filter(([t, , from]) => this.B >= from && t !== 'vulture').map(([t]) => t);
-    const t = type || choices[Math.floor(this.r() * choices.length)] || 'coyote';
-    const e = this.spawn(t, this.r() * 6.28, { elite: true });
+  spawnElite(tier) {
+    const tiers = (this.def.tiers || ['normal']).filter((t) => t !== 'quick');
+    const t = tier || tiers[Math.floor(this.r() * tiers.length)] || 'normal';
+    const [x, y] = this.offscreen(this.r() * 6.28);
+    const e = this.spawnFoe(this.area[t], x, y, { elite: true, lvl: this.lvl });
     if (e) e.announced = true;
     (this.tipQ || (this.tipQ = [])).push('elite');
     this.banner = { text: 'ELITE INCOMING!', sub: 'GOLD = BIG LOOT', t: 0, dur: 1.5, small: true };
@@ -989,7 +998,7 @@ export class Stage {
     const sc = this.scale, elite = !!o.elite;
     const hpMult = (this.o.firstRun ? 0.85 : 1) * sc.hp * (elite ? ELITE.hp : 1);
     e.type = type; e.def = d; e.ai = d.ai; e.x = x; e.y = y;
-    e.hp = e.maxHp = Math.round(d.hp * hpMult);
+    e.hp = e.maxHp = type === 'golden' ? Math.round(foeHp('normal', this.lvl) * 1.75) : Math.round(d.hp * hpMult);
     e.dmg = Math.round(d.dmg * sc.dmg * (elite ? ELITE.dmg : 1));
     e.speed = d.speed * (elite ? ELITE.speed : 1);
     e.elite = elite; e.announced = false; e.boss = false; e.stun = 0; e.alt = d.ai === 'flyer' ? d.alt : 0;

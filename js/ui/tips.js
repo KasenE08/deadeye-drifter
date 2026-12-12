@@ -7,17 +7,25 @@ import { sfx } from '../engine/audio.js';
 
 export const TIPS = {
   // hub tabs
-  'hub-trail': { icon: 'badge', title: 'THE TRAIL', lines: [
-    'Pick a bounty and RIDE OUT. Each ride uses 1 horse; they refill over time.',
-    'Beat the boss to unlock the next bounty. Bigger bounty, bigger reward.',
-    'The Saloon till earns gold while you are away. COLLECT it here.'] },
+  'hub-map': { icon: 'badge', title: 'THE MAP', lines: [
+    'Tap a stop to ride there, then RIDE OUT. Beat it to unlock the next one.',
+    'Six areas, five bounties each, then the area boss. Enemies and loot get stronger the higher you go.',
+    'Beaten stops can be ridden again for loot. Town (at the bottom) has your gear, upgrades, crates and the shop.'] },
+  'hub-town': { icon: 'mug', title: 'DUSTY GULCH', lines: [
+    'Walk up to a spot: the trunk is your GEAR, the bar is the Saloon TILL, cards are CRATES,',
+    'the trader is the SHOP and the wanted board has UPGRADES.',
+    'Out the doors to get back to the map.'] },
+  'hub-quests': { icon: 'scroll', title: 'QUESTS', lines: [
+    'Daily and weekly quests, the weekly event, the daily login calendar, trophies and the Codex.'] },
+  'hub-till': { icon: 'mug', title: 'SALOON TILL', lines: [
+    'The Saloon earns gold while you are away. COLLECT it here.'] },
   'hub-gear': { icon: 'bag', title: 'GEAR', lines: [
     'Loot you find in runs lands in your saddlebag.',
     'Tap an item to compare it with what you wear, then EQUIP or SCRAP it for gold.',
     'Favorite your best pieces so you never scrap them by accident.'] },
   'hub-upgrades': { icon: 'star', title: 'UPGRADES', lines: [
     'Spend gold on permanent upgrades. They count in every run.',
-    'Later on, Ride Into Legend: start over at Bounty 1 for Legend stars and even bigger boosts.'] },
+    'Beat Hollow Jack and you can Ride Into Legend: start the map over for 10 Legend stars and permanent boosts.'] },
   'hub-crates': { icon: 'crate', title: 'CRATES', lines: [
     'Dusty Crates cost gold. Wanted Crates cost nuggets and roll rarer gear.',
     'Wanted Crates give an Epic or better at least every 10 pulls.'] },

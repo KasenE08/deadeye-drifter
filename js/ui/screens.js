@@ -270,9 +270,11 @@ function rankBar(rank) {
 export function openResults(sum, totals, { onAgain, onMenu }) {
   document.getElementById('results')?.remove();
   const win = sum.outcome === 'win';
-  const title = win ? 'BOUNTY COMPLETE!' : sum.outcome === 'quit' ? 'RUN ABANDONED' : 'GUNNED DOWN';
+  const title = win ? (sum.isBossStop ? 'BOSS DOWN!' : 'BOUNTY COMPLETE!') : sum.outcome === 'quit' ? 'RUN ABANDONED' : 'GUNNED DOWN';
   const near = (sum.near || []).slice();
-  if (win) near.push(`${sum.bossName} IS BEHIND BARS`, `BOUNTY ${sum.bounty + 1} UNLOCKED`);
+  if (win && sum.bossName) near.push(`${sum.bossName} IS BEHIND BARS`);
+  if (win && sum.unlocked) near.push(`STOP ${sum.unlocked} UNLOCKED`);
+  if (win && sum.replay) near.push('REPLAY · LOOT ONLY');
   if (totals.newBestKills) near.push(`NEW RECORD: ${sum.kills} KILLS!`);
   if (totals.fastestBoss) near.push('FASTEST BOSS KILL!');
   const bank = totals.bank || { overflow: [], overflowGold: 0, newUniques: [] };
@@ -287,8 +289,8 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
       el('div', { class: 'px-title' }, title),
       el('div', { class: 'res-grid' }, [
         el('div', { class: 'res-stats' }, [el('div', { class: 'kv' }, [
-          el('span', {}, 'Bounty'), el('b', {}, String(sum.bounty) + (sum.mostWanted ? ' (MOST WANTED)' : '')),
-          el('span', {}, 'Stage reached'), el('b', { id: 'res-stage' }, `${sum.stage}/5`),
+          el('span', {}, 'Stop'), el('b', {}, `${sum.stop || sum.bounty} · ${sum.areaName || ''}`),
+          el('span', {}, 'Stage reached'), el('b', { id: 'res-stage' }, `${sum.stage}/${sum.stages || 4}`),
           el('span', {}, 'Kills'), el('b', {}, String(sum.kills)),
           el('span', {}, 'Time'), el('b', {}, mm(sum.time)),
           el('span', {}, 'Level · perks'), el('b', {}, `${sum.level} · ${sum.perks}`),
@@ -297,7 +299,7 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
         el('div', { class: 'res-gold' }, [
           el('div', {}, `Gold found: ${sum.gold}`),
           goldEl,
-          el('div', { class: 'muted' }, win ? `Banked 100% + $${sum.reward} bounty` : 'Banked 50% (death keeps half)'),
+          el('div', { class: 'muted' }, win ? (sum.reward ? `Banked 100% + $${sum.reward} bounty` : 'Banked 100%') : 'Banked 50% (death keeps half)'),
           el('div', { class: 'muted', style: { marginTop: '4px' } }, `Total gold: $${totals.gold}`),
           sum.nuggets ? el('div', { class: 'res-nug', id: 'res-nuggets' }, [nuggetIcon(2), ` +${sum.nuggets} nuggets` + (sum.bossNuggets ? ' (boss)' : '')]) : null,
           rank ? rankBar(rank) : null,
@@ -310,8 +312,8 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
         el('div', { class: 'res-loot-row' }, [reveal.node, resultsQuests(totals.live)]),
       ]),
       el('div', { class: 'res-btns' }, [
-        el('button', { class: 'px-btn', id: 'res-menu', onClick: () => { sfx('click'); reveal.skip(); node.remove(); onMenu(); } }, 'HUB'),
-        el('button', { class: 'px-btn primary big', id: 'res-again', onClick: () => { sfx('click'); reveal.skip(); node.remove(); onAgain(); } }, win ? 'NEXT BOUNTY' : 'RIDE AGAIN'),
+        el('button', { class: 'px-btn', id: 'res-menu', onClick: () => { sfx('click'); reveal.skip(); node.remove(); onMenu(); } }, win ? 'TOWN' : 'MAP'),
+        el('button', { class: 'px-btn primary big', id: 'res-again', onClick: () => { sfx('click'); reveal.skip(); node.remove(); onAgain(); } }, win ? (sum.unlocked ? 'NEXT STOP' : 'MAP') : 'RIDE AGAIN'),
       ]),
     ]),
   ]);

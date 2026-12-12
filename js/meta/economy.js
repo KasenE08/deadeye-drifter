@@ -1,16 +1,16 @@
-// Save-side economy: upgrades, Legend prestige, horses, Saloon idle income,
+// Save-side economy: upgrades, Legend prestige, Saloon idle income,
 // Sheriff Rank and Wanted Crates. Pure functions on the save object; every
 // clock read is passed in as `now` (ms) so timers are testable and safe when
 // the phone's clock jumps (midnight, days closed, time zone, clock set back).
-import { UPGRADES, UPGRADE_BY_ID, upgradeCost, LEGEND, LEGEND_BY_ID, legendCost, legendStars, LEGEND_MIN_BOUNTY,
-  HORSES, SALOON, rankXpNeeded, rankReward, CRATES, pityOdds, rollFromOdds } from '../data/economy.js';
+import { UPGRADES, UPGRADE_BY_ID, upgradeCost, LEGEND, LEGEND_BY_ID, legendCost, LEGEND_STARS,
+  SALOON, rankXpNeeded, rankReward, CRATES, pityOdds, rollFromOdds } from '../data/economy.js';
 import { makeItem, INVENTORY_CAP } from '../data/loot.js';
+import { defaultGearState } from './gear.js';
 
 export function defaultEconomy(now = Date.now()) {
   return {
     upgrades: {},                                   // id -> level
     legend: { stars: 0, levels: {}, rides: 0, earned: 0 },
-    horses: { n: HORSES.max, t: now },              // t = when the current regen tick started
     saloon: { last: now, pending: 0 },              // gold accrues from `last`; pending = settled, uncollected
     crates: { sinceEpic: 0, sinceLeg: 0, pulls: 0, opened: 0 },
   };
@@ -25,8 +25,7 @@ export function sanitizeEconomy(s, now = Date.now()) {
   const L = s.legend; L.stars = Math.max(0, Math.floor(num(L.stars))); L.rides = Math.max(0, Math.floor(num(L.rides))); L.earned = Math.max(0, Math.floor(num(L.earned)));
   if (!L.levels || typeof L.levels !== 'object') L.levels = {};
   for (const [k, v] of Object.entries(L.levels)) { const u = LEGEND_BY_ID[k]; if (!u) delete L.levels[k]; else L.levels[k] = Math.max(0, Math.min(u.max, Math.floor(num(v)))); }
-  s.horses.n = Math.max(0, Math.floor(num(s.horses.n, HORSES.max)));
-  s.horses.t = Math.min(now, num(s.horses.t, now));
+  delete s.horses;
   s.saloon.last = Math.min(now, num(s.saloon.last, now));
   s.saloon.pending = Math.max(0, num(s.saloon.pending));
   for (const k of ['sinceEpic', 'sinceLeg', 'pulls', 'opened']) s.crates[k] = Math.max(0, Math.floor(num(s.crates[k])));
@@ -66,19 +65,24 @@ export function metaStats(s) {
 export const headStart = (s) => legLevel(s, 'headstart');
 
 /* ---------------- Legend ---------------- */
-export const canRideIntoLegend = (s) => s.progress.bounty >= LEGEND_MIN_BOUNTY && !s.run;
+/** Open once Hollow Jack (stop 36) is down. */
+export const canRideIntoLegend = (s) => !!s.progress.won && !s.run;
 export function legendPreview(s) {
-  return { stars: legendStars(s.progress.bounty), bounty: s.progress.bounty, gold: s.currency.gold,
+  return { stars: LEGEND_STARS, bounty: s.progress.bounty, gold: s.currency.gold, nuggets: s.currency.nuggets,
+    items: s.gear.bag.length + Object.values(s.gear.equipped).filter(Boolean).length,
     upgrades: UPGRADES.filter((u) => !u.keepOnLegend).reduce((a, u) => a + upLevel(s, u.id), 0) };
 }
+/** Prestige: the map, gear, upgrades, gold and nuggets reset; +10 Legend Stars (kept forever). */
 export function rideIntoLegend(s, now = Date.now()) {
   if (!canRideIntoLegend(s)) return { ok: false };
-  const stars = legendStars(s.progress.bounty);
+  const stars = LEGEND_STARS;
   const kept = {};
   for (const u of UPGRADES) if (u.keepOnLegend && s.upgrades[u.id]) kept[u.id] = s.upgrades[u.id];
   s.upgrades = kept;
   s.currency.gold = 0;
-  s.progress.bounty = 1;
+  s.currency.nuggets = 0;
+  s.progress = { bounty: 1, won: false };
+  s.gear = defaultGearState();
   s.saloon = { last: now, pending: 0 };
   s.legend.stars += stars; s.legend.earned += stars; s.legend.rides++;
   s.gear.cap = bagCap(s);
@@ -95,39 +99,6 @@ export function buyLegend(s, id) {
   s.legend.stars -= i.cost;
   s.legend.levels[id] = i.lvl + 1;
   return { ok: true, cost: i.cost, lvl: i.lvl + 1 };
-}
-
-/* ---------------- horses ---------------- */
-export const maxHorses = (s) => HORSES.max + upLevel(s, 'stable') * UPGRADE_BY_ID.stable.per;
-/** Bring the horse count up to date. Full = the timer rests at `now`. A clock set back never takes horses away. */
-export function tickHorses(s, now = Date.now()) {
-  const h = s.horses, max = maxHorses(s);
-  if (now < h.t) h.t = now;
-  if (h.n >= max) { h.t = now; return h; }
-  const gained = Math.floor((now - h.t) / HORSES.regenMs);
-  if (gained > 0) { h.n = Math.min(max, h.n + gained); h.t += gained * HORSES.regenMs; }
-  if (h.n >= max) h.t = now;
-  return h;
-}
-/** ms until the next horse (0 when full). */
-export function nextHorseIn(s, now = Date.now()) {
-  tickHorses(s, now);
-  return s.horses.n >= maxHorses(s) ? 0 : Math.max(0, s.horses.t + HORSES.regenMs - now);
-}
-export function spendHorse(s, now = Date.now()) {
-  tickHorses(s, now);
-  if (s.horses.n < 1) return false;
-  if (s.horses.n >= maxHorses(s)) s.horses.t = now; // regen starts when you drop below max
-  s.horses.n--;
-  return true;
-}
-export function refillHorses(s, now = Date.now()) {
-  tickHorses(s, now);
-  if (s.horses.n >= maxHorses(s)) return { ok: false, why: 'full' };
-  if (s.currency.nuggets < HORSES.refillCost) return { ok: false, why: 'nuggets' };
-  s.currency.nuggets -= HORSES.refillCost;
-  s.horses.n = maxHorses(s); s.horses.t = now;
-  return { ok: true, cost: HORSES.refillCost };
 }
 
 /* ---------------- Saloon idle income ---------------- */

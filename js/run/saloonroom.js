@@ -1,11 +1,13 @@
 // The Saloon (stage 3) as a small walkable room. Walk up to the bar (drinks),
 // the card table (mystery bag), the trader (perks) or the trunk (saddlebag)
 // and that station's menu pops up. Out the batwing doors to ride on.
+// Town mode (hooks.town): the same room is the home base. Bar = Saloon till,
+// cards = Crates, trader = Shop, trunk = Gear, the wanted board = Upgrades, doors = the map.
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
 import { buildSprite, drawSprite, makeCanvas, ctx2d, gradeCanvas } from '../engine/pixel.js';
 import { glow, rng } from '../engine/fx.js';
-import { drawText } from '../engine/font.js';
+import { drawText, textWidth } from '../engine/font.js';
 import { drawJoystick, touchScreen } from './render.js';
 
 const SPEED = 74;
@@ -32,7 +34,7 @@ export function roomGeo(W, H, safe) {
 }
 
 export class SaloonRoom {
-  /** @param bounty the Bounty; @param hooks {open(id), price()} */
+  /** @param bounty the Bounty (or the Town's stand-in); @param hooks {open(id), price(), town?, dot?(id)} */
   constructor(bounty, hooks) {
     this.b = bounty; this.hooks = hooks;
     this.t = 0; this.walkT = 0; this.moving = false; this.facing = -1; this.near = null;
@@ -71,14 +73,16 @@ export class SaloonRoom {
   stations() {
     if (this.stKey === this.geoKey) return this.st;
     this.stKey = this.geoKey;
-    const g = this.g, near = g.floorTop + 11, T = g.table;
-    return this.st = [
-      { id: 'bag', label: 'SADDLEBAG', lx: (g.trunk.x0 + g.trunk.x1) / 2, ly: g.wall - 24, zone: (p) => p.x < g.trunk.x1 + 8 && p.y < near },
-      { id: 'bar', label: 'DRINKS', lx: (g.bar.x0 + g.bar.x1) / 2, ly: g.wall - 36, zone: (p) => p.x > g.bar.x0 + 2 && p.x < g.bar.x1 - 2 && p.y < near },
-      { id: 'table', label: 'CARDS', lx: T.x, ly: T.y - 38, zone: (p) => ((p.x - T.x) / (T.rx + 13)) ** 2 + ((p.y - T.y + 6) / (T.ry + 11)) ** 2 < 1 },
-      { id: 'trader', label: 'TRADER', lx: (g.trader.x0 + g.trader.x1) / 2, ly: g.wall - 36, zone: (p) => p.x > g.trader.x0 + 2 && p.x < g.trader.x1 - 2 && p.y < near },
-      { id: 'door', label: 'RIDE ON', lx: g.door.x, ly: g.wall - 60, zone: (p) => Math.abs(p.x - g.door.x) < g.door.w / 2 + 2 && p.y < near },
+    const g = this.g, near = g.floorTop + 11, T = g.table, town = !!this.hooks.town;
+    const list = [
+      { id: 'bag', label: town ? 'GEAR' : 'SADDLEBAG', lx: (g.trunk.x0 + g.trunk.x1) / 2, ly: g.wall - 24, zone: (p) => p.x < g.trunk.x1 + 8 && p.y < near },
+      { id: 'bar', label: town ? 'TILL' : 'DRINKS', lx: (g.bar.x0 + g.bar.x1) / 2, ly: g.wall - 36, zone: (p) => p.x > g.bar.x0 + 2 && p.x < g.bar.x1 - 2 && p.y < near },
+      { id: 'table', label: town ? 'CRATES' : 'CARDS', lx: T.x, ly: T.y - 38, zone: (p) => ((p.x - T.x) / (T.rx + 13)) ** 2 + ((p.y - T.y + 6) / (T.ry + 11)) ** 2 < 1 },
+      { id: 'trader', label: town ? 'SHOP' : 'TRADER', lx: (g.trader.x0 + g.trader.x1) / 2, ly: g.wall - 36, zone: (p) => p.x > g.trader.x0 + 2 && p.x < g.trader.x1 - 2 && p.y < near },
+      { id: 'door', label: town ? 'MAP' : 'RIDE ON', lx: g.door.x, ly: g.wall - 60, zone: (p) => Math.abs(p.x - g.door.x) < g.door.w / 2 + 2 && p.y < near },
     ];
+    if (town) list.splice(2, 0, { id: 'board', label: 'UPGRADES', lx: (g.bar.x1 + g.trader.x0) / 2, ly: 35, zone: (p) => p.x > g.bar.x1 + 1 && p.x < g.trader.x0 - 1 && p.y < near });
+    return this.st = list;
   }
 
   clamp() {
@@ -117,7 +121,7 @@ export class SaloonRoom {
   /** Teleport next to a station (tests / cheats). */
   walkTo(id) {
     const g = this.g;
-    const spot = { bag: [g.trunk.x1 - 4, g.floorTop + 4], bar: [(g.bar.x0 + g.bar.x1) / 2, g.floorTop + 4], trader: [(g.trader.x0 + g.trader.x1) / 2, g.floorTop + 4], door: [g.door.x, g.floorTop + 4], table: [g.table.x, g.table.y + g.table.ry + 1] }[id];
+    const spot = { board: [(g.bar.x1 + g.trader.x0) / 2, g.floorTop + 4], bag: [g.trunk.x1 - 4, g.floorTop + 4], bar: [(g.bar.x0 + g.bar.x1) / 2, g.floorTop + 4], trader: [(g.trader.x0 + g.trader.x1) / 2, g.floorTop + 4], door: [g.door.x, g.floorTop + 4], table: [g.table.x, g.table.y + g.table.ry + 1] }[id];
     if (!spot) return;
     this.p.x = spot[0]; this.p.y = spot[1]; this.armed[id] = true;
   }
@@ -145,14 +149,16 @@ export class SaloonRoom {
       const on = this.near === st.id, y = Math.round(st.ly + (on ? Math.sin(t * 6) * 1.5 : 0));
       drawText(cx, st.label, Math.round(st.lx), y, { align: 'c', font: 'small', color: on ? C('#ffd23a') : C('#e8d8b8'), outline: ink });
       if (on) { const ax = Math.round(st.lx); R(cx, ax - 2, y + 7, 5, 1, C('#ffd23a')); R(cx, ax - 1, y + 8, 3, 1, C('#ffd23a')); R(cx, ax, y + 9, 1, 1, C('#ffd23a')); }
+      if (this.hooks.dot && this.hooks.dot(st.id)) { const dx = Math.round(st.lx + textWidth(st.label, 'small') / 2 + 2); R(cx, dx, y - 1, 5, 5, ink); R(cx, dx + 1, y, 3, 3, C('#e8403a')); }
     }
     // welcome banner
     if (t < 3.2) {
       cx.globalAlpha = Math.min(1, (3.2 - t) / 0.5, t / 0.2);
       const y = Math.round(H * 0.6);
       R(cx, 0, y - 5, W, 25, ink);
-      drawText(cx, 'THE RUSTY SPUR', W / 2, y, { align: 'c', color: C('#ffd23a'), outline: ink });
-      drawText(cx, 'WALK UP TO SHOP · OUT THE DOORS TO RIDE ON', W / 2, y + 11, { align: 'c', font: 'small', color: C('#e8d8b8'), outline: ink });
+      const town = !!this.hooks.town;
+      drawText(cx, town ? 'DUSTY GULCH' : 'THE RUSTY SPUR', W / 2, y, { align: 'c', color: C('#ffd23a'), outline: ink });
+      drawText(cx, town ? 'WALK UP TO A SPOT · OUT THE DOORS FOR THE MAP' : 'WALK UP TO SHOP · OUT THE DOORS TO RIDE ON', W / 2, y + 11, { align: 'c', font: 'small', color: C('#e8d8b8'), outline: ink });
       cx.globalAlpha = 1;
     }
     this.drawControls(cx);
@@ -175,6 +181,7 @@ export class SaloonRoom {
         drawJoystick(cx, bx, by, j.active ? j.kx : bx, j.active ? j.ky : by, L.joyR, ink, txt, false);
       }
     }
+    if (this.hooks.town) return;
     const pb = L.pause;
     R(cx, pb.x, pb.y, pb.w, pb.h, ink); R(cx, pb.x + 1, pb.y + 1, pb.w - 2, pb.h - 2, ART.gc('#4a2a18'));
     R(cx, pb.x + 4, pb.y + 3, 2, pb.h - 6, txt); R(cx, pb.x + pb.w - 6, pb.y + 3, 2, pb.h - 6, txt);

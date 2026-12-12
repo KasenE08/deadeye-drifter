@@ -1,4 +1,4 @@
-// Economy tuning: permanent upgrades, Legend shop, horses (energy), Saloon idle
+// Economy tuning: permanent upgrades, Legend shop, Saloon idle
 // income, Sheriff Rank, nugget sources, revive cost and Wanted Crates.
 // Pure data + tiny formulas; the save-side logic lives in meta/economy.js.
 
@@ -15,7 +15,6 @@ export const UPGRADES = [
   { id: 'prospector', name: 'PROSPECTOR', icon: 'bountyhunter', base: 100, growth: 1.25, max: 30, per: 0.06, stat: 'gold', text: (v) => `+${pc(v)} gold` },
   { id: 'lassoreach', name: 'LASSO REACH', icon: 'lasso', base: 50, growth: 1.22, max: 15, per: 0.08, stat: 'pickup', text: (v) => `+${pc(v)} pickup radius` },
   { id: 'saddlebag', name: 'SADDLEBAG', icon: 'bag', base: 250, growth: 1.6, max: 6, per: 5, text: (v) => `+${v} bag slots`, keepOnLegend: true },
-  { id: 'stable', name: 'STABLE', icon: 'horse', base: 400, growth: 1.8, max: 5, per: 1, text: (v) => `+${v} max horses` },
   { id: 'bartender', name: 'BARTENDER', icon: 'mug', base: 150, growth: 1.3, max: 25, per: 0.2, text: (v) => `+${pc(v)} Saloon income` },
   { id: 'vault', name: 'VAULT', icon: 'vault', base: 200, growth: 1.45, max: 12, per: 1, text: (v) => `+${v}h Saloon storage` },
 ];
@@ -23,9 +22,8 @@ export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 export const upgradeCost = (u, lvl) => Math.round(u.base * Math.pow(u.growth, lvl));
 
 /* ---------------- Legend (prestige) ---------------- */
-export const LEGEND_MIN_BOUNTY = 8;
-/** Stars for riding into legend from Bounty Level B (8 -> 3, 10 -> 5, 15 -> 11, 20 -> 17). */
-export const legendStars = (B) => (B < LEGEND_MIN_BOUNTY ? 0 : B - 6 + Math.floor((B - 1) / 5));
+/** Ride into Legend opens after beating Hollow Jack (stop 36) and pays a flat 10 stars. */
+export { LEGEND_STARS } from './map.js';
 // Legend shop: bought with stars, kept forever. cost(level) = level + 1 stars.
 export const LEGEND = [
   { id: 'legdmg', name: 'LEGENDARY AIM', icon: 'sharpshooter', max: 20, per: 0.1, stat: 'dmg', text: (v) => `+${pc(v)} damage` },
@@ -39,8 +37,6 @@ export const LEGEND = [
 export const LEGEND_BY_ID = Object.fromEntries(LEGEND.map((u) => [u.id, u]));
 export const legendCost = (lvl) => lvl + 1;
 
-/* ---------------- horses (energy) ---------------- */
-export const HORSES = { max: 5, regenMs: 20 * 60 * 1000, refillCost: 20 };
 
 /* ---------------- Saloon idle income ---------------- */
 // Gold per hour grows with your best Bounty Level; storage caps how long it fills while away.
@@ -50,8 +46,8 @@ export const SALOON = { baseRate: 40, perBounty: 0.15, capHours: 4, popupMinMs: 
 export const rankXpNeeded = (rank) => Math.round(120 + 70 * Math.pow(rank - 1, 1.35));
 /** Run XP: kills, stages cleared, bounty level, and a win bonus. */
 export function runRankXp(sum) {
-  const stages = sum.outcome === 'win' ? 5 : Math.max(0, sum.stage - 1);
-  return Math.round(sum.kills + stages * 20 * (1 + 0.1 * (sum.bounty - 1)) + (sum.outcome === 'win' ? 60 * sum.bounty : 0));
+  const stages = sum.outcome === 'win' ? (sum.stages || 4) : Math.max(0, sum.stage - 1);
+  return Math.round(sum.kills + stages * 20 * (1 + 0.05 * (sum.bounty - 1)) + (sum.outcome === 'win' ? 30 * (1 + 0.1 * (sum.bounty - 1)) : 0));
 }
 /** Reward for reaching `rank` (every rank; every 5th is a big one). */
 export function rankReward(rank) {
@@ -60,8 +56,7 @@ export function rankReward(rank) {
 }
 
 /* ---------------- nuggets + revive ---------------- */
-export const NUGGETS = { bossWin: 5, bossPer3Bounties: 1, mostWantedMult: 2, golden: 3 };
-export const bossNuggets = (B, mostWanted) => (NUGGETS.bossWin + Math.floor(B / 3) * NUGGETS.bossPer3Bounties) * (mostWanted ? NUGGETS.mostWantedMult : 1);
+export const NUGGETS = { golden: 3 }; // boss nuggets: map.js stopNuggets
 export const reviveCost = (usedThisRun) => 10 * Math.pow(2, usedThisRun);
 
 /* ---------------- Wanted Crates (gacha) ---------------- */

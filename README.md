@@ -21,23 +21,27 @@ On desktop it runs in any modern browser with the keyboard.
 | Dash (you can't be hit mid-roll) | DASH button, bottom right | Space / Shift |
 | Pause | ⏸ top right | Esc / P |
 
-**A bounty** is 5 stages:
-1. Fight
+**The map** runs from Dusty Gulch (your town) up through 6 areas: Sundown Desert, Red Rock Canyon, Hollow Creek, the Old Mine, Black Water Bayou and the Badlands. Each area has 5 bounties and a boss, so 36 stops in all. Tap a stop to ride there. The stop number is the enemy level, and gear drops at that level, themed to the area. Beaten stops can be replayed for loot.
+
+**A bounty** is 4 stages:
+1. Fight (45 seconds)
 2. Fight
 3. **The Saloon**: walk up to the bar (heal), the card table (mystery prize), the trader (perks) and your saddlebag (swap gear). Then leave through the doors.
-4. Elite fight
-5. Boss: Black Bart, the Undertaker or the Iron Horse.
+4. Fight. In the 5th bounty of each area, this one brings elites.
+
+**A boss stop** is a fight, the Saloon, then the boss: Black Bart, Cannonball Kate, the Undertaker, the Iron Horse, Old Mossback and finally Hollow Jack.
 
 Survive each fight's timer. Enemies drop XP gems and gold. They fade after 12s, so grab them (magnet perks pull from farther away). Fill the XP bar to **level up** and pick 1 of 3 perks. Perks stack for the rest of the bounty. Watch for **elites** (big gold) and the **Golden Bandit** (catch him before he escapes).
 
-Beat the boss to bank your gold and loot and unlock the next bounty. Each bounty takes about 5 minutes. Bounty levels never end: every 5th is **Most Wanted** (tougher, double rewards), and the setting rotates between Desert, Red Canyon, Ghost Town and Old Mine.
+Win to bank your gold, loot and the stop's reward, and to unlock the next stop. Beat Hollow Jack and you can **Ride Into Legend**: the map, gear, upgrades (not Saddlebag), gold and nuggets reset for 10 Legend Stars.
 
 Die and you can come back once with **Second Wind** (nuggets, the price doubles each use), or bank half your gold and ride home.
 
-## Between runs (the hub)
-- **Trail:** pick a bounty and ride out. Each ride costs a horse (5 max, 1 back every 20 min). Also here: the daily quests, the weekly event, and the Saloon till, which earns gold while you're away.
+## Between runs (the map and town)
+- **Map:** tap a stop to ride there and see its card (enemies, level, reward), then RIDE OUT. QUESTS (daily quests, weekly event, daily calendar, trophies) and PASS sit on the map.
+- **Dusty Gulch:** walk around the Saloon. The bar holds the till (it earns gold while you're away), the card table has the crates, the trader runs the shop, the saddlebag is your gear and the Wanted board has the upgrades. Out the doors goes back to the map.
 - **Gear:** a paper doll with 5 slots (gun, hat, duster, boots, charm), rarities from Common to Mythic, Uniques with special effects, and a Codex of Uniques found. Equip, compare, scrap and favorite.
-- **Upgrades:** permanent stat upgrades bought with gold. **Ride Into Legend** resets you to Bounty 1 for Legend stars and bigger permanent boosts.
+- **Upgrades:** permanent stat upgrades bought with gold, plus the Legend shop (spend Legend Stars on bigger permanent boosts).
 - **Crates:** Dusty Crates (gold) and Wanted Crates (nuggets, Epic+ at least every 10 pulls).
 - **Pass:** a 30-tier Trail Pass with free and Premium tracks.
 - **Shop:** a free gift every few hours, limited offers, and Streak Freezes.

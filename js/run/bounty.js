@@ -1,12 +1,14 @@
-// One Bounty = 5 stages: FIGHT, FIGHT (mid elite), SALOON, ELITE FIGHT, BOSS.
+// One map stop: a bounty (FIGHT, FIGHT, SALOON, FIGHT; bounty 5 ends with elites)
+// or a boss stop (FIGHT, SALOON, BOSS). Level = stop number.
 // Owns the build that carries across stages, the trail interstitial, the
 // level-up perk pick (full pause), the Saloon shop, Second Wind, the resume
 // snapshot (saved at every stage start) and the end-of-run summary.
 import { Stage, newBuild, controlsLayout, safeInsets } from './stage.js';
-import { STAGES, STAGE_ICONS, BOSSES, BIOME_NAMES, biomeFor, bossFor, bountyReward, bountyScale } from '../data/enemies.js';
+import { BOSSES2, stopInfo } from '../data/foes.js';
+import { stagesFor, stageIcon, stopReward, stopNuggets, goldScale, stopLabel } from '../data/map.js';
 import { rollChoices, computeStats, applyPerk, PERK_BY_ID } from '../data/perks.js';
 import { itemName } from '../data/loot.js';
-import { bossNuggets, reviveCost } from '../data/economy.js';
+import { reviveCost } from '../data/economy.js';
 import { Vista } from '../gallery/scenes.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
@@ -20,7 +22,7 @@ import { SaloonRoom } from './saloonroom.js';
 
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 const TRAIL_TIME = 2.8;
-export const SNAPSHOT_VERSION = 2; // 2: build carries gear + loot
+export const SNAPSHOT_VERSION = 3; // 3: map stops (stop + replay)
 
 export class Bounty {
   /**
@@ -33,7 +35,7 @@ export class Bounty {
     this.hooks = o.hooks;
     const snap = o.snapshot;
     if (snap) {
-      this.B = snap.B; this.index = snap.index; this.build = structuredClone(snap.build);
+      this.B = snap.B; this.replay = !!snap.replay; this.index = snap.index; this.build = structuredClone(snap.build);
       this.seed = snap.seed; this.revives = snap.revives || 0; this.firstRun = !!snap.firstRun; this.resumed = true;
       this.stats = { ...snap.stats };
       this.deadmansUsed = !!snap.deadmansUsed;
@@ -43,7 +45,7 @@ export class Bounty {
       if (!this.build.meta) this.build.meta = [];
       if (!this.build.nuggets) this.build.nuggets = 0;
     } else {
-      this.B = Math.max(1, o.bounty || 1); this.index = 0; this.build = newBuild(o.gear, o.meta);
+      this.B = Math.max(1, Math.min(36, o.bounty || 1)); this.replay = !!o.replay; this.index = 0; this.build = newBuild(o.gear, o.meta);
       this.build.event = o.event ? { ...o.event } : null;
       this.deadmansUsed = false;
       this.seed = o.seed ?? ((Date.now() ^ (Math.random() * 1e9)) & 0x7fffffff);
@@ -58,9 +60,11 @@ export class Bounty {
         if (c) applyPerk(this.build, { id: c.id, rarity: Math.max(1, c.rarity) });
       }
     }
-    this.scale = bountyScale(this.B);
-    this.biome = biomeFor(this.B);
-    this.bossId = bossFor(this.B);
+    this.info = stopInfo(this.B);
+    this.stages = stagesFor(this.B);
+    this.scale = { gold: goldScale(this.B), mostWanted: false };
+    this.biome = this.info.area.ground;
+    this.bossId = this.info.area.boss;
     this.w = 426; this.h = 197; this.safe = safeInsets({ l: 0, r: 0, t: 0, b: 0 });
     this._layout = controlsLayout(this.w, this.h, this.safe, this.settings);
     this._input = null;
@@ -92,7 +96,7 @@ export class Bounty {
   music(name) { this.hooks.music && this.hooks.music(name); }
 
   snapshot() {
-    return { v: SNAPSHOT_VERSION, B: this.B, index: this.index, build: structuredClone(this.build), seed: this.seed, revives: this.revives, firstRun: this.firstRun, stats: { ...this.stats }, deadmansUsed: this.deadmansUsed, savedAt: Date.now() };
+    return { v: SNAPSHOT_VERSION, B: this.B, replay: this.replay, index: this.index, build: structuredClone(this.build), seed: this.seed, revives: this.revives, firstRun: this.firstRun, stats: { ...this.stats }, deadmansUsed: this.deadmansUsed, savedAt: Date.now() };
   }
 
   /* ---------- flow ---------- */
@@ -101,7 +105,7 @@ export class Bounty {
     const cb = SP.gearCowboy(this.build.gear, ART.rarity); // the rider wears the current gear
     this.icons.cow = cb.frames.walk.map((f, i) => buildSprite(f, ART, { key: 'cow-' + cb.key + 'w' + i, mats: cb.mats }));
     this.hooks.saveSnapshot(this.snapshot()); // resume restarts this stage
-    this.music(STAGES[this.index].kind === 'boss' ? 'boss' : this.biome);
+    this.music(this.stages[this.index].kind === 'boss' ? 'boss' : this.biome);
     if (this.input) { this.input.release(); this.input.clearEdges(); }
     this.offTap();
     this.tapFn = () => { if (this.mode === 'trail' && this.t > 0.6) this.skipTrail = true; };
@@ -111,19 +115,19 @@ export class Bounty {
 
   startStage() {
     this.offTap();
-    const def = STAGES[this.index];
+    const def = this.stages[this.index];
     if (def.kind === 'saloon') return this.enterSaloon();
     if (def.kind === 'boss' && this.hooks.loading && !this.bossIntro) {
       // WANTED poster loading screen, then the boss stage
       this.bossIntro = true; this.mode = 'loading';
       if (this.input) { this.input.enabled = false; this.input.release(); }
-      this.hooks.loading({ kind: 'boss', bossId: this.bossId, biome: this.biome, bounty: this.B }, () => { if (!this.ended && this.mode === 'loading' && STAGES[this.index].kind === 'boss') this.startStage(); });
+      this.hooks.loading({ kind: 'boss', bossId: this.bossId, biome: this.biome, bounty: this.B }, () => { if (!this.ended && this.mode === 'loading' && this.stages[this.index].kind === 'boss') this.startStage(); });
       return;
     }
     this.bossIntro = false;
     this.mode = 'stage';
     this.stage = new Stage({
-      bounty: this.B, index: this.index, def, build: this.build, settings: this.settings,
+      bounty: this.B, lvl: this.B, area: this.info.area, index: this.index, stages: this.stages.length, def, build: this.build, settings: this.settings,
       firstRun: this.firstRun && this.B === 1, seed: (this.seed + this.index * 131) & 0x7fffffff, biome: this.biome, boss: this.bossId, lootBoost: !!this.o.lootBoost,
     });
     this.stage.input = this.input;
@@ -134,7 +138,7 @@ export class Bounty {
   nextStage() {
     this.stats.stagesCleared++;
     this.index++;
-    if (this.index >= STAGES.length) return this.finish('win');
+    if (this.index >= this.stages.length) return this.finish('win');
     this.enterTrail();
   }
 
@@ -225,7 +229,8 @@ export class Bounty {
     }
     const kills = Math.ceil((b.xpNext - b.xp) / 1.5);
     if (kills <= 4) out.push(`${kills} KILL${kills === 1 ? '' : 'S'} FROM A LEVEL UP!`);
-    if (this.index >= 3 && out.length < 2) out.push(`${5 - this.index} STAGE${5 - this.index === 1 ? '' : 'S'} FROM THE BOUNTY!`);
+    const left = this.stages.length - this.index;
+    if (this.index >= 2 && left <= 2 && out.length < 2) out.push(`${left} STAGE${left === 1 ? '' : 'S'} FROM THE BOUNTY!`);
     return out;
   }
 
@@ -275,12 +280,14 @@ export class Bounty {
     if (this.stage) this.stage.collectAllDrops(); // loot already found is kept, even on death
     const b = this.build, st = this.stage, win = outcome === 'win';
     const bankRate = win ? 1 : 0.5;
-    const reward = win ? bountyReward(this.B) : 0;
+    const first = win && !this.replay; // the stop's reward pays once; replays are for loot
+    const reward = first ? stopReward(this.B) : 0;
     const S = computeStats(b.perks, b.gear, b.meta);
-    const bossNug = win ? bossNuggets(this.B, this.scale.mostWanted) : 0;
+    const bossNug = first ? stopNuggets(this.B) : 0;
     const sum = {
-      outcome, bounty: this.B, mostWanted: this.scale.mostWanted, biome: this.biome, bossId: this.bossId, bossName: BOSSES[this.bossId].name,
-      stage: win ? 5 : this.index + 1, stagesCleared: this.stats.stagesCleared,
+      outcome, bounty: this.B, stop: this.B, replay: this.replay, isBossStop: this.info.boss, area: this.info.area.id, areaName: this.info.area.name, mostWanted: false,
+      biome: this.biome, bossId: this.info.boss ? this.bossId : null, bossName: this.info.boss ? BOSSES2[this.bossId].name : null,
+      stage: win ? this.stages.length : this.index + 1, stages: this.stages.length, stagesCleared: this.stats.stagesCleared,
       kills: b.kills, gold: b.gold, bankRate, reward, goldBanked: Math.floor(b.gold * bankRate) + reward,
       level: b.level, xp: b.xp, xpNext: b.xpNext, time: b.time, hp: Math.max(0, Math.round(b.hp)), maxHp: S.maxHp,
       killsBy: { ...(b.killsBy || {}) }, shots: b.shots, dashes: b.dashes, levelUps: b.levelUps, dmg: Math.round(b.dmg), elites: b.elites, goldens: b.goldens,
@@ -314,15 +321,15 @@ export class Bounty {
     const fade = Math.min(1, t / 0.25);
     cx.globalAlpha = fade;
     const top = this.safe.t + 12;
-    drawText(cx, `BOUNTY ${this.B}`, W / 2, top, { align: 'c', color: C('#ffd23a'), outline: ink, scale: 2 });
-    drawText(cx, BIOME_NAMES[this.biome] + (this.scale.mostWanted ? ' · MOST WANTED' : ''), W / 2, top + 19, { align: 'c', font: 'small', color: this.scale.mostWanted ? C('#ff3b30') : C('#c8b8a0'), outline: ink });
-    // the trail: 5 nodes
-    const n = STAGES.length, x0 = Math.max(this.safe.l + 40, W / 2 - 150), x1 = Math.min(W - this.safe.r - 40, W / 2 + 150);
+    drawText(cx, this.info.area.name, W / 2, top, { align: 'c', color: C('#ffd23a'), outline: ink, scale: 2 });
+    drawText(cx, `STOP ${this.B} · ${stopLabel(this.B)}` + (this.replay ? ' · REPLAY' : ''), W / 2, top + 19, { align: 'c', font: 'small', color: this.info.boss ? C('#ff3b30') : C('#c8b8a0'), outline: ink });
+    // the trail: one node per stage
+    const n = this.stages.length, x0 = Math.max(this.safe.l + 40, W / 2 - 150), x1 = Math.min(W - this.safe.r - 40, W / 2 + 150);
     const y = Math.round(H * 0.5);
     const nx = (i) => Math.round(x0 + (x1 - x0) * i / (n - 1));
     for (let i = 0; i < n - 1; i++) for (let x = nx(i) + 10; x < nx(i + 1) - 10; x += 4) R(cx, x, y, 2, 1, i < this.index ? C('#ffd23a') : C('#8a7a6a'));
     for (let i = 0; i < n; i++) {
-      const kind = STAGE_ICONS[i], spr = this.icons[kind], x = nx(i);
+      const kind = stageIcon(this.stages[i]), spr = this.icons[kind], x = nx(i);
       const cur = i === this.index, done = i < this.index;
       R(cx, x - 9, y - 9, 18, 18, ink);
       R(cx, x - 8, y - 8, 16, 16, cur ? C('#6a4a3a') : done ? C('#3a2a2a') : C('#2a2020'));
@@ -338,11 +345,11 @@ export class Bounty {
     const rx = Math.round(from + (nx(this.index) - from) * (1 - (1 - k) * (1 - k)));
     drawSprite(cx, this.icons.cow[k < 1 ? Math.floor(t * 9) % 4 : 0], rx, y - 11);
     // what's next
-    const def = STAGES[this.index];
-    const what = def.kind === 'boss' ? `BOSS · WANTED: ${BOSSES[this.bossId].name}` : def.kind === 'saloon' ? 'THE SALOON · SPEND YOUR GOLD' : `${def.label} · SURVIVE 0:${String(def.time).padStart(2, '0')}`;
+    const def = this.stages[this.index];
+    const what = def.kind === 'boss' ? `BOSS · WANTED: ${BOSSES2[this.bossId].name}` : def.kind === 'saloon' ? 'THE SALOON · SPEND YOUR GOLD' : `${def.label} · SURVIVE 0:${String(def.time).padStart(2, '0')}`;
     drawText(cx, `STAGE ${this.index + 1}`, W / 2, y + 26, { align: 'c', color: C('#fff6e0'), outline: ink });
     drawText(cx, what, W / 2, y + 37, { align: 'c', font: 'small', color: def.kind === 'boss' ? C('#ff3b30') : C('#c8b8a0'), outline: ink });
-    if (def.kind === 'boss') drawText(cx, `REWARD $${bountyReward(this.B)}`, W / 2, y + 46, { align: 'c', font: 'small', color: C('#ffd23a'), outline: ink });
+    if (def.kind === 'boss' && !this.replay) drawText(cx, `REWARD $${stopReward(this.B)}`, W / 2, y + 46, { align: 'c', font: 'small', color: C('#ffd23a'), outline: ink });
     if (this.resumed && this.t < 2.4 && this.index === (this.o.snapshot && this.o.snapshot.index)) drawText(cx, 'RUN RESUMED · STAGE RESTARTS', W / 2, H - this.safe.b - 30, { align: 'c', font: 'small', color: C('#9fe36a'), outline: ink });
     if (t > 0.8 && ((t * 3) | 0) % 2) drawText(cx, 'TAP TO RIDE', W / 2, H - this.safe.b - 16, { align: 'c', font: 'small', color: C('#fff6e0'), outline: ink });
     cx.globalAlpha = 1;

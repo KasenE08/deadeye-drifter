@@ -3,6 +3,7 @@
 // rarity / item level are derived on read, so balance can change later
 // without touching saves; rolled affix values are stored.
 import { RARITY, rollRarity } from './rarity.js';
+import { AREA_LOOT } from './map.js';
 
 export const SLOTS = ['gun', 'hat', 'duster', 'boots', 'charm'];
 export const SLOT_NAMES = { gun: 'GUN', hat: 'HAT', duster: 'DUSTER', boots: 'BOOTS', charm: 'CHARM' };
@@ -133,7 +134,8 @@ function rollAffixes(r, slot, rarity, ilvl, n, taken = []) {
 /**
  * Roll an item.
  * @param {()=>number} r random 0..1
- * @param {{ilvl?:number, luck?:number, floor?:number, rarity?:number, slot?:string, base?:string, unique?:string|false}} o
+ * @param {{ilvl?:number, luck?:number, floor?:number, rarity?:number, slot?:string, base?:string, unique?:string|false, theme?:string}} o
+ * theme: an area id; that area's bases are 3x as likely.
  */
 export function makeItem(r, o = {}) {
   const ilvl = Math.max(1, o.ilvl || 1);
@@ -145,7 +147,8 @@ export function makeItem(r, o = {}) {
   }
   const slot = o.slot || pickWeighted(r, [['gun', 3], ['hat', 2], ['duster', 2], ['boots', 2], ['charm', 2]]);
   const types = BASES[slot];
-  const base = o.base || pickWeighted(r, Object.entries(types).filter(([, t]) => t.w > 0 && (t.minRarity || 0) <= rarity).map(([k, t]) => [k, t.w]));
+  const fav = (o.theme && AREA_LOOT[o.theme] && AREA_LOOT[o.theme][slot]) || [];
+  const base = o.base || pickWeighted(r, Object.entries(types).filter(([, t]) => t.w > 0 && (t.minRarity || 0) <= rarity).map(([k, t]) => [k, t.w * (fav.includes(k) ? 3 : 1)]));
   return { id: newItemId(r), slot, base, rarity, ilvl, affixes: rollAffixes(r, slot, rarity, ilvl, AFFIX_COUNT[rarity]), uniq: null, isNew: true };
 }
 

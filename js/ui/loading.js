@@ -6,7 +6,9 @@
 // (open the hub, start the run…) happens then, under the cover, and it fades out.
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
-import { BOSSES, bountyReward } from '../data/enemies.js';
+import { BOSSES2 } from '../data/foes.js';
+import { BOSS_ART } from '../data/foeart.js';
+import { stopReward } from '../data/map.js';
 import { Vista } from '../gallery/scenes.js';
 import { buildSprite, drawSprite, makeCanvas, ctx2d, gradeCanvas } from '../engine/pixel.js';
 import { drawText, textWidth } from '../engine/font.js';
@@ -29,19 +31,20 @@ export const TIPS = [
   'ELITES ALWAYS DROP A PILE OF GOLD.',
   'COINS AND XP GEMS FADE AFTER 12 SECONDS. A MAGNET HAT GRABS MORE.',
   'CATCH THE GOLDEN BANDIT BEFORE IT ESCAPES.',
-  'SPEND YOUR GOLD AT THE SALOON BEFORE THE BOSS.',
+  'SPEND YOUR GOLD AT THE SALOON BEFORE THE LAST FIGHT.',
   'A STREAK FREEZE SAVES YOUR STREAK IF YOU MISS A DAY.',
   'FAVORITE YOUR BEST GEAR SO YOU NEVER SCRAP IT.',
   'THE SALOON TILL FILLS UP WHILE YOU ARE AWAY.',
-  'EVERY 5TH BOUNTY IS MOST WANTED: TOUGHER BUT PAYS DOUBLE.',
+  'THE 5TH BOUNTY OF EVERY AREA ENDS IN AN ELITE FIGHT.',
+  'BEATEN STOPS CAN BE REPLAYED FOR LOOT AT THEIR LEVEL.',
+  "GEAR DROPS AT THE STOP'S LEVEL, THEMED TO ITS AREA.",
   'RELOADING LEAVES YOU OPEN. COUNT YOUR SHOTS.',
   "DAN'S DYNAMITE SHOWS WHERE IT WILL LAND. MOVE!",
-  'WHEN A VULTURE TAKES AIM: SIDESTEP THE DIVE.',
   'A FLASHING COYOTE IS ABOUT TO LUNGE. SIDESTEP IT.',
-  "SNAKE VENOM LEAVES A PUDDLE. DON'T STAND IN IT.",
-  'BANDIT AIMING LONGER? A 3-BULLET SPREAD IS COMING.',
-  'A GROWING SHADOW MEANS A VULTURE DROPPED A BONE.',
-  'RUSH DYNAMITE DAN AND HE DROPS A LIT STICK.',
+  "RATTLER VENOM LEAVES A PUDDLE. DON'T STAND IN IT.",
+  'BANDIT AIMING LONGER? HE IS ABOUT TO FAN THE HAMMER.',
+  'A CANYON SNIPER TRACKS YOU WITH A RED LINE. BREAK IT!',
+  'FLASHING MEANS AN ATTACK IS COMING. GET MOVING.',
   'WANTED CRATES GIVE AN EPIC+ AT LEAST EVERY 10 PULLS.',
   'UPGRADES COUNT IN EVERY RUN YOU RIDE.',
   'THE SHOP HAS A NEW LIMITED OFFER EVERY 6 HOURS.',
@@ -49,9 +52,12 @@ export const TIPS = [
   'SWAP IN NEW GEAR FROM THE SADDLEBAG AT THE SALOON.',
 ];
 const BOSS_TIPS = {
-  bart: 'BART FIRES RINGS OF BULLETS. RED LINE? GET OFF IT!',
-  undertaker: 'THE UNDERTAKER THROWS COFFINS. DODGE THE SHARDS.',
+  bart: 'BART DRAWS FAST. RED LINE? GET OFF IT!',
+  kate: 'KATE SHELLS THE GROUND. WATCH FOR THE TARGETS.',
+  undertaker: 'THE UNDERTAKER RINGS THE BELL. MIND THE GRAVES.',
   ironhorse: 'THE IRON HORSE HITS HARD. GET OFF THE TRACK!',
+  mossback: 'OLD MOSSBACK HUNTS FROM BELOW. KEEP MOVING.',
+  jack: 'HOLLOW JACK SENDS RINGS OF SOULS. FIND THE GAP.',
 };
 const LINES = ['SADDLING THE HORSE', 'COUNTING BULLETS', 'POLISHING SPURS', 'OILING THE SIX-SHOOTER', 'BRIBING THE SHERIFF',
   'SWEEPING THE SALOON', 'FEEDING THE HORSE', 'PRINTING WANTED POSTERS', 'TUNING THE BANJO', 'CHASING TUMBLEWEEDS',
@@ -315,8 +321,8 @@ function wantedPoster(bossId, B) {
   drawText(cx, 'WANTED', W / 2, 9, { align: 'c', color: red, scale: 2 });
   R(8, 26, W - 16, 1, ink);
   // portrait box
-  const set = { bart: [SP.BOSS_BART.walk[0], SP.BART_MATS], undertaker: [SP.UNDERTAKER.walk[0], SP.UNDERTAKER_MATS], ironhorse: [SP.IRONHORSE.walk[0], SP.TRAIN_MATS] }[bossId] || [SP.BOSS_BART.walk[0], SP.BART_MATS];
-  const spr = buildSprite(set[0], ART, { key: 'ld-boss-' + bossId, mats: set[1] });
+  const P = (BOSS_ART[bossId] || BOSS_ART.bart)[0];
+  const spr = buildSprite(P.sets.walk[0], ART, { key: 'ld-boss-' + bossId, mats: P.mats });
   R(14, 30, W - 28, 60, '#c8b080'); R(15, 31, W - 30, 58, '#a89060');
   // mugshot: head and shoulders at 2x, cropped to the frame (the train fits whole at 1x)
   const k = spr.w * 2 <= W - 30 ? 2 : 1;
@@ -324,12 +330,12 @@ function wantedPoster(bossId, B) {
   cx.save(); cx.beginPath(); cx.rect(15, 31, W - 30, 58); cx.clip();
   cx.drawImage(spr.c, Math.round(W / 2 - spr.w * k / 2), k === 2 ? 33 : Math.round(89 - spr.h), spr.w * k, spr.h * k);
   cx.restore();
-  const b = BOSSES[bossId] || BOSSES.bart;
+  const b = BOSSES2[bossId] || BOSSES2.bart;
   drawText(cx, b.name, W / 2, 95, { align: 'c', color: ink });
   drawText(cx, b.title, W / 2, 105, { align: 'c', font: 'small', color: '#6a4a2a' });
   R(8, 113, W - 16, 1, ink);
   drawText(cx, 'DEAD OR ALIVE', W / 2, 117, { align: 'c', font: 'small', color: red });
-  drawText(cx, 'REWARD $' + bountyReward(B), W / 2, 126, { align: 'c', color: ink });
+  drawText(cx, 'REWARD $' + stopReward(B), W / 2, 126, { align: 'c', color: ink });
   gradeCanvas(c, ART, { dither: false });
   return c;
 }
