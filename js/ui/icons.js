@@ -224,7 +224,53 @@ export const CHEST = [
   'XXXXXXXXXXXXXX',
 ];
 
-const ICON_ROWS = { nugget: NUGGET, horse: HORSE_ICON, star: STAR, bag: BAG, vault: VAULT, badge: BADGE, mug: MUG, crate: CRATE, dusty: DUSTY_CRATE,
+export const PICK = [
+  '..mmmmmm....',
+  '.mmSSSSmm...',
+  'mm....WSmm..',
+  'm.....WX.mm.',
+  '.....WX...m.',
+  '....WX......',
+  '...WX.......',
+  '..WX........',
+  '.WX.........',
+  'WX..........',
+];
+export const CARDS = [
+  '..LLLLLL....',
+  '..LRLLLL....',
+  '..LRRLLLLL..',
+  '..LLRLzLRL..',
+  '..LLLLzRRL..',
+  '..LLLLzLRL..',
+  '..LLLLLLLL..',
+  '....LLLLRL..',
+  '....LLLLLL..',
+];
+export const TRASH = [
+  '....mmmm....',
+  'mmmmmmmmmmmm',
+  'SSSSSSSSSSSS',
+  '.mSmmSmmSmm.',
+  '.mSmmSmmSmm.',
+  '.mSmmSmmSmm.',
+  '.mSmmSmmSmm.',
+  '.mSmmSmmSmm.',
+  '.mSmmSmmSmm.',
+  '..mmmmmmmm..',
+];
+export const SHERIFF = [
+  '.....y.....',
+  '....yyy....',
+  'yyyyyYyyyyy',
+  '.yyyYYYyyy.',
+  '..yyYyYyy..',
+  '...yyYyy...',
+  '..yyy.yyy..',
+  '.yy.....yy.',
+];
+
+const ICON_ROWS = { pick: PICK, cards: CARDS, trash: TRASH, sheriff: SHERIFF, nugget: NUGGET, horse: HORSE_ICON, star: STAR, bag: BAG, vault: VAULT, badge: BADGE, mug: MUG, crate: CRATE, dusty: DUSTY_CRATE,
   coins: COINS, flame: FLAME, gift: GIFT, ticket: TICKET, trophy: TROPHY, scroll: SCROLL, calendar: CALENDAR, freeze: FREEZE, chest: CHEST };
 
 export function rowsFor(name) { return ICON_ROWS[name] || PERK_ICONS[name] || STAR; }

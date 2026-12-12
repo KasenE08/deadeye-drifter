@@ -592,7 +592,7 @@ export const FOE_METHODS = {
     e.type = id; e.def = d; e.ai = d.fly ? 'flyer' : 'v2'; e.x = clamp(x, 12, this.W - 12); e.y = clamp(y, 24, this.H - 8);
     e.hp = e.maxHp = foeHp(d.tier, lvl, el); e.lvl = lvl;
     e.k = sc.dmg * (el ? ELITE.dmg : 1); e.dmg = D(e, d.touch);
-    e.speed = d.speed * (el ? ELITE.speed : 1);
+    e.speed = d.speed * (el ? ELITE.speed : 1) * (o.speed || 1);
     e.elite = el; e.announced = false; e.boss = false; e.stun = 0; e.alt = d.fly ? d.alt : 0;
     e.flash = 0; e.kx = 0; e.ky = 0; e.ph = this.r() * 9; e.face = 1; e.spawnT = 0;
     e.st = ''; e.wt = 0; e.tx = 0; e.ty = 0; e.life = 0; e.n = 0; e.ang = 0; e.side = this.r() < 0.5 ? 1 : -1;

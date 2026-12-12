@@ -1,7 +1,5 @@
 // Menu screens (DOM, pixel styled): Settings, Save Data, How to Play, Credits,
 // What's New, confirm dialogs, pause menu, results.
-import { nuggetIcon, icon } from './icons.js';
-const badgeIcon = (sc) => icon('badge', sc, 'px-canvas');
 import { el, modal, toast } from './dom.js';
 import { APP_VERSION } from '../version.js';
 import { getBackups, pushBackup, save as writeSave, migrate, defaultSave } from '../meta/save.js';
@@ -101,10 +99,8 @@ const fmtDate = (t) => { const d = new Date(t); return isNaN(d) ? '?' : d.toLoca
 
 function previewKV(pv) {
   return el('div', { class: 'kv' }, [
-    el('span', {}, 'Sheriff Rank'), el('b', {}, String(pv.rank)),
-    el('span', {}, 'Best bounty'), el('b', {}, String(pv.bestBounty)),
+    el('span', {}, 'Furthest stop'), el('b', {}, String(pv.stop)),
     el('span', {}, 'Gold'), el('b', {}, String(pv.gold)),
-    el('span', {}, 'Gold nuggets'), el('b', {}, String(pv.nuggets)),
     el('span', {}, 'Runs played'), el('b', {}, String(pv.runs)),
     pv.exportedAt ? el('span', {}, 'Exported') : null, pv.exportedAt ? el('b', {}, fmtDate(pv.exportedAt)) : null,
   ]);
@@ -244,29 +240,6 @@ export function openPause({ onResume, onQuit }) {
 }
 
 /* ---------------- results ---------------- */
-/** Sheriff Rank bar that fills from the old XP to the new (wrapping on rank-ups). */
-function rankBar(rank) {
-  const lbl = el('span', { id: 'res-rank' }, `SHERIFF RANK ${rank.before.rank}`);
-  const fill = el('i');
-  const box = el('div', { class: 'rank-row' }, [badgeIcon(2), el('div', { class: 'rank-col' }, [el('div', { class: 'rank-h' }, [lbl, el('span', {}, `+${rank.gained} XP`)]), el('div', { class: 'xp-bar' }, [fill])])]);
-  const steps = []; // [rank, fromFrac, toFrac]
-  let r = rank.before.rank, from = rank.before.xp / rank.before.need;
-  for (let i = 0; i < rank.rankUps.length; i++) { steps.push([r, from, 1]); r++; from = 0; }
-  steps.push([r, from, rank.after.xp / rank.after.need]);
-  fill.style.width = (steps[0][1] * 100) + '%';
-  let i = 0;
-  const run = () => {
-    if (!box.isConnected && i > 0) return;
-    const [rk, a, b] = steps[i];
-    lbl.textContent = `SHERIFF RANK ${rk}`;
-    fill.style.transition = 'none'; fill.style.width = a * 100 + '%';
-    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.transition = 'width .7s steps(14)'; fill.style.width = b * 100 + '%'; }));
-    if (++i < steps.length) setTimeout(() => { sfx('levelup'); run(); }, 800);
-  };
-  setTimeout(run, 500);
-  return box;
-}
-
 export function openResults(sum, totals, { onAgain, onMenu }) {
   document.getElementById('results')?.remove();
   const win = sum.outcome === 'win';
@@ -279,8 +252,6 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
   if (totals.fastestBoss) near.push('FASTEST BOSS KILL!');
   const bank = totals.bank || { overflow: [], overflowGold: 0, newUniques: [] };
   for (const u of bank.newUniques || []) near.push(`NEW UNIQUE: ${UNIQUE_BY_ID[u].name}!`);
-  const rank = totals.rank;
-  if (rank) for (const ru of rank.rankUps) near.push(`SHERIFF RANK ${ru.rank}! +$${ru.gold} +${ru.nuggets} NUGGETS`);
   const reveal = lootReveal(sum.loot || []);
   const mm = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const goldEl = el('div', { class: 'big', id: 'res-gold' }, '$0');
@@ -290,7 +261,7 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
       el('div', { class: 'res-grid' }, [
         el('div', { class: 'res-stats' }, [el('div', { class: 'kv' }, [
           el('span', {}, 'Stop'), el('b', {}, `${sum.stop || sum.bounty} · ${sum.areaName || ''}`),
-          el('span', {}, 'Stage reached'), el('b', { id: 'res-stage' }, `${sum.stage}/${sum.stages || 4}`),
+          sum.waves ? el('span', {}, 'Wave reached') : el('span', {}, 'Fight'), el('b', { id: 'res-wave' }, sum.waves ? (win ? (sum.wonEarly ? `ALL ${sum.waves}` : `${sum.wave}/${sum.waves} · SURVIVED`) : `${sum.wave}/${sum.waves}`) : 'BOSS'),
           el('span', {}, 'Kills'), el('b', {}, String(sum.kills)),
           el('span', {}, 'Time'), el('b', {}, mm(sum.time)),
           el('span', {}, 'Level · perks'), el('b', {}, `${sum.level} · ${sum.perks}`),
@@ -301,8 +272,6 @@ export function openResults(sum, totals, { onAgain, onMenu }) {
           goldEl,
           el('div', { class: 'muted' }, win ? (sum.reward ? `Banked 100% + $${sum.reward} bounty` : 'Banked 100%') : 'Banked 50% (death keeps half)'),
           el('div', { class: 'muted', style: { marginTop: '4px' } }, `Total gold: $${totals.gold}`),
-          sum.nuggets ? el('div', { class: 'res-nug', id: 'res-nuggets' }, [nuggetIcon(2), ` +${sum.nuggets} nuggets` + (sum.bossNuggets ? ' (boss)' : '')]) : null,
-          rank ? rankBar(rank) : null,
           resultsLive(totals.save, totals.live),
         ]),
       ]),

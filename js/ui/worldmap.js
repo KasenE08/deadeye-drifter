@@ -7,7 +7,7 @@ import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
 
 
-/* ---------------- layout: Town, then 6 areas of 5 bounties + a boss ---------------- */
+/* ---------------- layout: Town, then 6 areas of 2 bounties + a boss ---------------- */
 export const AREAS = [
   { id: 'desert', name: 'SUNDOWN DESERT', boss: 'BLACK BART' },
   { id: 'canyon', name: 'RED ROCK CANYON', boss: 'CANNONBALL KATE' },
@@ -16,15 +16,15 @@ export const AREAS = [
   { id: 'bayou', name: 'BLACK WATER BAYOU', boss: 'OLD MOSSBACK' },
   { id: 'badlands', name: 'THE BADLANDS', boss: 'HOLLOW JACK', final: true },
 ];
-const TOWN_H = 110, AREA_H = 300;
+const TOWN_H = 110, AREA_H = 210;
 export const MAP_W = 426, MAP_H = TOWN_H + AREAS.length * AREA_H;
-const XS = [118, 250, 326, 236, 112];
+const XS = [126, 300];
 export const areaBottom = (a) => MAP_H - TOWN_H - a * AREA_H;
 export const STOPS = [{ id: 'town', kind: 'town', name: 'DUSTY GULCH', short: 'TOWN', area: 0, x: 150, y: MAP_H - 56 }];
 AREAS.forEach((A, a) => {
   const yb = areaBottom(a), mir = (x) => (a % 2 ? MAP_W - x : x);
-  for (let k = 0; k < 5; k++) STOPS.push({ id: A.id + k, kind: 'bounty', area: a, k, name: A.name, short: String(k + 1), lvl: a * 6 + k + 1, x: mir(XS[k]), y: yb - 30 - k * 44 });
-  STOPS.push({ id: A.id + 'boss', kind: 'boss', area: a, name: A.name, boss: A.boss, short: A.boss.replace('THE ', ''), lvl: a * 6 + 6, final: !!A.final, x: 213, y: yb - 258 });
+  for (let k = 0; k < 2; k++) STOPS.push({ id: A.id + k, kind: 'bounty', area: a, k, name: A.name, short: String(k + 1), x: mir(XS[k]), y: yb - 36 - k * 66 });
+  STOPS.push({ id: A.id + 'boss', kind: 'boss', area: a, name: A.name, boss: A.boss, short: A.boss.replace('THE ', ''), final: !!A.final, x: 213, y: yb - 172 });
 });
 
 const GROUNDS = {
@@ -311,12 +311,12 @@ export class WorldMap {
     }
     for (let k = 0; k < 70; k++) { let [x, y] = rnd(1); for (let i = 0; i < 12; i++) { if (at(x, y) === 'canyon') R(cx, x, y, 1, 1, '#86412c'); x += r() < 0.6 ? 1 : 0; y += r() < 0.5 ? 1 : -1; } }
     // the canyon river runs across the whole map; the trail crosses it on a bridge
-    const ry = areaBottom(1) - 186;
+    const ry = areaBottom(1) - 130;
     this.riverY = (x) => ry + Math.sin(x * 0.03) * 10 + Math.sin(x * 0.11) * 2;
     for (let x = 0; x < w; x++) { const y = this.riverY(x); R(cx, x, y - 5, 1, 11, '#5e2a20'); R(cx, x, y - 4, 1, 9, '#3b7fa3'); if (r() < 0.25) R(cx, x, y - 2 + r() * 4, 2, 1, '#8fd0e8'); }
     for (let k = 0; k < 220; k++) { const [x, y] = rnd(2); if (at(x, y) === 'ghost') { R(cx, x, y, 1, 2, '#3e3348'); R(cx, x + 1, y + 1, 1, 1, '#3e3348'); } }
     for (let k = 0; k < 300; k++) { const [x, y] = rnd(3); if (at(x, y) === 'mine') R(cx, x, y, 2, 1, r() < 0.5 ? '#423d39' : '#857c72'); }
-    const rail = areaBottom(3) - 120;
+    const rail = areaBottom(3) - 84;
     for (let x = 0; x < w; x++) { const y = rail + Math.sin(x * 0.02) * 4; R(cx, x, y, 1, 1, '#a3acb6'); R(cx, x, y + 4, 1, 1, '#a3acb6'); if (x % 4 === 0) R(cx, x, y + 1, 1, 3, '#5d3a1f'); }
     this.pools = [];
     for (let k = 0; k < 200 && this.pools.length < 8; k++) {

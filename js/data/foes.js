@@ -22,13 +22,15 @@ export const AREAS = [
 ];
 export const AREA_BY_ID = Object.fromEntries(AREAS.map((a) => [a.id, a]));
 
-/** Stop n (1-36) -> {area, k (1-6, 6 = boss), lvl}. */
+/** Stop n (1-18) -> {area, k (1-3, 3 = boss), lvl}. Level climbs ~2 a stop: 1, 4, 6 ... 36 (Hollow Jack). */
 export function stopInfo(n) {
-  const a = Math.min(5, Math.floor((n - 1) / 6)), k = (n - 1) % 6 + 1;
-  return { area: AREAS[a], areaIndex: a, k, lvl: n, boss: k === 6 };
+  n = Math.max(1, Math.min(18, n | 0));
+  const a = Math.min(5, Math.floor((n - 1) / 3)), k = (n - 1) % 3 + 1;
+  return { area: AREAS[a], areaIndex: a, k, lvl: stopLevel(n), boss: k === 3 };
 }
-/** Which tiers fight at bounty k of an area: 1 Normal, 2 +Quick, 3+ all three. */
-export const tiersAt = (k) => (k <= 1 ? ['normal'] : k === 2 ? ['normal', 'quick'] : ['normal', 'quick', 'slow']);
+export const stopLevel = (n) => (n <= 1 ? 1 : 6 * Math.floor((n - 1) / 3) + 2 * ((n - 1) % 3 + 1));
+/** Which tiers fight at bounty k of an area: 1 Normal + Quick, 2+ all three. */
+export const tiersAt = (k) => (k <= 1 ? ['normal', 'quick'] : ['normal', 'quick', 'slow']);
 
 /** Enemy toughness for a stop level (1-36). Gear drops at the same level (loot.js lvlMult = 1 + 0.1/level). */
 export function levelScale(L) {

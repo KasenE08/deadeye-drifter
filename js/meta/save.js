@@ -6,7 +6,7 @@ import { defaultGearState, sanitizeGear } from './gear.js';
 import { defaultEconomy, sanitizeEconomy } from './economy.js';
 import { defaultLive, sanitizeLive } from './liveops.js';
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -33,16 +33,15 @@ export function defaultSave(now = Date.now()) {
     updatedAt: now,
     lastSeenVersion: null,
     settings: defaultSettings(),
-    profile: { rank: 1, rankXp: 0 },
-    currency: { gold: 0, nuggets: 0 },
-    records: { bestBounty: 0, bestStage: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0, bountiesWon: 0, bestRarity: 0 },
-    progress: { bounty: 1, won: false }, // furthest unlocked map stop (1-36); won = Hollow Jack beaten (Ride into Legend opens)
+    currency: { gold: 0 },
+    records: { bestBounty: 0, mostKills: 0, fastestBoss: 0, longestStreak: 0, totalRuns: 0, totalKills: 0, totalGold: 0, bountiesWon: 0, bestRarity: 0 }, // kept for stats + tips (not shown)
+    progress: { bounty: 1, won: false }, // furthest unlocked map stop (1-18); won = Hollow Jack beaten (Ride into Legend opens)
     tutorial: { firstRunDone: false, tips: {} }, // tips: onboarding pop-ups already seen
     run: null, // in-progress run snapshot: resume restarts the stage it was on
     gear: defaultGearState(), // equipped set + saddlebag (inventory)
     codex: { found: {} },     // Unique id -> first found (ms)
-    ...defaultEconomy(now),   // upgrades, legend, saloon, crates
-    ...defaultLive(),         // login, streak, quests, event, pass, shop, achievements
+    ...defaultEconomy(now),   // upgrades, legend, gold mine, casino
+    ...defaultLive(),         // daily rewards (login), streak, daily quests
   };
 }
 
@@ -73,6 +72,9 @@ const MIGRATIONS = {
     const { horses, ...rest } = d;
     return { ...rest, progress: { bounty: 1, won: false }, run: null, records: { ...(d.records || {}), bestBounty: 0 } };
   },
+  // 9: v1.2: 18 stops, gold only, the town street. A fresh start: only settings (and the
+  //    version popup's memory) carry over; nuggets, crates, pass, rank and trophies are gone.
+  9: (d) => ({ ...defaultSave(d.createdAt || Date.now()), settings: { ...defaultSettings(), ...(d.settings || {}) }, lastSeenVersion: d.lastSeenVersion ?? null, tutorial: { firstRunDone: false, tips: {} } }),
 };
 
 function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }
@@ -106,8 +108,7 @@ export function migrate(data) {
   if (!out.codex || typeof out.codex.found !== 'object' || !out.codex.found) out.codex = { found: {} };
   sanitizeEconomy(out);
   sanitizeLive(out);
-  if (!out.profile || !Number.isInteger(out.profile.rank) || out.profile.rank < 1) out.profile = { rank: 1, rankXp: 0 };
-  out.profile.rankXp = Math.max(0, Number(out.profile.rankXp) || 0);
+  out.progress.bounty = Math.max(1, Math.min(18, Math.floor(Number(out.progress.bounty)) || 1));
   return out;
 }
 

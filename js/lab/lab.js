@@ -153,7 +153,7 @@ function tickWave(dt) {
     for (const [oid, w] of opts) { if ((r -= w) <= 0) { id = oid; break; } }
     spawn(id, FOES[id].group || 1, false);
   }
-  if (W.k >= 5) { W.eliteT -= dt; if (W.eliteT <= 0) { W.eliteT = 20; const area = AREAS[L.area]; spawn(area[tiersAt(W.k)[Math.floor(Math.random() * 3)]], 1, true); } }
+  if (W.k >= 2) { W.eliteT -= dt; if (W.eliteT <= 0) { W.eliteT = 20; const area = AREAS[L.area]; spawn(area[tiersAt(W.k)[Math.floor(Math.random() * 3)]], 1, true); } }
 }
 
 /* ---------------- panel ---------------- */

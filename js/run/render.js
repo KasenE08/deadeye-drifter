@@ -526,7 +526,8 @@ export const RENDER = {
     drawText(cx, 'LV ' + b.level, L + 80, T + 13, { font: 'small', color: C.xp, outline: ink });
     // centre: bounty / stage + timer or boss bar
     const mw = false;
-    drawText(cx, this.o.hudLabel || `STOP ${this.lvl} · STAGE ${this.o.index + 1}/${this.stageCount}`, W / 2, T + 2, { align: 'c', font: 'small', color: C.dim, outline: ink });
+    const wv = this.waves, wn = wv ? Math.min(this.wave + 1, wv.length) : 0;
+    drawText(cx, this.o.hudLabel || (wv ? `STOP ${this.B} · WAVE ${wn}/${wv.length}` : `STOP ${this.B} · LV ${this.lvl}`), W / 2, T + 2, { align: 'c', font: 'small', color: C.dim, outline: ink });
     if (this.isBoss && this.boss) {
       const e = this.boss, bw = Math.min(170, W - 200), bx = Math.round(W / 2 - bw / 2);
       drawText(cx, e.def.name, W / 2, T + 9, { align: 'c', font: 'small', color: C.txt, outline: ink });
@@ -541,6 +542,13 @@ export const RENDER = {
       const sec = Math.max(0, Math.ceil(this.timeLeft));
       const low = sec <= 5 && this.phase === 'play';
       drawText(cx, `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, W / 2, T + 9, { align: 'c', color: low && ((this.t * 4) | 0) % 2 ? C.gold : C.txt, outline: ink });
+      if (wv && this.wave < wv.length) { // wave kill counter: a bar that empties as you kill
+        const need = wv[this.wave].kills, left = Math.max(0, this.waveLeft), bw = 60, bx = Math.round(W / 2 - bw / 2), y = T + 20;
+        if (this.waveFx > 0) this.waveFx = Math.max(0, this.waveFx - 1 / 40);
+        R(cx, bx - 1, y - 1, bw + 2, 5, ink); R(cx, bx, y, bw, 3, C.barBg);
+        R(cx, bx, y, Math.round(bw * left / need), 3, this.waveFx > 0 && ((this.t * 10) | 0) % 2 ? C.white : C.warn);
+        drawText(cx, `${left} LEFT`, bx + bw + 4, y - 2, { font: 'small', color: C.txt, outline: ink });
+      }
     }
     if (mw) drawText(cx, 'MOST WANTED', W / 2, T + (this.isBoss ? 27 : 19), { align: 'c', font: 'small', color: C.warn, outline: ink });
     const rx = W - s.r - 20;

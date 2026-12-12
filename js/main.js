@@ -22,7 +22,7 @@ import * as Gear from './meta/gear.js';
 import { makeItem, DROPS } from './data/loot.js';
 import { SNAPSHOT_VERSION } from './run/bounty.js';
 import * as Eco from './meta/economy.js';
-import { runRankXp, SALOON } from './data/economy.js';
+import { MINE } from './data/economy.js';
 import { openAway } from './ui/ecoui.js';
 import * as LO from './meta/liveops.js';
 import { streakCelebrate, updateBadge } from './ui/liveui.js';
@@ -120,7 +120,7 @@ function boot() {
     cheat(o) {
       const B = state.run; if (!B) return;
       if (o.skip) B.skipTrail = true;
-      if (o.stage != null) { closeOverlaysForCheat(B); B.index = o.stage; B.enterTrail(); B.skipTrail = true; }
+      if (o.stage != null) { closeOverlaysForCheat(B); B.index = Math.max(0, Math.min(B.stages.length - 1, o.stage)); B.enterTrail(); B.skipTrail = true; }
       const r = B.stage; if (!r) return;
       if (o.time != null) r.timeLeft = o.time;
       if (o.hp != null) r.b.hp = o.hp;
@@ -140,8 +140,8 @@ function boot() {
       persist(); refreshHub(); return out;
     },
     makeItem: (o) => makeItem(Math.random, o),
-    /** Saloon room: stand next to a station (bag / bar / table / trader / door); its menu opens on the next frame. */
-    saloonGo(id) { const B = state.run; if (B && B.room) B.room.walkTo(id); return !!(B && B.room); },
+    /** Town: walk into a building (mine / casino / gearshop / sheriff) or, inside one, up to a spot; it opens on the next frame. */
+    townGo(id) { const sc = state.scene; if (sc && sc.walkTo) { sc.walkTo(id); return true; } return false; },
     loading: loadingState, showLoading,
     Gear, Eco, LO, liveRollover, openHub, openCodex, openPanel, showStop, rideOut, awayPopup: (ms) => maybeAwayPopup(ms),
     get hub() { return hubState(); }, get scene() { return state.scene; },
@@ -158,18 +158,18 @@ function boot() {
 /** Day rollover: streak freezes used / streak lost / season ended get a toast. */
 function liveRollover(delay = 0) {
   const notes = LO.rollover(state.save);
-  const msgs = notes.map((n) => n.type === 'freeze' ? `Streak Freeze used: your ${n.n}-day streak is safe` : n.type === 'streakLost' ? `Your ${n.n}-day streak burned out. Start a new one today!` : n.type === 'seasonEnd' ? `Season ${n.season} ended: ${n.got.n} unclaimed Pass rewards added` : null).filter(Boolean);
+  const msgs = notes.map((n) => n.type === 'freeze' ? `Streak Freeze used: your ${n.n}-day streak is safe` : n.type === 'streakLost' ? `Your ${n.n}-day streak burned out. Start a new one today!` : null).filter(Boolean);
   msgs.forEach((m, i) => setTimeout(() => toast(m, 3200), delay + i * 3400));
   updateBadge(state.save);
   return notes;
 }
 
-/** "While you were away" — Saloon earnings after being gone a while (not mid-run). */
+/** "While you were away" — gold mine earnings after being gone a while (not mid-run). */
 function maybeAwayPopup(awayMs) {
-  if (state.inRun || awayMs < SALOON.popupMinMs || document.getElementById('away')) return;
-  const s = state.save, amt = Math.floor(Eco.saloonAccrued(s));
+  if (state.inRun || awayMs < MINE.popupMinMs || document.getElementById('away')) return;
+  const s = state.save, amt = Math.floor(Eco.mineAccrued(s));
   if (amt < 1) return;
-  openAway({ amount: amt, awayMs, full: Eco.saloonFullIn(s) <= 0, onCollect: () => { const g = Eco.collectSaloon(s); persist(); refreshHub(); return g; } });
+  openAway({ amount: amt, awayMs, full: Eco.mineFullIn(s) <= 0, onCollect: () => { const g = Eco.collectMine(s); persist(); refreshHub(); return g; } });
 }
 
 /** Ride to a map stop (any unlocked one; beaten stops replay at their level), or resume the saved run. */
@@ -185,7 +185,7 @@ function rideOut({ resume = false, bounty = null, loading = false } = {}) {
 }
 /** A stop the player may ride to: 1 .. furthest unlocked. */
 function clampStop(n) { const top = state.save.progress.bounty; return Math.max(1, Math.min(top, n || top)); }
-function closeOverlaysForCheat(B) { for (const id of ['perk-pick', 'revive', 'saloon', 'saloon-station', 'saddlebag']) document.getElementById(id)?.remove(); B.overlay = null; B.revive = null; }
+function closeOverlaysForCheat(B) { document.getElementById('perk-pick')?.remove(); B.overlay = null; B.freePicks = 0; }
 
 function refreshTitle() {
   const s = state.save;
@@ -202,7 +202,7 @@ async function abandonSaved() {
   const run = state.save.run; if (!run) return;
   const keep = Math.floor(run.build.gold * 0.5);
   const n = (run.build.loot || []).length;
-  const ok = await confirmBox({ id: 'abandon', title: 'ABANDON RUN?', text: `Stop ${run.B}, stage ${run.index + 1}. You keep half your gold ($${keep})${n ? ` and the ${n} item${n === 1 ? '' : 's'} you found` : ''}.`, ok: 'ABANDON', danger: true });
+  const ok = await confirmBox({ id: 'abandon', title: 'ABANDON RUN?', text: `Stop ${run.B}. You keep half your gold ($${keep})${n ? ` and the ${n} item${n === 1 ? '' : 's'} you found` : ''}.`, ok: 'ABANDON', danger: true });
   if (!ok || !state.save.run) return;
   const s = state.save;
   s.currency.gold += keep; s.records.totalGold += keep; s.records.totalRuns++; s.records.totalKills += run.build.kills;
@@ -259,22 +259,19 @@ function layoutScene() {
 function startRun({ resume = false, bounty = null } = {}) {
   document.getElementById('results')?.remove();
   closeHub();
-  for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new', 'hub', 'codex', 'calendar', 'event-track', 'streak-info', 'trophies']) document.getElementById(id)?.remove();
+  for (const id of ['settings', 'savedata', 'howto', 'credits', 'whats-new', 'hub', 'codex', 'calendar', 'streak-info']) document.getElementById(id)?.remove();
   state.inRun = true; state.paused = false;
   document.body.classList.add('in-run');
   const s = state.save;
   const firstRun = !s.tutorial.firstRunDone;
   const snapshot = resume && s.run && s.run.v >= 1 && s.run.v <= SNAPSHOT_VERSION ? s.run : null;
   const B = clampStop(bounty);
-  const ev = LO.eventMods();
   state.run = new Bounty({
     settings: s.settings, firstRun, bounty: B, replay: B < s.progress.bounty || (B === STOP_COUNT && s.progress.won), snapshot,
     gear: s.gear.equipped, lootBoost: s.records.totalRuns < DROPS.firstRuns,
-    meta: Eco.metaStats(s).concat(ev.luck ? [{ k: 'luck', v: ev.luck }] : []), headStart: Eco.headStart(s), event: ev,
+    meta: Eco.metaStats(s), headStart: Eco.headStart(s),
     hooks: {
       onEnd,
-      nuggets: () => state.save.currency.nuggets,
-      spendNuggets: (n) => { const c = state.save.currency; if (c.nuggets < n) return false; c.nuggets -= n; persist(); return true; },
       saveSnapshot: (snap) => { state.save.run = snap; persist(); },
       music: (name) => playMusic(name),
       loading: (o, work) => showLoading(o, work),
@@ -295,7 +292,6 @@ function onEnd(sum) {
   rec.totalRuns++;
   rec.totalKills += sum.kills;
   rec.mostKills = Math.max(rec.mostKills, sum.kills);
-  rec.bestStage = Math.max(rec.bestStage, sum.outcome === 'win' ? sum.stages : sum.stage - 1);
   rec.totalGold += sum.goldBanked;
   if (sum.outcome === 'win') {
     rec.bountiesWon++;
@@ -306,18 +302,16 @@ function onEnd(sum) {
   }
   sum.unlocked = sum.outcome === 'win' && !sum.replay && sum.bounty < STOP_COUNT ? sum.bounty + 1 : null;
   s.currency.gold += sum.goldBanked;
-  s.currency.nuggets += sum.nuggets || 0;
-  const rank = Eco.addRankXp(s, runRankXp(sum));
   const bank = Gear.bankRun(s, sum.gear, sum.loot);
-  const live = sum.outcome === 'quit' && sum.stagesCleared === 0 && sum.kills === 0 ? null : LO.onRunEnd(s, sum);
+  const live = sum.outcome === 'quit' && sum.kills === 0 ? null : LO.onRunEnd(s, sum);
   s.tutorial.firstRunDone = true;
   s.run = null;
   persist();
-  state.lastResults = { ...sum, bank, rank, live };
+  state.lastResults = { ...sum, bank, live };
   updateBadge(s);
   playMusic(sum.outcome === 'win' ? 'saloon' : 'title');
   if (live) setTimeout(() => streakCelebrate(s, live.streak.milestones), 1400);
-  openResults(sum, { gold: s.currency.gold, nuggets: s.currency.nuggets, newBestKills, fastestBoss, bank, rank, live, save: s }, {
+  openResults(sum, { gold: s.currency.gold, newBestKills, fastestBoss, bank, live, save: s }, {
     onAgain: () => {
       if (flushAfterRun()) return;
       if (sum.outcome === 'win') { showLoading({ kind: 'menu' }, () => { toTitle(); openHub('map', { at: sum.bounty, unlocked: sum.unlocked }); }); return; }

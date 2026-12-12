@@ -6,49 +6,44 @@ import { icon } from './icons.js';
 import { sfx } from '../engine/audio.js';
 
 export const TIPS = {
-  // hub tabs
+  // hub
   'hub-map': { icon: 'badge', title: 'THE MAP', lines: [
     'Tap a stop to ride there, then RIDE OUT. Beat it to unlock the next one.',
-    'Six areas, five bounties each, then the area boss. Enemies and loot get stronger the higher you go.',
-    'Beaten stops can be ridden again for loot. Town (at the bottom) has your gear, upgrades, crates and the shop.'] },
-  'hub-town': { icon: 'mug', title: 'DUSTY GULCH', lines: [
-    'Walk up to a spot: the trunk is your GEAR, the bar is the Saloon TILL, cards are CRATES,',
-    'the trader is the SHOP and the wanted board has UPGRADES.',
-    'Out the doors to get back to the map.'] },
-  'hub-quests': { icon: 'scroll', title: 'QUESTS', lines: [
-    'Daily and weekly quests, the weekly event, the daily login calendar, trophies and the Codex.'] },
-  'hub-till': { icon: 'mug', title: 'SALOON TILL', lines: [
-    'The Saloon earns gold while you are away. COLLECT it here.'] },
-  'hub-gear': { icon: 'bag', title: 'GEAR', lines: [
-    'Loot you find in runs lands in your saddlebag.',
-    'Tap an item to compare it with what you wear, then EQUIP or SCRAP it for gold.',
+    'Six areas: two bounties each, then the area boss. Enemies and loot get stronger the higher you go.',
+    'Beaten stops can be ridden again for loot. Tap the town at the bottom to visit Dusty Gulch.'] },
+  'hub-town': { icon: 'sheriff', title: 'DUSTY GULCH', lines: [
+    'Walk into a building: the GOLD MINE earns gold, the GEAR SHOP is where you wear and scrap gear,',
+    'the CASINO deals blackjack and the SHERIFF sells permanent upgrades.',
+    'Walk off the right edge of the street to get back to the map.'] },
+  'hub-rewards': { icon: 'scroll', title: 'REWARDS', lines: [
+    'Claim your daily login reward and finish 3 daily quests for gold.',
+    'Days 3 and 7 of the calendar also give a Streak Freeze.'] },
+  'hub-mine': { icon: 'pick', title: 'GOLD MINE', lines: [
+    'The mine digs gold all the time, even while you are away. COLLECT it here.',
+    'It digs faster the further you get on the map. Hire a Foreman and buy Ore Carts to dig more and store more.'] },
+  'hub-gearshop': { icon: 'bag', title: 'GEAR SHOP', lines: [
+    'Loot you find in runs ends up here. Tap an item to compare it, then EQUIP it.',
+    'Drag gear onto the trash can to scrap it for gold, or tap the trash can to pick many at once.',
     'Favorite your best pieces so you never scrap them by accident.'] },
-  'hub-upgrades': { icon: 'star', title: 'UPGRADES', lines: [
+  'hub-casino': { icon: 'cards', title: 'CASINO', lines: [
+    'Blackjack: get closer to 21 than the dealer without going over. The dealer stands on 17.',
+    'A win pays 2x your bet, a blackjack pays 2.5x. The table limit grows as you ride further.'] },
+  'hub-sheriff': { icon: 'star', title: "SHERIFF'S OFFICE", lines: [
     'Spend gold on permanent upgrades. They count in every run.',
-    'Beat Hollow Jack and you can Ride Into Legend: start the map over for 10 Legend stars and permanent boosts.'] },
-  'hub-crates': { icon: 'crate', title: 'CRATES', lines: [
-    'Dusty Crates cost gold. Wanted Crates cost nuggets and roll rarer gear.',
-    'Wanted Crates give an Epic or better at least every 10 pulls.'] },
-  'hub-pass': { icon: 'ticket', title: 'TRAIL PASS', lines: [
-    'Runs and quests earn Pass XP. Every tier has a free reward.',
-    'Unlock Premium with nuggets for a second, better reward on every tier.'] },
-  'hub-shop': { icon: 'gift', title: 'SHOP', lines: [
-    'A free gift every few hours, plus a limited offer that changes every 6 hours.',
-    'Streak Freezes live here too: they save your streak if you miss a day.'] },
+    'Beat Hollow Jack and you can Ride Into Legend: start over for 10 Legend stars and permanent boosts.'] },
   // in a run
   levelup: { icon: 'star', title: 'LEVEL UP!', lines: [
     'Pick 1 of 3 perks. They stack up for the rest of this bounty.',
     'Rarer cards are stronger. Check the label at the top of each card.'] },
+  waves: { icon: 'badge', title: 'WAVES', lines: [
+    'Each bounty is 5 waves. The counter shows how many are left in this wave.',
+    'Clear all 5 waves to win early, or just stay alive until the clock hits 0:00.'] },
   elite: { icon: 'coins', title: 'ELITE!', lines: [
     'Elites glow, hit harder and take more shots.',
     'Take them down: they always drop a pile of gold and a shot at gear.'] },
-  golden: { icon: 'nugget', title: 'GOLDEN BANDIT!', lines: [
+  golden: { icon: 'coins', title: 'GOLDEN BANDIT!', lines: [
     'He runs, he does not fight. Catch him before he escapes.',
-    'He drops nuggets and guaranteed gear.'] },
-  saloon: { icon: 'mug', title: 'THE SALOON', lines: [
-    'Walk up to things to shop with the gold from this run:',
-    'BAR heals you · CARDS for a mystery prize · TRADER sells perks · SADDLEBAG swaps in gear you found.',
-    'Walk out the doors when you are ready to ride on.'] },
+    'He drops a pile of gold and guaranteed gear.'] },
 };
 
 let ctx = { getSave: () => null, persist: () => {} };

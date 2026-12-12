@@ -61,10 +61,8 @@ export function parseSaveFile(text) {
 
 export function previewOf(data, exportedAt = null) {
   return {
-    rank: data.profile?.rank ?? 1,
-    bestBounty: data.records?.bestBounty ?? 0,
+    stop: data.progress?.bounty ?? 1,
     gold: data.currency?.gold ?? 0,
-    nuggets: data.currency?.nuggets ?? 0,
     runs: data.records?.totalRuns ?? 0,
     exportedAt,
   };

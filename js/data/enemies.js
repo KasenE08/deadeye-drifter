@@ -58,7 +58,9 @@ export const ENEMIES = {
 };
 
 export const ELITE = { hp: 3, dmg: 1.4, xp: 5, coins: [8, 12], speed: 1.05 };
-export const GOLDEN = { chance: 0.01, coins: [28, 40] }; // per spawn group
+export const GOLDEN = { chance: 0.012, coins: [28, 40] }; // per spawn group
+/** Gold per coin before the stop's gold scale: only elites, the Golden Bandit and bosses drop gold. */
+export const GOLD_COIN = { elite: 3, golden: 4, boss: 4 };
 
 /* Bosses (Bounty 1 values; scaled by bounty). */
 export const BOSSES = {

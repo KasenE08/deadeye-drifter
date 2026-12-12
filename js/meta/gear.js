@@ -35,7 +35,6 @@ export function toggleFav(s, id) {
   it.fav = !it.fav;
   return it.fav;
 }
-const keep = (it, rarity) => it.fav || it.uniq || it.rarity >= rarity;
 
 /** Scrap one bag item for gold. Returns the gold earned (0 = nothing scrapped; favorites are refused). */
 export function scrap(s, id) {
@@ -46,20 +45,16 @@ export function scrap(s, id) {
   return g;
 }
 
-/** Scrap every bag item below `rarity` (Uniques and favorites are always kept). Returns {n, gold}. */
-export function scrapBelow(s, rarity) {
+/** Scrap several bag items at once (favorites are skipped). Returns {n, gold}. */
+export function scrapMany(s, ids) {
+  const want = new Set(ids);
   let n = 0, gold = 0;
   s.gear.bag = s.gear.bag.filter((it) => {
-    if (keep(it, rarity)) return true;
+    if (!want.has(it.id) || it.fav) return true;
     n++; gold += scrapValue(it);
     return false;
   });
   s.currency.gold += gold;
-  return { n, gold };
-}
-export function scrapBelowPreview(s, rarity) {
-  let n = 0, gold = 0;
-  for (const it of s.gear.bag) if (!keep(it, rarity)) { n++; gold += scrapValue(it); }
   return { n, gold };
 }
 

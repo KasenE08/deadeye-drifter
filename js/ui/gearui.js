@@ -1,5 +1,5 @@
 // Gear UI building blocks: item icons/tiles, the item detail + compare card,
-// the cowboy preview, the Saloon saddlebag and the results loot reveal.
+// the cowboy preview and the results loot reveal.
 import { el } from './dom.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
@@ -84,32 +84,6 @@ function fmtDiff(r) {
   if (r.k === 'hp' || r.k === 'pierce') return (r.diff > 0 ? '+' : '') + Math.round(r.diff);
   if (r.k === 'luck') return (r.diff > 0 ? '+' : '') + Math.round(r.diff * 10) / 10;
   return (r.diff > 0 ? '+' : '') + Math.round(r.diff * 100) + '%';
-}
-
-/* ---------------- Saloon saddlebag ---------------- */
-/** Swap gear found this run. `shop.equip(i)` does the work; onChange re-renders the saloon. */
-export function openSaddlebag(shop, onChange) {
-  document.getElementById('saddlebag')?.remove();
-  let sel = 0;
-  const node = el('div', { class: 'overlay', id: 'saddlebag' });
-  const close = () => { node.remove(); onChange(); };
-  const render = () => {
-    const s = shop.state(), loot = s.loot;
-    if (sel >= loot.length) sel = loot.length - 1;
-    const it = loot[sel];
-    node.replaceChildren(el('div', { class: 'px-panel bag-panel' }, [
-      el('div', { class: 'sal-head' }, [el('div', { class: 'px-title' }, 'SADDLEBAG'), el('div', { class: 'muted' }, 'Gear found this run. Swap it in before the boss.'),
-        el('button', { class: 'px-btn small-btn', id: 'bag-close', onClick: () => { sfx('back'); close(); } }, 'DONE')]),
-      el('div', { class: 'bag-body' }, [
-        el('div', { class: 'bag-grid' }, loot.length ? loot.map((x, i) => tile(x, { id: 'bag-' + i, selected: i === sel, onClick: () => { sfx('click'); sel = i; render(); } }))
-          : [el('div', { class: 'muted' }, 'Nothing found yet. Elites and the boss always drop gear.')]),
-        it ? detail(it, s.gear[it.slot], { actions: [el('button', { class: 'px-btn primary', id: 'bag-equip', onClick: () => { const r = shop.equip(sel); sfx(r.ok ? 'equip' : 'deny'); render(); } }, 'EQUIP')] }) : el('div'),
-      ]),
-    ]));
-  };
-  render();
-  document.body.appendChild(node);
-  return { node, close };
 }
 
 /* ---------------- results: loot reveal ---------------- */

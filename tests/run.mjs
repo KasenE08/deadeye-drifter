@@ -54,7 +54,7 @@ function watch(page, label) {
 }
 
 // Returning player (first run already done). Only seeds an empty storage.
-const SEED = `if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 2, tutorial: { firstRunDone: true } }));`;
+const SEED = `if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 9, tutorial: { firstRunDone: true } }));`;
 
 /** Screenshot after UI fade-ins finish. */
 async function snap(page, opts) { await page.waitForTimeout(250); return page.screenshot(opts); }
@@ -130,12 +130,12 @@ async function main() {
     });
     ok(JSON.stringify(r.cmp) === JSON.stringify([1, 0, 1, 1, -1]), 'compareVersions', JSON.stringify(r.cmp));
     ok(JSON.stringify(r.notes) === '["0.1.2","0.1.1"]', 'notesSince returns only newer entries');
-    ok(r.mig.schema === 8 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
+    ok(r.mig.schema === 9 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
     ok(r.joyMig.joyMode === 'fixed' && r.joyMig.sfx === 0.4, 'schema 3: existing saves switch to the fixed stick, keep other settings');
     ok(r.newer === 'threw', 'migrate rejects newer schema');
-    ok(r.p4mig.gun === 'revolver' && r.p4mig.rar === 0 && r.p4mig.bag === 0 && r.p4mig.cap === 30 && r.p4mig.codex === 0 && r.p4mig.gold === 12 && r.p4mig.bounty === 1, 'schema 5: adds gear (Common Revolver equipped, empty 30-slot bag) + Codex; schema 8 restarts the map at stop 1', JSON.stringify(r.p4mig));
-    ok(r.badGear.gun === 'revolver' && r.badGear.hat === null && r.badGear.bag === 1 && r.badGear.ids && r.badGear.codex === 'object', 'broken gear in a save gets repaired, not crashed on', JSON.stringify(r.badGear));
-    ok(r.p3mig.bounty === 1 && r.p3mig.run === null && r.p3mig.gold === 9, 'schema 4: adds Bounty Level 1, clears stale run slot, keeps gold', JSON.stringify(r.p3mig));
+    ok(r.p4mig.gun === 'revolver' && r.p4mig.rar === 0 && r.p4mig.bag === 0 && r.p4mig.cap === 30 && r.p4mig.codex === 0 && r.p4mig.gold === 0 && r.p4mig.bounty === 1, 'old saves: Common Revolver equipped, empty 30-slot bag, Codex; schema 9 resets gold and the map', JSON.stringify(r.p4mig));
+    ok(r.badGear.gun === 'revolver' && r.badGear.hat === null && r.badGear.bag === 0 && r.badGear.ids && r.badGear.codex === 'object', 'broken gear in a save gets repaired, not crashed on', JSON.stringify(r.badGear));
+    ok(r.p3mig.bounty === 1 && r.p3mig.run === null && r.p3mig.gold === 0, 'old saves: back to stop 1, stale run slot cleared, schema 9 resets gold', JSON.stringify(r.p3mig));
     ok(r.garbage === 'threw', 'migrate rejects non-object');
     ok(r.backups === 3 && r.backupNewest, 'rolling backups capped at 3, newest first', String(r.backups));
     ok(r.fallback, 'corrupt save falls back to backup');
@@ -244,22 +244,17 @@ async function main() {
     ok(r1.title === 'RUN ABANDONED', 'quit shows RUN ABANDONED', r1.title);
     ok(r1.save.currency.gold === Math.floor(goldBefore * 0.5), 'quit banks 50% gold', `${goldBefore} -> ${r1.save.currency.gold}`);
     ok(r1.save.records.totalRuns === 1 && r1.save.tutorial.firstRunDone && r1.save.run === null, 'run recorded, first run done, resume slot cleared');
-    // ride again -> new bounty on the trail -> stage clear -> stage 2
+    // ride again -> new bounty on the trail -> 5 waves
     await page.click('#res-again');
     await page.waitForTimeout(300);
     ok(await page.evaluate(() => window.__dd.state.inRun && window.__dd.bounty.firstRun === false && window.__dd.bounty.mode === 'trail'), 'RIDE AGAIN starts a new bounty on the trail map');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '13b-trail.png') });
-    ok(await page.evaluate(() => window.__dd.save.run && window.__dd.save.run.index === 0 && window.__dd.save.run.B === 1), 'resume snapshot saved at stage start');
+    ok(await page.evaluate(() => window.__dd.save.run && window.__dd.save.run.index === 0 && window.__dd.save.run.B === 1), 'resume snapshot saved at fight start');
+    ok(await page.evaluate(() => window.__dd.bounty.stages.length === 1 && window.__dd.bounty.stages[0].kind === 'fight' && window.__dd.bounty.stages[0].time === 90 && window.__dd.bounty.stages[0].waves.map((w) => w.kills).join() === '8,10,12,14,16'),
+      'stop 1: one 90s fight, 5 waves of 8/10/12/14/16 kills');
     await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
-    ok(true, 'trail rides into stage 1 on its own');
+    ok(true, 'trail rides into the fight on its own');
     await page.evaluate(() => window.__dd.cheat({ god: true }));
-    await page.waitForTimeout(4000);
-    const g2 = await page.evaluate(() => window.__dd.run.b.gold);
-    await page.evaluate(() => window.__dd.cheat({ time: 0.3 }));
-    await page.waitForTimeout(700);
-    const clr = await page.evaluate(() => window.__dd.debug());
-    ok(clr.phase === 'clear' && clr.enemies === 0, 'timer hits 0 -> STAGE CLEAR, enemies cleared');
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '14-stage-clear.png') });
     const pickThrough = async (until, ms = 9000) => {
       const t0 = Date.now();
       while (Date.now() - t0 < ms) {
@@ -269,27 +264,32 @@ async function main() {
       }
       return false;
     };
-    ok(await pickThrough(() => window.__dd.bounty.mode === 'trail' && window.__dd.bounty.index === 1), 'clear -> trail to stage 2');
-    ok(await page.evaluate((g) => window.__dd.bounty.build.gold >= g && window.__dd.save.run.index === 1, g2), 'gold + build carry to the next stage; snapshot moves on');
-    // jump to the last fight and win the bounty
-    ok(await page.evaluate(() => window.__dd.bounty.stages.map((x) => x.kind).join() === 'fight,fight,saloon,fight'), 'stop 1: fight, fight, saloon, fight');
-    await page.evaluate(() => window.__dd.cheat({ stage: 3 }));
-    await page.waitForFunction(() => window.__dd.run && window.__dd.bounty.index === 3, null, { timeout: 5000 });
-    ok(await page.evaluate(() => /STAGE 4\/4/.test(window.__dd.run.o.hudLabel || `STOP ${window.__dd.run.lvl} · STAGE ${window.__dd.run.o.index + 1}/${window.__dd.run.stageCount}`)), 'HUD: STOP 1 · STAGE 4/4');
-    await page.evaluate(() => { window.__dd.cheat({ god: true }); window.__dd.cheat({ time: 0.3 }); });
-    ok(await pickThrough(() => !!document.getElementById('results'), 8000), 'results after the last fight');
+    await page.waitForTimeout(1500);
+    const w1 = await page.evaluate(() => { const r = window.__dd.run, d0 = { wave: r.wave, left: r.waveLeft }; for (let i = 0; i < 8; i++) r.waveKill(); return { d0, wave: r.wave, left: r.waveLeft, banner: r.banner && r.banner.text, hud: r.hudLabel ? r.hudLabel() : null }; });
+    ok(w1.d0.wave === 0 && w1.d0.left === 8 && w1.wave === 1 && w1.left === 10 && w1.banner === 'WAVE 2', '8 kills clear wave 1 -> WAVE 2 (10 to go)', JSON.stringify(w1));
+    await page.waitForTimeout(600);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '14-wave-2.png') });
+    const g2 = await page.evaluate(() => window.__dd.run.b.gold);
+    await page.evaluate(() => { const r = window.__dd.run; for (let i = 0; i < 10 + 12 + 14 + 15; i++) r.waveKill(); });
+    const w5 = await page.evaluate(() => ({ wave: window.__dd.run.wave, left: window.__dd.run.waveLeft, phase: window.__dd.debug().phase }));
+    ok(w5.wave === 4 && w5.left === 1 && w5.phase === 'play', 'last wave: one kill to go', JSON.stringify(w5));
+    await page.evaluate(() => window.__dd.run.waveKill());
+    await page.waitForTimeout(300);
+    const clr = await page.evaluate(() => ({ ...window.__dd.debug(), won: window.__dd.run.wonEarly, banner: window.__dd.run.banner && window.__dd.run.banner.text }));
+    ok(clr.phase === 'clear' && clr.won && clr.banner === 'ALL WAVES DOWN!', 'clearing wave 5 wins early: ALL WAVES DOWN!', JSON.stringify({ p: clr.phase, w: clr.won, b: clr.banner }));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '14b-all-waves.png') });
+    ok(await pickThrough(() => !!document.getElementById('results'), 9000), 'results after the fight');
     await page.waitForTimeout(1200);
-    const r2 = await page.evaluate(() => ({ title: document.querySelector('#results .px-title').textContent, gold: window.__dd.save.currency.gold, shown: document.getElementById('res-gold').textContent, last: window.__dd.last, save: window.__dd.save }));
+    const r2 = await page.evaluate(() => ({ title: document.querySelector('#results .px-title').textContent, gold: window.__dd.save.currency.gold, shown: document.getElementById('res-gold').textContent, wave: document.getElementById('res-wave').textContent, last: window.__dd.last, save: window.__dd.save }));
     ok(r2.title === 'BOUNTY COMPLETE!', 'results: BOUNTY COMPLETE!');
-    ok(r2.last.reward === 70 && r2.last.goldBanked === r2.last.gold + 70, 'win banks 100% + the bounty reward', JSON.stringify({ g: r2.last.gold, b: r2.last.goldBanked }));
-    const rankGold = r2.last.rank.rankUps.reduce((a, x) => a + x.gold, 0);
-    ok(r2.gold === r1.save.currency.gold + r2.last.goldBanked + rankGold, 'bank total updated (+ rank-up gold)', `${r1.save.currency.gold} + ${r2.last.goldBanked} + ${rankGold} = ${r2.gold}`);
-    ok(r2.last.rank.gained > 0 && r2.save.currency.nuggets === r2.last.nuggets + r2.last.rank.rankUps.reduce((a, x) => a + x.nuggets, 0), 'win: Sheriff Rank XP (+ nuggets from any rank up)', JSON.stringify({ n: r2.last.nuggets, rank: r2.save.profile, nug: r2.save.currency.nuggets }));
-    ok(await page.evaluate(() => !!document.querySelector('#results .rank-row') && /STOP 2 UNLOCKED/.test(document.getElementById('res-near').textContent)), 'results: Sheriff Rank bar + STOP 2 UNLOCKED');
+    ok(r2.last.gold >= g2 && r2.last.reward === 140 && r2.last.goldBanked === r2.last.gold + 140, 'win banks 100% + the stop reward ($140)', JSON.stringify({ g: r2.last.gold, b: r2.last.goldBanked, rw: r2.last.reward }));
+    ok(r2.gold === r1.save.currency.gold + r2.last.goldBanked, 'bank total updated', `${r1.save.currency.gold} + ${r2.last.goldBanked} = ${r2.gold}`);
+    ok(/ALL 5/.test(r2.wave) && r2.last.wonEarly, 'results: wave reached ALL 5', r2.wave);
+    ok(r2.save.currency.nuggets === undefined && r2.save.profile === undefined && r2.last.rank === undefined, 'no nuggets, no rank');
+    ok(await page.evaluate(() => /STOP 2 UNLOCKED/.test(document.getElementById('res-near').textContent)), 'results: STOP 2 UNLOCKED');
     ok(r2.shown === '$' + r2.last.goldBanked, 'gold count-up lands on banked value', r2.shown);
     ok(r2.save.progress.bounty === 2 && r2.save.records.bountiesWon === 1 && r2.save.records.bestBounty === 1 && r2.save.run === null, 'stop 2 unlocks after the win', JSON.stringify(r2.save.progress));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '15-results-win.png') });
-    // death -> Second Wind (10 nuggets) -> death again (20, can't afford) -> GUNNED DOWN
     ok(await page.evaluate(() => document.getElementById('res-again').textContent === 'NEXT STOP' && document.getElementById('res-menu').textContent === 'TOWN'), 'win: NEXT STOP + TOWN buttons');
     await page.click('#res-again');
     await page.waitForFunction(() => window.__dd.hub && window.__dd.hub.card === 2, null, { timeout: 12000 });
@@ -298,33 +298,19 @@ async function main() {
     await page.click('#btn-ride');
     await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
     ok(await page.evaluate(() => window.__dd.bounty.B === 2 && window.__dd.bounty.biome === 'desert' && !window.__dd.bounty.replay), 'stop 2: still Sundown Desert');
+    ok(await page.evaluate(() => window.__dd.bounty.stages[0].waves.map((w) => w.kills).join() === '10,12,14,16,18' && window.__dd.bounty.stages[0].tiers.length === 3), 'bounty 2 of an area: bigger waves, all three enemy tiers');
     await page.waitForTimeout(1500);
-    await page.evaluate(() => { window.__dd.save.currency.nuggets = 30; window.__dd.cheat({ kill: true }); });
+    // death: no revive, straight to GUNNED DOWN, half the gold
+    const dg = await page.evaluate(() => { window.__dd.run.b.gold = 101; return window.__dd.save.currency.gold; });
+    await page.evaluate(() => window.__dd.cheat({ kill: true }));
     await page.waitForTimeout(800);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '16-death.png') });
-    await page.waitForSelector('#revive', { timeout: 5000 });
-    const rv = await page.evaluate(() => ({ txt: document.getElementById('revive').textContent, paused: window.__dd.debug().phase }));
-    ok(/SECOND WIND/.test(rv.txt) && /REVIVE · 10/.test(rv.txt) && /LEFT ON THE CLOCK|FROM CLEARING|LEVEL UP/.test(rv.txt), 'Second Wind prompt (10 nuggets) with near-miss info', rv.txt.slice(0, 120));
-    const nug0 = await page.evaluate(() => window.__dd.save.currency.nuggets);
-    await page.waitForTimeout(1200);
-    const cnt = await page.textContent('#revive-count');
-    ok(Number(cnt) <= 4 && Number(cnt) >= 2, '5-second countdown ticks', cnt);
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '16b-revive.png') });
-    await page.click('#revive-yes'); await page.waitForTimeout(300);
-    const rv2 = await page.evaluate(() => window.__dd.debug());
-    ok(rv2.phase === 'play' && rv2.hp === Math.round(rv2.maxHp * 0.5) && rv2.revives === 1, 'revive: back up with half HP', JSON.stringify({ p: rv2.phase, hp: rv2.hp }));
-    ok(await page.evaluate((n) => window.__dd.save.currency.nuggets === n - 10, nug0), 'revive spends 10 nuggets');
-    await page.waitForTimeout(500);
-    await page.evaluate(() => { window.__dd.save.currency.nuggets = 5; });
-    await page.evaluate(() => window.__dd.cheat({ kill: true }));
-    await page.waitForSelector('#revive', { timeout: 8000 });
-    const rv3 = await page.evaluate(() => ({ txt: document.getElementById('revive-yes').textContent, dis: document.getElementById('revive-yes').disabled }));
-    ok(rv3.txt.includes('REVIVE · 20') && rv3.dis, "second revive costs 20 (doubles); disabled when you can't afford it", JSON.stringify(rv3));
-    await page.click('#revive-no');
     await page.waitForSelector('#results', { timeout: 8000 });
-    const r3 = await page.evaluate(() => ({ title: document.querySelector('#results .px-title').textContent, near: document.querySelector('.nearmiss').textContent, runs: window.__dd.save.records.totalRuns }));
+    ok(!(await page.$('#revive')), 'no Second Wind any more');
+    const r3 = await page.evaluate(() => ({ title: document.querySelector('#results .px-title').textContent, near: document.querySelector('.nearmiss').textContent, runs: window.__dd.save.records.totalRuns, gold: window.__dd.save.currency.gold, last: window.__dd.last }));
     ok(r3.title === 'GUNNED DOWN', 'death -> GUNNED DOWN');
-    ok(/LEFT ON THE CLOCK|FROM CLEARING|LEVEL UP/.test(r3.near), 'near-miss line shown', r3.near);
+    ok(r3.gold === dg + 50 && r3.last.goldBanked === 50, 'death keeps half the gold picked up', `${dg} -> ${r3.gold}`);
+    ok(/LEFT ON THE CLOCK|FROM SURVIVING|WAVE 1 OF 5|LEVEL UP/.test(r3.near), 'near-miss line shown', r3.near);
     ok(r3.runs === 3, 'records count 3 runs', String(r3.runs));
     await page.waitForTimeout(1000);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '17-results-death.png') });
@@ -340,22 +326,20 @@ async function main() {
     // reload: returning player lands on the title, not a run
     await page.reload(); await page.waitForTimeout(800);
     ok(!(await page.evaluate(() => window.__dd.state.inRun)), 'returning player boots to the title');
-    // close the app mid-run -> CONTINUE restarts that stage with the build from its start
+    // close the app mid-run -> CONTINUE restarts the fight with the build from its start
     await page.click('#btn-play'); await page.click('#btn-ride');
     await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
-    await page.evaluate(() => window.__dd.cheat({ stage: 1 }));
-    await page.waitForFunction(() => window.__dd.run && window.__dd.bounty.index === 1, null, { timeout: 5000 });
     const snapGold = await page.evaluate(() => window.__dd.save.run.build.gold);
     await page.evaluate(() => { window.__dd.run.b.gold += 500; });
     await page.reload(); await page.waitForTimeout(800);
     const play0 = await page.evaluate(() => document.getElementById('btn-play').textContent);
     await page.click('#btn-play'); await page.waitForTimeout(300);
     const cont = await page.evaluate(() => ({ play: document.getElementById('btn-ride').textContent, info: document.getElementById('run-info').textContent, inRun: window.__dd.state.inRun }));
-    ok(!cont.inRun && play0 === 'CONTINUE' && cont.play === 'CONTINUE' && /STOP 2 .*STAGE 2/.test(cont.info), 'closed mid-run: title + map card offer CONTINUE (stop + stage)', JSON.stringify(cont));
+    ok(!cont.inRun && play0 === 'CONTINUE' && cont.play === 'CONTINUE' && /STOP 2/.test(cont.info), 'closed mid-run: title + map card offer CONTINUE', JSON.stringify(cont));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '18b-hub-continue.png') });
     await page.click('#btn-ride'); await page.waitForTimeout(400);
     const res = await page.evaluate(() => ({ mode: window.__dd.bounty.mode, idx: window.__dd.bounty.index, B: window.__dd.bounty.B, gold: window.__dd.bounty.build.gold, resumed: window.__dd.bounty.resumed }));
-    ok(res.resumed && res.mode === 'trail' && res.idx === 1 && res.B === 2 && res.gold === snapGold, 'CONTINUE restarts the stage with the saved build (mid-stage gold not kept)', JSON.stringify(res));
+    ok(res.resumed && res.mode === 'trail' && res.idx === 0 && res.B === 2 && res.gold === snapGold, 'CONTINUE restarts the fight with the saved build (mid-fight gold not kept)', JSON.stringify(res));
     await page.evaluate(() => window.__dd.bounty.quit());
     await page.waitForSelector('#results'); await page.click('#res-menu'); await page.waitForTimeout(300);
     // abandon a saved run from the hub
@@ -466,7 +450,7 @@ async function main() {
     await page.goBack(); await page.waitForTimeout(600);
 
     // ---- save data: export -> import round trip ----
-    await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 321; s.currency.nuggets = 7; s.profile.rank = 4; s.records.bestBounty = 6; window.__dd.Save.save(s); });
+    await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 321; s.progress.bounty = 6; s.records.totalRuns = 4; window.__dd.Save.save(s); });
     await page.tap('#btn-save'); await page.waitForSelector('#savedata');
     ok(/321/.test(await page.textContent('#savedata')), 'save data shows current summary');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '06-save-data.png') });
@@ -475,7 +459,7 @@ async function main() {
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     ok(fname === `deadeye-save-${today}.json`, 'export file named deadeye-save-YYYY-MM-DD.json (local date)', fname);
     const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 8 && exp.exportedAt, 'export contains the save + metadata');
+    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 9 && exp.exportedAt, 'export contains the save + metadata');
     // change state, then import the exported file
     await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 5; window.__dd.Save.save(s); });
     const tmpf = path.join(os.tmpdir(), 'dd-import-' + Date.now() + '.json');
@@ -483,7 +467,7 @@ async function main() {
     await page.setInputFiles('#import-file', tmpf);
     await page.waitForSelector('#import-confirm');
     const pv = await page.textContent('#import-confirm');
-    ok(/Sheriff Rank\s*4/.test(pv) && /Best bounty\s*6/.test(pv) && /Gold\s*321/.test(pv) && /nuggets\s*7/i.test(pv) && /Exported/.test(pv), 'import preview: rank, best bounty, gold, nuggets, export date', pv.replace(/\s+/g, ' ').slice(0, 160));
+    ok(/Furthest stop\s*6/.test(pv) && /Gold\s*321/.test(pv) && /Runs played\s*4/.test(pv) && /Exported/.test(pv), 'import preview: furthest stop, gold, runs, export date', pv.replace(/\s+/g, ' ').slice(0, 160));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '07-import-preview.png') });
     await page.click('#import-confirm-no');
     ok((await page.evaluate(() => window.__dd.save.currency.gold)) === 5, 'cancel import changes nothing');
@@ -530,11 +514,11 @@ async function main() {
     await page.setInputFiles('#import-file', tmpf2); await page.waitForSelector('#import-confirm'); await page.click('#import-confirm-yes'); await page.waitForTimeout(200);
     fs.rmSync(tmpf2);
     const rt = await page.evaluate((exp) => {
-      const s = window.__dd.save, keys = ['currency', 'profile', 'records', 'progress', 'gear', 'codex', 'upgrades', 'legend', 'tutorial', 'streak', 'pass', 'quests', 'achievements'];
+      const s = window.__dd.save, keys = ['currency', 'records', 'progress', 'gear', 'codex', 'upgrades', 'legend', 'mine', 'casino', 'tutorial', 'streak', 'login', 'quests'];
       const diff = keys.filter((k) => JSON.stringify(s[k]) !== JSON.stringify(exp.data[k]));
-      return { diff, gold: s.currency.gold, rank: s.profile.rank, best: s.records.bestBounty, stored: JSON.parse(localStorage.getItem('deadeye.save')).currency.gold };
+      return { diff, gold: s.currency.gold, stop: s.progress.bounty, stored: JSON.parse(localStorage.getItem('deadeye.save')).currency.gold };
     }, exp);
-    ok(rt.diff.length === 0 && rt.gold === 321 && rt.rank === 4 && rt.best === 6 && rt.stored === 321, 'export -> reset -> import round trip restores the whole save', JSON.stringify(rt));
+    ok(rt.diff.length === 0 && rt.gold === 321 && rt.stop === 6 && rt.stored === 321, 'export -> reset -> import round trip restores the whole save', JSON.stringify(rt));
     await page.click('#savedata-back');
     ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
     await ctx.close();
@@ -554,7 +538,6 @@ async function main() {
       const E = await import('/js/data/enemies.js');
       const { rng } = await import('/js/engine/fx.js');
       const { Stage, newBuild } = await import('/js/run/stage.js');
-      const { Shop } = await import('/js/run/bounty.js');
       const M = await import('/js/engine/music.js');
       const o = {};
       // perks + rarity
@@ -582,39 +565,33 @@ async function main() {
       // bounty structure, scaling, rotation
       const MAP = await import('/js/data/map.js'); const F = await import('/js/data/foes.js'); const BAL = await import('/js/data/balance.js');
       const kinds = (n) => MAP.stagesFor(n).map((x) => x.kind).join(',');
-      o.kinds = { b1: kinds(1), b5: kinds(5), boss: kinds(6), n: MAP.STOP_COUNT };
-      o.times = [...new Set([1, 5, 6, 36].flatMap((n) => MAP.stagesFor(n).filter((x) => x.time).map((x) => x.time)))].join(',');
-      o.elite2 = !!MAP.stagesFor(5)[3].eliteEvery && ![1, 2, 3, 4].some((n) => MAP.stagesFor(n).some((x) => x.eliteEvery));
-      o.tiers = [1, 2, 3, 6].map((n) => MAP.stagesFor(n)[0].tiers.join('+')).join(' | ');
+      o.kinds = { b1: kinds(1), b2: kinds(2), boss: kinds(3), n: MAP.STOP_COUNT };
+      o.times = [...new Set([1, 2, 4, 17].flatMap((n) => MAP.stagesFor(n).map((x) => x.time)))].join(',');
+      o.waves = [1, 2, 17].map((n) => MAP.stagesFor(n)[0].waves.map((w) => w.kills).join('/')).join(' | ');
+      { const w = MAP.stagesFor(1)[0].waves; o.wavesRamp = w.every((x, i) => !i || (x.alive > w[i - 1].alive && x.interval < w[i - 1].interval && x.speed > w[i - 1].speed)); }
+      o.elites = [1, 2, 16, 17].map((n) => MAP.stagesFor(n)[0].eliteChance);
+      o.eliteWave = [1, 2, 4, 5].map((n) => MAP.stagesFor(n)[0].eliteWave);
+      o.tiers = [1, 2, 4, 5].map((n) => MAP.stagesFor(n)[0].tiers.join('+')).join(' | ');
+      o.boss = MAP.stagesFor(3)[0]; o.boss = { perks: o.boss.perks, adds: o.boss.adds.tiers.join('+'), n: MAP.stagesFor(3).length };
       o.s1 = F.levelScale(1);
       let mono = true; for (let n = 1; n < 36; n++) if (!(F.levelScale(n + 1).hp > F.levelScale(n).hp)) mono = false;
       o.mono = mono;
-      o.reward = [MAP.stopReward(1), MAP.stopReward(5), MAP.stopReward(6), MAP.stopNuggets(5), MAP.stopNuggets(6)];
-      o.biomes = [1, 6, 7, 13, 19, 25, 31, 36].map((n) => F.stopInfo(n).area.id).join(',');
-      o.bosses = [1, 2, 3, 4, 5, 6].map((k) => F.stopInfo(k * 6)).map((x) => x.boss && x.area.boss).join(',');
+      o.levels = Array.from({ length: 18 }, (_, i) => F.stopLevel(i + 1)).join(',');
+      o.reward = [1, 2, 3, 18].map((n) => MAP.stopReward(n));
+      o.biomes = [1, 3, 4, 7, 10, 13, 16, 18].map((n) => F.stopInfo(n).area.id).join(',');
+      o.bosses = [1, 2, 3, 4, 5, 6].map((k) => F.stopInfo(k * 3)).map((x) => x.boss && x.area.boss).join(',');
       { const L = await import('/js/data/loot.js'); const share = (theme) => { const r = rng(11); let n = 0; for (let i = 0; i < 3000; i++) { const it = L.makeItem(r, { slot: 'gun', ilvl: 10, theme, unique: false }); if (MAP.AREA_LOOT.mine.gun.includes(it.base)) n++; } return n / 3000; };
         o.theme = { mine: share('mine'), none: share(undefined), ilvl: L.makeItem(rng(2), { ilvl: 17, theme: 'mine' }).ilvl }; }
-      // shop
-      const fakeB = { build: { ...newBuild(), gold: 200, hp: 40 }, r: rng(1), scale: { gold: 1 }, left: false, leaveSaloon() { this.left = true; } };
-      const shop = new Shop(fakeB);
-      const g0 = fakeB.build.gold;
-      o.heal = shop.buy('heal'); o.afterHeal = { hp: fakeB.build.hp, gold: fakeB.build.gold, g0, price: shop.price.heal };
-      o.healAgain = shop.buy('heal').ok;
-      const p0 = shop.perks[0], gp = fakeB.build.gold;
-      o.perkBuy = shop.buy('perk', 0).ok && fakeB.build.perks.some((x) => x.id === p0.id) && fakeB.build.gold === gp - p0.price;
-      o.perkTwice = shop.buy('perk', 0).ok;
-      const rp = shop.state().rerollPrice; shop.buy('reroll'); o.rerollDoubles = shop.state().rerollPrice === rp * 2;
-      fakeB.build.gold = 1; o.poor = shop.buy('full'); o.poorGold = fakeB.build.gold;
-      const outcomes = new Set();
-      for (let i = 0; i < 200; i++) { const fb = { build: { ...newBuild(), gold: 1e6, perks: [] }, r: rng(100 + i), scale: { gold: 1 }, leaveSaloon() {} }; const sh = new Shop(fb); const res = sh.buy('bag'); if (res.ok) outcomes.add(res.got); }
-      o.bag = [...outcomes].sort().join(',');
-      shop.leave(); o.left = fakeB.left;
       // a stage: elites, golden bandit, enemy types
       const mk = (B, idx, boss) => { const info = F.stopInfo(B), st = MAP.stagesFor(B); const s = new Stage({ bounty: B, lvl: B, area: info.area, stages: st.length, index: idx, def: st[idx], build: newBuild(), settings: window.__dd.save.settings, seed: 7, biome: info.area.ground, boss }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; return s; };
       const run = (s, sec) => { for (let i = 0; i < sec * 60 && !s.ended; i++) { s.update(1 / 60); s.pendingLevels = 0; } };
-      const s2 = mk(5, 3);
-      run(s2, 24);
-      o.midElite = s2.enemies.items.slice(0, s2.enemies.n).some((e) => e.elite) || s2.b.elites > 0;
+      const s2 = mk(5, 0);
+      run(s2, 3);
+      o.noEliteYet = !s2.eliteDone;
+      s2.wave = s2.def.eliteWave; run(s2, 1);
+      o.midElite = s2.eliteDone && (s2.enemies.items.slice(0, s2.enemies.n).some((e) => e.elite) || s2.b.elites > 0);
+      { s2.enemies.clear(); const nf = s2.spawnFoe(s2.area.normal, s2.p.x + 40, s2.p.y, {}); const pk = s2.pickups.n; s2.damageEnemy(nf, 1e6, false, 1, 0, 0);
+        o.normalCoins = s2.pickups.items.slice(pk, s2.pickups.n).filter((k) => k.kind === 'coin').length; }
       const el = s2.spawnFoe('bandit', s2.p.x + 60, s2.p.y, { elite: true });
       o.eliteHp = el.maxHp / BAL.foeHp('normal', 5);
       const pk0 = s2.pickups.n; s2.damageEnemy(el, 1e6, false, 1, 0, 0);
@@ -630,11 +607,11 @@ async function main() {
       const gb2 = s2.spawn('golden', 1); const pk2 = s2.pickups.n; s2.damageEnemy(gb2, 1e6, false, 1, 0, 0);
       o.jackpot = s2.pickups.n - pk2 >= E.GOLDEN.coins[0] && s2.b.goldens === 1;
       // each enemy type attacks: bullets, dynamite, dives
-      const s3 = mk(3, 3);
+      const s3 = mk(4, 0);
       run(s3, 1.5);
       s3.enemies.clear();
       for (const t of ['bandit', 'bandit', 'dan', 'dan', 'vulture', 'vulture']) { const e = s3.spawn(t, Math.random() * 6.28); e.x = s3.p.x + (Math.random() - 0.5) * 200; e.y = s3.p.y + (Math.random() - 0.5) * 120; e.spawnT = 1; if (t === 'vulture') e.hp = e.maxHp = 1e6; } // vultures must live long enough to dive
-      s3.spawnT = 99; s3.def = { ...s3.def, interval: [99, 99], eliteEvery: 0 };
+      s3.spawnT = 99; s3.def = { ...s3.def, eliteChance: 0, eliteWave: null }; s3.waves = s3.waves.map((w) => ({ ...w, interval: 99 }));
       let eb = 0, hz = 0, dive = false, aim = false, hits = 0; const hp0 = s3.hurtPlayer.bind(s3); s3.hurtPlayer = (...a) => { hits++; hp0(...a); };
       s3.cheatGod = false; s3.b.hp = 1e9; s3.p.inv = 0;
       for (let i = 0; i < 60 * 8; i++) { s3.p.rollT = 0; s3.update(1 / 60); s3.b.hp = 1e9; eb = Math.max(eb, s3.ebullets.n); hz = Math.max(hz, s3.hazards.n); for (let k = 0; k < s3.enemies.n; k++) { const e = s3.enemies.items[k]; if (e.st === 'dive') dive = true; if (e.st === 'aim') aim = true; } }
@@ -652,21 +629,19 @@ async function main() {
     ok(r.distinct === 3 && !r.maxedOffered, 'level-up offers 3 different perks, never a maxed one');
     ok(r.thick.hp === 58 && r.thick.max === 118 && r.whiskey, 'max-HP perks add HP; whiskey heals fully', JSON.stringify(r.thick));
     ok(r.texts, 'every perk has card text');
-    ok(r.kinds.n === 36 && r.kinds.b1 === 'fight,fight,saloon,fight' && r.kinds.b5 === 'fight,fight,saloon,fight' && r.kinds.boss === 'fight,saloon,boss', '36 stops: bounty = fight, fight, saloon, fight; boss stop = fight, saloon, boss', JSON.stringify(r.kinds));
-    ok(r.times === '45' && r.elite2, 'every fight is 45s; elites only in bounty 5\'s last fight', r.times);
-    ok(r.tiers === 'normal | normal+quick | normal+quick+slow | normal+quick+slow', 'enemy tiers: bounty 1 normal, 2 adds quick, 3+ all three', r.tiers);
+    ok(r.kinds.n === 18 && r.kinds.b1 === 'fight' && r.kinds.b2 === 'fight' && r.kinds.boss === 'boss', '18 stops: a bounty is one fight; a boss stop is the boss only', JSON.stringify(r.kinds));
+    ok(r.times === '90' && r.waves === '8/10/12/14/16 | 10/12/14/16/18 | 10/12/14/16/18' && r.wavesRamp, 'every fight is 90s in 5 waves; waves get bigger, faster, denser', r.times + ' ' + r.waves);
+    ok(r.elites.every((x) => x > 0) && r.elites[2] > r.elites[0] && r.eliteWave.every((w) => w >= 1 && w <= 3), 'elites can show up in any bounty (more often later) + one announced elite mid-fight', JSON.stringify([r.elites, r.eliteWave]));
+    ok(r.tiers === 'normal+quick | normal+quick+slow | normal+quick | normal+quick+slow', 'enemy tiers: bounty 1 normal + quick, bounty 2 all three', r.tiers);
+    ok(r.boss.n === 1 && r.boss.perks === 3 && r.boss.adds === 'normal+quick', 'boss stop: 3 free perks, a trickle of adds', JSON.stringify(r.boss));
     ok(r.s1.hp === 1 && r.s1.dmg === 1 && r.mono, 'level scaling: stop 1 base, keeps rising');
-    ok(r.reward.join() === '70,190,440,0,7', 'stop reward grows; boss stops pay double + nuggets', r.reward.join(','));
-    ok(r.biomes === 'desert,desert,canyon,creek,mine,bayou,badlands,badlands', '6 areas of 6 stops', r.biomes);
+    ok(r.levels === '1,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36', 'enemy levels: 1, 4, 6 ... 36 (Hollow Jack as tough as before)', r.levels);
+    ok(r.reward.join() === '140,260,850,3850', 'stop reward grows; boss stops pay 2.5x', r.reward.join(','));
+    ok(r.biomes === 'desert,desert,canyon,creek,mine,bayou,badlands,badlands', '6 areas of 3 stops', r.biomes);
     ok(r.bosses === 'bart,kate,undertaker,ironhorse,mossback,jack', 'a boss closes each area', r.bosses);
     ok(r.theme.mine > r.theme.none * 1.5 && r.theme.ilvl === 17, 'loot is themed to the area (its bases 3x as likely) and drops at the stop level', JSON.stringify(r.theme));
-    ok(r.heal.ok && r.afterHeal.hp === 70 && r.afterHeal.gold === r.afterHeal.g0 - r.afterHeal.price && !r.healAgain, 'saloon: heal 30% for gold, once', JSON.stringify(r.afterHeal));
-    ok(r.perkBuy && !r.perkTwice, 'saloon: buy a perk card (once)');
-    ok(r.rerollDoubles, 'saloon: reroll price doubles');
-    ok(!r.poor.ok && r.poorGold === 1, "saloon: can't buy what you can't afford");
-    ok(r.bag === 'dud,gold,perk,whiskey', 'mystery bag: gold / perk / whiskey / dud', r.bag);
-    ok(r.left, 'RIDE ON leaves the saloon');
-    ok(r.midElite, "bounty 5's last fight sends elites");
+    ok(r.noEliteYet && r.midElite, 'the announced elite arrives at its wave', JSON.stringify([r.noEliteYet, r.midElite]));
+    ok(r.normalCoins === 0, 'normal enemies drop no gold', String(r.normalCoins));
     ok(r.eliteHp >= 2.9 && r.eliteHp <= 3.1, 'elites have 3x HP', String(r.eliteHp));
     ok(r.eliteLoot >= 8, 'elites always drop a pile of gold', String(r.eliteLoot));
     ok(r.goldenFlees, 'Golden Bandit runs away');
@@ -739,8 +714,8 @@ async function main() {
       o.unequip = G.unequip(fs, 'hat') && fs.gear.equipped.hat === null && fs.gear.bag.length === 2 && !G.unequip(fs, 'gun');
       const g0 = fs.currency.gold; o.scrapOne = G.scrap(fs, 'starter') === 4 && fs.currency.gold === g0 + 4 && !fs.gear.bag.some((x) => x.id === 'starter');
       fs.gear.bag = [L.makeItem(rng(7), { rarity: 0 }), L.makeItem(rng(8), { rarity: 1 }), L.makeItem(rng(9), { rarity: 2 }), U('peacemaker')];
-      const pv = G.scrapBelow.length && G.scrapBelowPreview(fs, 2), sb = G.scrapBelow(fs, 2);
-      o.scrapBelow = { n: sb.n, pv: pv.n, left: fs.gear.bag.map((x) => x.uniq || x.rarity).join(','), gold: sb.gold === pv.gold };
+      { const ids = fs.gear.bag.slice(0, 2).map((x) => x.id), want = fs.gear.bag.slice(0, 2).reduce((a, x) => a + L.scrapValue(x), 0), g1 = fs.currency.gold, sm = G.scrapMany(fs, ids);
+        o.scrapMany = { n: sm.n, left: fs.gear.bag.map((x) => x.uniq || x.rarity).join(','), gold: sm.gold === want && fs.currency.gold === g1 + want, gone: G.scrapBelow === undefined }; }
       // bank a run: loot in, codex, overflow auto-scraps the worst (never a Unique)
       fs.gear.bag = []; for (let i = 0; i < 29; i++) fs.gear.bag.push(L.makeItem(rng(30 + i), { rarity: 1 + (i % 3) }));
       const loot = [L.makeItem(rng(90), { rarity: 0 }), U('thunderbird'), L.makeItem(rng(91), { rarity: 4, unique: false })];
@@ -755,7 +730,7 @@ async function main() {
         f.gear.bag.push(c0, c1);
         const on = G.toggleFav(f, c0.id);
         const single = G.scrap(f, c0.id) === 0 && f.gear.bag.includes(c0);
-        const all = G.scrapBelow(f, 3).n === 1 && f.gear.bag.length === 1 && f.gear.bag[0] === c0;
+        const all = G.scrapMany(f, [c0.id, c1.id]).n === 1 && f.gear.bag.length === 1 && f.gear.bag[0] === c0;
         for (let i = 0; i < 29; i++) f.gear.bag.push(L.makeItem(rng(300 + i), { rarity: 2, unique: false }));
         G.bankRun(f, null, [L.makeItem(rng(400), { rarity: 3, unique: false })]);
         const over = f.gear.bag.includes(c0) && f.gear.bag.length === 30;
@@ -764,7 +739,8 @@ async function main() {
         const kept = G.sanitizeGear(JSON.parse(JSON.stringify({ ...f.gear, bag: [{ ...f.gear.bag[0], fav: true }] }))).bag[0].fav === true;
         o.fav = { on, single, all, over, eqFav, off, kept }; }
       // ---- in a stage ----
-      const mk = (B, idx, gear, extra = {}) => { const s = new Stage({ bounty: B, index: idx, def: E.STAGES[idx], build: newBuild(gear), settings: window.__dd.save.settings, seed: 7, biome: E.biomeFor(B), ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; s.spawnT = 99; s.def = { ...s.def, interval: [99, 99], eliteEvery: 0, eliteAt: 0 }; s.enemies.clear(); return s; };
+      const MAPx = await import('/js/data/map.js'), Fx = await import('/js/data/foes.js');
+      const mk = (B, idx, gear, extra = {}) => { const info = Fx.stopInfo(B), d0 = MAPx.stagesFor(B)[0], def = { ...d0, eliteChance: 0, eliteWave: null, waves: d0.waves && d0.waves.map((w) => ({ ...w, interval: 99 })), adds: d0.adds && { ...d0.adds, interval: 99 } }; const s = new Stage({ bounty: B, lvl: info.lvl, area: info.area, index: 0, def, build: newBuild(gear), settings: window.__dd.save.settings, seed: 7, biome: info.area.ground, boss: info.boss ? info.area.boss : undefined, ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; s.spawnT = 99; s.enemies.clear(); return s; };
       const run = (s, sec) => { for (let i = 0; i < sec * 60 && !s.ended; i++) { s.update(1 / 60); s.pendingLevels = 0; } };
       const tanks = (s, n, d = 50) => { const out = []; for (let i = 0; i < n; i++) { const e = s.spawn('snake', 0); e.x = s.p.x + d + i * 14; e.y = s.p.y + (i % 2 ? 10 : -10); e.spawnT = 1; e.hp = e.maxHp = 1e6; out.push(e); } return out; };
       o.starterGear = (() => { const s = mk(1, 0, L.emptyGear()); return s.S.damage === 10 && s.S.gun === 'revolver'; })();
@@ -790,11 +766,11 @@ async function main() {
       // Ghost Duster: dodge
       { const s = mk(1, 0, gearWith(U('ghost'))); s.cheatGod = false; s.S.dodge = 1; const h0 = s.b.hp; s.hurtPlayer(20, 0, 0); o.dodge = s.b.hp === h0; s.S.dodge = 0; s.p.inv = 0; s.hurtPlayer(20, 0, 0); o.dodgeOff = s.b.hp < h0; }
       // ---- drops ----
-      { const s = mk(2, 1, L.emptyGear()); const e = s.spawn('snake', 0, { elite: true }); e.announced = true; s.damageEnemy(e, 1e9, false, 1, 0, 0); o.eliteDrop = s.drops.map((d) => d.it.rarity); o.ilvl = s.drops[0] && s.drops[0].it.ilvl; }
-      { const s = mk(1, 1, L.emptyGear()); const g = s.spawn('golden', 0); s.damageEnemy(g, 1e9, false, 1, 0, 0); o.goldenDrop = s.drops.map((d) => d.it.rarity); }
+      { const s = mk(2, 0, L.emptyGear()); const e = s.spawn('snake', 0, { elite: true }); e.announced = true; s.damageEnemy(e, 1e9, false, 1, 0, 0); o.eliteDrop = s.drops.map((d) => d.it.rarity); o.ilvl = s.drops[0] && s.drops[0].it.ilvl; }
+      { const s = mk(1, 0, L.emptyGear()); const g = s.spawn('golden', 0); s.damageEnemy(g, 1e9, false, 1, 0, 0); o.goldenDrop = s.drops.map((d) => d.it.rarity); }
       // in-run luck counts half for gear: stage drops at luck 8 roll like makeItem at luck 4
-      { const s = mk(1, 1, L.emptyGear()); s.S.luck = 8; const N = 4000, rare = (f) => { let n = 0; for (let i = 0; i < N; i++) if (f() >= 2) n++; return n / N; }; const st = rare(() => { s.dropItem(0, 0); return s.drops.pop().it.rarity; }); const l4 = rare(() => L.makeItem(Math.random, { luck: 4 }).rarity), l8 = rare(() => L.makeItem(Math.random, { luck: 8 }).rarity); o.gearLuck = { st, l4, l8, half: L.DROPS.luck, floors: [L.DROPS.bossFloor, L.DROPS.goldenFloor, L.DROPS.eliteFloor].join() }; }
-      for (const [B, key] of [[6, 'bossDrop']]) { const s = mk(B, 4, L.emptyGear(), { boss: 'bart' }); s.boss.hp = 1; s.damageEnemy(s.boss, 10, false, 1, 0, 0); o[key] = s.drops.map((d) => d.it.rarity); }
+      { const s = mk(1, 0, L.emptyGear()); s.S.luck = 8; const N = 4000, rare = (f) => { let n = 0; for (let i = 0; i < N; i++) if (f() >= 2) n++; return n / N; }; const st = rare(() => { s.dropItem(0, 0); return s.drops.pop().it.rarity; }); const l4 = rare(() => L.makeItem(Math.random, { luck: 4 }).rarity), l8 = rare(() => L.makeItem(Math.random, { luck: 8 }).rarity); o.gearLuck = { st, l4, l8, half: L.DROPS.luck, floors: [L.DROPS.bossFloor, L.DROPS.goldenFloor, L.DROPS.eliteFloor].join() }; }
+      for (const [B, key] of [[3, 'bossDrop']]) { const s = mk(B, 0, L.emptyGear()); s.boss.hp = 1; s.damageEnemy(s.boss, 10, false, 1, 0, 0); o[key] = s.drops.map((d) => d.it.rarity); }
       const normalRate = (boost) => { const s = mk(1, 0, L.emptyGear(), { lootBoost: boost }); let n = 0; for (let i = 0; i < 3000; i++) { const e = s.spawn('snake', 0); s.damageEnemy(e, 1e9, false, 1, 0, 0); n += s.drops.length; s.drops.length = 0; s.enemies.clear(); s.pickups.clear(); s.parts && s.parts.clear && s.parts.clear(); } return n; };
       o.normal = [normalRate(false), normalRate(true)];
       // pick up: walk over it, it goes in the run's loot
@@ -821,7 +797,7 @@ async function main() {
     ok(r.equip.hat && r.equip.gun === 'rifle' && r.equip.bag === 'starter', 'equip swaps the old piece into the bag', JSON.stringify(r.equip));
     ok(r.unequip, 'unequip hat (gun can only be swapped)');
     ok(r.scrapOne, 'scrap one item for gold');
-    ok(r.scrapBelow.n === 2 && r.scrapBelow.pv === 2 && r.scrapBelow.left === '2,peacemaker' && r.scrapBelow.gold, 'scrap all below Rare keeps Rare+ and Uniques', JSON.stringify(r.scrapBelow));
+    ok(r.scrapMany.n === 2 && r.scrapMany.left === '2,peacemaker' && r.scrapMany.gold && r.scrapMany.gone, 'scrap a hand-picked set (scrap-below-rarity is gone)', JSON.stringify(r.scrapMany));
     ok(r.bank.added === 3 && r.bank.len === 30 && r.bank.over === 2 && r.bank.gold && r.bank.kept, 'bank a run: full bag auto-scraps the worst, never a Unique', JSON.stringify(r.bank));
     ok(r.bank.nu === 'thunderbird' && r.bank.codex >= 1 && r.bank2 && r.bank.gun === 'rifle', 'new Unique goes in the Codex once; end-of-run gear stays on', JSON.stringify(r.bank));
     ok(r.bank.newN >= 1 && r.seen, 'new-item dots clear when seen');
@@ -835,7 +811,7 @@ async function main() {
     ok(r.venom.trail > 3 && r.venom.hurt, 'Rattler Boots: venom trail hurts enemies', JSON.stringify(r.venom));
     ok(r.spurs[0] === 0 && r.spurs[1] > 0 && r.spursGold >= 1.75, 'Golden Spurs: +75% gold, coins fly to you', JSON.stringify(r.spurs) + ' ' + r.spursGold);
     ok(r.dodge && r.dodgeOff, 'Ghost Duster: dodge cancels the hit');
-    ok(r.eliteDrop.length === 1 && r.eliteDrop[0] >= 0 && r.ilvl === 2, 'announced elite: guaranteed drop (any rarity) at item level = bounty', JSON.stringify(r.eliteDrop));
+    ok(r.eliteDrop.length === 1 && r.eliteDrop[0] >= 0 && r.ilvl === 4, 'announced elite: guaranteed drop (any rarity) at the stop level', JSON.stringify(r.eliteDrop));
     ok(r.goldenDrop.length === 1 && r.goldenDrop[0] >= 1, 'Golden Bandit: Uncommon+ item', JSON.stringify(r.goldenDrop));
     ok(r.bossDrop.length === 1 && r.bossDrop[0] >= 1, 'boss: an Uncommon+ drop', JSON.stringify(r.bossDrop));
     ok(Math.abs(r.gearLuck.st - r.gearLuck.l4) < Math.abs(r.gearLuck.st - r.gearLuck.l8) && r.gearLuck.half === 0.5 && r.gearLuck.floors === '1,1,0', 'gear drops: luck counts half; floors boss/golden Uncommon+, elite any', JSON.stringify(r.gearLuck));
@@ -855,10 +831,11 @@ async function main() {
     await page.click('#btn-play'); await page.waitForTimeout(300);
     const h = await page.evaluate(() => ({ hub: !!document.getElementById('hub'), mode: window.__dd.hub.mode, card: window.__dd.hub.card, bar: [...document.querySelectorAll('.wm-bar button')].map((t) => t.id).join(','), ride: document.getElementById('btn-ride').textContent, scene: document.body.classList.contains('in-scene') }));
     ok(h.hub && h.mode === 'map' && h.scene && h.card === 1 && h.ride === 'RIDE OUT', 'PLAY opens the map on stop 1 (RIDE OUT)', JSON.stringify(h));
-    ok(h.bar === 'wm-town,wm-quests,wm-pass', 'map bar: Town, Quests, Pass', h.bar);
+    ok(h.bar === 'wm-rewards', 'map bar: REWARDS only (no TOWN / PASS buttons)', h.bar);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '40-hub-map.png') });
-    await page.click('#wm-quests'); await page.waitForSelector('#hub-panel');
-    ok((await page.textContent('#hub-codex')) === 'CODEX 0/10', 'Quests panel: Codex starts at 0/10');
+    await page.click('#wm-rewards'); await page.waitForSelector('#hub-panel');
+    const rwp = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, cal: !!document.getElementById('cal-claim'), q: document.querySelectorAll('#quests .q-row').length, codex: !!document.getElementById('hub-codex') }));
+    ok(rwp.title === 'REWARDS' && rwp.cal && rwp.q === 4 && !rwp.codex, 'REWARDS: daily rewards + daily quests, nothing else', JSON.stringify(rwp));
     await page.click('#panel-close'); await page.waitForTimeout(150);
     // put gear in the bag
     const ids = await page.evaluate(() => {
@@ -868,10 +845,11 @@ async function main() {
       const junk = window.__dd.give({ rarity: 0, unique: false }, 3).map((x) => x.id);
       return { hat: hat.id, gun: gun.id, dm: dm.id, junk };
     });
-    const dotTown = await page.evaluate(() => !!document.querySelector('#wm-town .tab-dot'));
+    const dotTown = await page.evaluate(() => !!window.__dd.hub.map.st.townDot);
     await page.evaluate(() => window.__dd.openPanel('gear')); await page.waitForTimeout(200);
+    ok(await page.evaluate(() => window.__dd.hub.mode === 'town' && window.__dd.hub.town.place === 'gearshop' && document.getElementById('panel-title').textContent === 'GEAR SHOP'), 'gear opens inside the Gear Shop');
     const g1 = await page.evaluate((dt) => ({ count: document.getElementById('bag-count').textContent, eqGun: !!document.querySelector('#eq-gun .item-icon'), dot: dt, fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }), dotTown);
-    ok(g1.count === 'SADDLEBAG 6/30' && g1.eqGun && g1.dot, 'Gear panel: paper doll + saddlebag (new-item dot on TOWN)', JSON.stringify(g1));
+    ok(g1.count === 'SADDLEBAG 6/30' && g1.eqGun && g1.dot, 'Gear Shop: paper doll + saddlebag (new-item dot on the town stop)', JSON.stringify(g1));
     ok(g1.fit, 'Gear panel fits the phone screen without scrolling');
     await page.click('#bag-' + ids.hat); await page.waitForTimeout(150);
     const d1 = await page.evaluate(() => ({ name: document.querySelector('.det-name').textContent, up: document.querySelectorAll('.cmp-row.up').length, down: document.querySelectorAll('.cmp-row.down').length }));
@@ -890,16 +868,38 @@ async function main() {
     const fv = await page.evaluate((id) => ({ star: !!document.querySelector('#bag-' + id + ' .fav-star'), first: document.querySelector('#bag-cells .item-tile').id === 'bag-' + id, scrapOff: document.getElementById('gear-scrap').disabled, saved: window.__dd.save.gear.bag.find((x) => x.id === id).fav }), ids.junk[0]);
     ok(fv.star && fv.first && fv.scrapOff && fv.saved, 'favorite: star on the tile, sorts first, scrap button off', JSON.stringify(fv));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '42b-gear-favorite.png') });
+    // multi-select scrap: trash can -> pick -> SCRAP (favorites can't be picked)
     const gold0 = await page.evaluate(() => window.__dd.save.currency.gold);
-    await page.click('#scrap-below-1'); await page.click('#scrapall-confirm-yes'); await page.waitForTimeout(200);
-    const sc = await page.evaluate(() => ({ bag: window.__dd.save.gear.bag.map((x) => x.id), gold: window.__dd.save.currency.gold }));
-    ok(sc.bag.length === 1 && sc.bag[0] === ids.junk[0] && sc.gold === gold0 + 12, 'scrap all below Uncommon (with confirm) skips the favorite', JSON.stringify(sc));
-    // codex
-    await page.click('#panel-close'); await page.click('#wm-quests'); await page.click('#hub-codex'); await page.waitForTimeout(200);
+    await page.click('#bag-trash'); await page.waitForTimeout(100);
+    for (const id of ['starter', ids.junk[1], ids.junk[2], ids.junk[0]]) { await page.click('#bag-' + id); await page.waitForTimeout(80); }
+    const ms = await page.evaluate(() => ({ picked: [...document.querySelectorAll('#bag-cells .item-tile.scrap-pick')].map((t) => t.id), xs: document.querySelectorAll('#bag-cells .scrap-pick .scrap-x').length, count: document.getElementById('scrap-count').textContent, on: document.getElementById('bag-trash').classList.contains('on') }));
+    ok(ms.picked.length === 3 && ms.xs === 3 && /3 PICKED/.test(ms.count) && ms.on && !ms.picked.includes('bag-' + ids.junk[0]), 'trash can: multi-select with a red tint + X (favorite stays out)', JSON.stringify(ms));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '42c-scrap-select.png') });
+    await page.click('#scrap-go'); await page.click('#scrapall-confirm-yes'); await page.waitForTimeout(200);
+    const sc = await page.evaluate(() => ({ bag: window.__dd.save.gear.bag.map((x) => x.id), gold: window.__dd.save.currency.gold, mode: !!document.getElementById('scrap-go') }));
+    ok(sc.bag.length === 1 && sc.bag[0] === ids.junk[0] && sc.gold === gold0 + 12 && !sc.mode, 'SCRAP (with confirm) scraps the picked gear for gold', JSON.stringify(sc));
+    await page.click('#bag-trash'); await page.click('#scrap-cancel'); await page.waitForTimeout(100);
+    ok(!(await page.$('#scrap-go')), 'X leaves pick mode');
+    // drag a tile onto the trash can (touch: hold, then drag)
+    const dj = (await page.evaluate(() => window.__dd.give({ rarity: 1, unique: false })[0].id)); await page.waitForTimeout(150);
+    const gold1 = await page.evaluate(() => window.__dd.save.currency.gold);
+    const tb = await (await page.$('#bag-' + dj)).boundingBox(), tr = await (await page.$('#bag-trash')).boundingBox();
+    const sx = tb.x + tb.width / 2, sy = tb.y + tb.height / 2, ex = tr.x + tr.width / 2, ey = tr.y + tr.height / 2;
+    const ptr = (type, x, y, onTile) => page.evaluate(([type, x, y, sel]) => (sel ? document.querySelector(sel) : window).dispatchEvent(new PointerEvent('pointer' + type, { pointerId: 21, clientX: x, clientY: y, pointerType: 'touch', bubbles: true, cancelable: true })), [type, x, y, onTile ? '#bag-' + dj : null]);
+    await ptr('down', sx, sy, true); await page.waitForTimeout(350);
+    for (let k = 1; k <= 8; k++) { await ptr('move', sx + (ex - sx) * k / 8, sy + (ey - sy) * k / 8); await page.waitForTimeout(25); }
+    const hot = await page.evaluate(() => ({ ghost: !!document.querySelector('.drag-ghost'), hot: document.getElementById('bag-trash').classList.contains('hot') }));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '42d-drag-to-trash.png') });
+    await ptr('up', ex, ey); await page.waitForTimeout(250);
+    const dr = await page.evaluate((id) => ({ gone: !window.__dd.save.gear.bag.some((x) => x.id === id), gold: window.__dd.save.currency.gold, ghost: !!document.querySelector('.drag-ghost') }), dj);
+    ok(hot.ghost && hot.hot && dr.gone && dr.gold > gold1 && !dr.ghost, 'drag gear onto the trash can to scrap it', JSON.stringify({ hot, dr }));
+    // codex (title screen / debug)
+    await page.click('#panel-close'); await page.evaluate(() => window.__dd.openCodex()); await page.waitForTimeout(200);
     const cx = await page.evaluate(() => ({ found: [...document.querySelectorAll('.codex-card.found')].map((c) => c.id).join(','), n: document.querySelectorAll('.codex-card').length, hidden: document.querySelector('#codex-ghost .cx-name').textContent }));
     ok(cx.n === 10 && cx.found === 'codex-deadmans' && cx.hidden === '???', 'Codex: found Uniques shown, the rest are silhouettes', JSON.stringify(cx));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '43-codex.png') });
-    await page.click('#codex-back'); await page.click('#panel-close'); await page.waitForTimeout(150);
+    await page.click('#codex-back'); await page.waitForTimeout(150);
+    await page.evaluate(() => window.__dd.showStop(1)); await page.waitForTimeout(200);
     // ride out with the gear on
     await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 5000 });
     const rg = await page.evaluate(() => ({ gun: window.__dd.bounty.build.gear.gun.base, pellets: window.__dd.run.S.pellets, hat: window.__dd.bounty.build.gear.hat.base, cow: window.__dd.run.cowboyArt && window.__dd.run.cowboyArt().key }));
@@ -911,32 +911,21 @@ async function main() {
     await page.waitForTimeout(2600);
     const lt = await page.evaluate(() => { window.__dd.run.collectAllDrops(); return window.__dd.debug().loot; });
     ok(lt === 2, 'drops go in the run saddlebag', String(lt));
-    // saloon: saddlebag swap
-    await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForSelector('#saloon', { timeout: 6000 });
-    await page.click('#sal-bag'); await page.waitForSelector('#saddlebag');
-    const sb = await page.evaluate(() => ({ tiles: document.querySelectorAll('#saddlebag .item-tile').length, boots: window.__dd.bounty.build.loot.findIndex((x) => x.slot === 'boots' && x.rarity === 3) }));
-    ok(sb.tiles === 2, 'Saloon: SADDLEBAG shows this run\'s finds', JSON.stringify(sb));
-    await page.click('#bag-' + sb.boots); await page.click('#bag-equip'); await page.waitForTimeout(150);
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '45-saddlebag.png') });
-    const sw = await page.evaluate(() => ({ boots: window.__dd.bounty.build.gear.boots && window.__dd.bounty.build.gear.boots.rarity, loot: window.__dd.bounty.build.loot.length }));
-    ok(sw.boots === 3 && sw.loot === 1, 'Saloon: equip from the saddlebag mid-run', JSON.stringify(sw));
-    await page.click('#bag-close'); await page.evaluate(() => window.__dd.saloonGo('door')); await page.click('#sal-ride'); await page.waitForTimeout(400);
     // Dead Man's Hand: first death is free and silent
-    await page.evaluate(() => window.__dd.cheat({ stage: 3 })); await page.waitForTimeout(400);
-    await page.evaluate(() => window.__dd.cheat({ skip: true })); await page.waitForTimeout(1200);
+    const bag0 = await page.evaluate(() => window.__dd.save.gear.bag.length);
     await page.evaluate(() => window.__dd.cheat({ kill: true }));
     await page.waitForFunction(() => window.__dd.bounty.deadmansUsed || document.getElementById('revive'), null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(300);
     const dm = await page.evaluate(() => ({ revive: !!document.getElementById('revive'), used: window.__dd.bounty.deadmansUsed, phase: window.__dd.debug().phase, hp: window.__dd.run.b.hp }));
     ok(!dm.revive && dm.used && dm.phase === 'play' && dm.hp > 0, "Dead Man's Hand: cheat death once", JSON.stringify(dm));
-    await page.evaluate(() => window.__dd.cheat({ kill: true })); await page.waitForSelector('#revive', { timeout: 6000 });
-    ok(true, "second death: normal revive offer");
-    await page.click('#revive-no'); await page.waitForSelector('#results', { timeout: 8000 });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => window.__dd.cheat({ kill: true })); await page.waitForSelector('#results', { timeout: 8000 });
+    ok(!(await page.$('#revive')), 'second death: straight to results (no revive)');
     await page.waitForTimeout(400);
     const rs = await page.evaluate(() => ({ slots: document.querySelectorAll('#res-loot .loot-slot').length, hidden: document.querySelectorAll('#res-loot .loot-slot.hidden').length }));
     await page.waitForTimeout(2500);
-    const rs2 = await page.evaluate(() => ({ shown: document.querySelectorAll('#res-loot .loot-slot.shown').length, bag: window.__dd.save.gear.bag.length, boots: window.__dd.save.gear.equipped.boots && window.__dd.save.gear.equipped.boots.rarity }));
-    ok(rs.slots === 1 && rs2.shown === 1, 'results: loot revealed one by one', JSON.stringify([rs, rs2]));
-    ok(rs2.bag === 2 && rs2.boots === 3, 'death keeps the loot; swapped gear stays on', JSON.stringify(rs2));
+    const rs2 = await page.evaluate(() => ({ shown: document.querySelectorAll('#res-loot .loot-slot.shown').length, bag: window.__dd.save.gear.bag.length }));
+    ok(rs.slots === 2 && rs2.shown === 2, 'results: loot revealed one by one', JSON.stringify([rs, rs2]));
+    ok(rs2.bag === bag0 + 2, 'death keeps the loot', JSON.stringify({ bag0, ...rs2 }));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '46-results-loot.png') });
     // snapshot v1 (Phase 3 save closed mid-run) still resumes
     await page.click('#res-menu'); await page.waitForTimeout(300);
@@ -969,12 +958,12 @@ async function main() {
       const { Bounty } = await import('/js/run/bounty.js');
       const o = {};
       const T = Date.UTC(2026, 11, 10, 23, 30); // 30 min before midnight UTC
-      const fresh = (extra = {}) => { const s = S.migrate({ schema: 5, ...extra }); s.saloon.last = T; if (extra.progress) s.progress = { ...s.progress, ...extra.progress }; return s; };
+      const fresh = (extra = {}) => { const s = S.migrate({ schema: 9, ...extra }); s.mine.last = T; if (extra.progress) s.progress = { ...s.progress, ...extra.progress }; return s; };
       // ---- upgrades ----
       const g = D.UPGRADE_BY_ID.grit;
       o.expo = [0, 1, 5, 10].every((l) => Math.abs(D.upgradeCost(g, l + 1) / D.upgradeCost(g, l) - g.growth) < 0.02) && D.upgradeCost(g, 0) === g.base;
-      o.nUp = D.UPGRADES.length;
-      const s1 = fresh({ currency: { gold: 1000, nuggets: 0 } });
+      o.nUp = D.UPGRADES.length; o.mineUps = D.UPGRADES.filter((u) => u.mine).map((u) => u.id).join(',');
+      const s1 = fresh({ currency: { gold: 1000 } });
       const b1 = E.buyUpgrade(s1, 'grit'), b2 = E.buyUpgrade(s1, 'grit');
       o.buy = b1.ok && b2.ok && s1.currency.gold === 1000 - D.upgradeCost(g, 0) - D.upgradeCost(g, 1) && s1.upgrades.grit === 2;
       s1.currency.gold = 5; o.poor = E.buyUpgrade(s1, 'grit').why === 'gold' && s1.upgrades.grit === 2;
@@ -983,169 +972,182 @@ async function main() {
       const st = P.computeStats([], s1.gear.equipped, E.metaStats(s1)), st0 = P.computeStats([], s1.gear.equipped);
       o.metaHp = st.maxHp - st0.maxHp; o.metaDmg = Math.round((st.dmgMult - st0.dmgMult) * 100) / 100;
       E.buyUpgrade(s1, 'saddlebag'); o.cap = s1.gear.cap;
-      o.noHorses = !('horses' in s1) && !D.UPGRADE_BY_ID.stable && !E.maxHorses;
-      // ---- saloon ----
-      const s3 = fresh({ records: { bestBounty: 1 } });
-      const rate1 = E.saloonRate(s3); s3.records.bestBounty = 6; const rate6 = E.saloonRate(s3);
+      o.gone = !D.UPGRADE_BY_ID.bartender && !D.UPGRADE_BY_ID.vault && !D.CRATES && !D.rankXpNeeded && !D.reviveCost && !E.openCrates && !E.addRankXp && !E.saloonRate;
+      // ---- gold mine ----
+      const s3 = fresh({ progress: { bounty: 1 } });
+      const rate1 = E.mineRate(s3); s3.progress.bounty = 6; const rate6 = E.mineRate(s3);
       o.rate = [rate1, rate6];
-      o.hour = Math.round(E.saloonAccrued(s3, T + 3600000));
-      o.capped = Math.round(E.saloonAccrued(s3, T + 5 * 86400000)) === E.saloonCap(s3);
-      o.backClock = E.saloonAccrued(s3, T - 3600000) >= 0;
-      s3.saloon.last = T; s3.saloon.pending = 0; s3.currency.gold = 0;
-      const got = E.collectSaloon(s3, T + 2 * 3600000);
-      o.collect = got === Math.floor(rate6 * 2) && s3.currency.gold === got && E.saloonAccrued(s3, T + 2 * 3600000) < 1;
-      // buying Bartender doesn't pay the new rate for time already passed
-      s3.currency.gold = 1e6; const before = E.saloonAccrued(s3, T + 3 * 3600000);
-      E.buyUpgrade(s3, 'bartender', T + 3 * 3600000);
-      o.noRetro = Math.abs(E.saloonAccrued(s3, T + 3 * 3600000) - before) < 1e-6 && E.saloonRate(s3) > rate6;
-      E.buyUpgrade(s3, 'vault', T + 3 * 3600000); o.vault = E.saloonCapHours(s3) === 5;
-      // ---- rank ----
-      o.rankCurve = [1, 2, 5, 10].map(D.rankXpNeeded);
-      const s4 = fresh();
-      const ru = E.addRankXp(s4, D.rankXpNeeded(1) + D.rankXpNeeded(2) + D.rankXpNeeded(3) + D.rankXpNeeded(4) + 5);
-      o.rankUps = { n: ru.rankUps.length, rank: s4.profile.rank, xp: s4.profile.rankXp, gold: s4.currency.gold, nug: s4.currency.nuggets, big: ru.rankUps[3].big };
-      o.runXp = [D.runRankXp({ outcome: 'win', stage: 4, stages: 4, kills: 60, bounty: 1 }), D.runRankXp({ outcome: 'dead', stage: 2, kills: 30, bounty: 1 })];
-      // ---- nuggets + revive ----
-      o.revive = [0, 1, 2].map(D.reviveCost);
+      o.hour = Math.round(E.mineAccrued(s3, T + 3600000));
+      o.capped = Math.round(E.mineAccrued(s3, T + 5 * 86400000)) === E.mineCap(s3) && E.mineCapHours(s3) === 4;
+      o.backClock = E.mineAccrued(s3, T - 3600000) >= 0;
+      s3.mine.last = T; s3.mine.pending = 0; s3.currency.gold = 0;
+      const got = E.collectMine(s3, T + 2 * 3600000);
+      o.collect = got === Math.floor(rate6 * 2) && s3.currency.gold === got && E.mineAccrued(s3, T + 2 * 3600000) < 1;
+      // the Foreman doesn't pay the new rate for time already passed
+      s3.currency.gold = 1e6; const before = E.mineAccrued(s3, T + 3 * 3600000);
+      E.buyUpgrade(s3, 'foreman', T + 3 * 3600000);
+      o.noRetro = Math.abs(E.mineAccrued(s3, T + 3 * 3600000) - before) < 1e-6 && Math.abs(E.mineRate(s3) / rate6 - 1.2) < 1e-9;
+      E.buyUpgrade(s3, 'carts', T + 3 * 3600000); o.carts = E.mineCapHours(s3) === 5;
+      s3.legend.levels.motherlode = 2; o.motherlode = Math.abs(E.mineRate(s3) / (rate6 * 1.2) - 1.5) < 1e-9;
+      o.fullIn = [E.mineFullIn(fresh(), T) > 3.9, E.mineFullIn(fresh(), T + 5 * 3600000) === 0];
       // ---- legend ----
-      const s5 = fresh({ currency: { gold: 9999, nuggets: 77 }, progress: { bounty: 36 } });
-      s5.upgrades = { grit: 5, steady: 3, saddlebag: 2 }; s5.gear.cap = E.bagCap(s5); s5.profile.rank = 6;
+      const s5 = fresh({ currency: { gold: 9999 }, progress: { bounty: 18 } });
+      s5.upgrades = { grit: 5, steady: 3, saddlebag: 2, foreman: 4 }; s5.gear.cap = E.bagCap(s5);
       s5.gear.bag.push(L.makeItem(rng(3), { rarity: 4, ilvl: 30 })); s5.gear.equipped.hat = L.makeItem(rng(4), { slot: 'hat', rarity: 3, ilvl: 30 });
+      s5.mine.pending = 300;
       o.legLocked = !E.canRideIntoLegend(s5) && !E.rideIntoLegend(s5, T).ok;
-      s5.progress.won = true; s5.run = { v: 3 }; o.legRunBlocks = !E.canRideIntoLegend(s5); s5.run = null;
+      s5.progress.won = true; s5.run = { v: 4 }; o.legRunBlocks = !E.canRideIntoLegend(s5); s5.run = null;
       o.stars = D.LEGEND_STARS;
       const rid = E.rideIntoLegend(s5, T);
-      o.legend = { ok: rid.ok, stars: s5.legend.stars, gold: s5.currency.gold, B: s5.progress.bounty, won: s5.progress.won, up: JSON.stringify(s5.upgrades), cap: s5.gear.cap, nug: s5.currency.nuggets, rank: s5.profile.rank, gun: s5.gear.equipped.gun && s5.gear.equipped.gun.base + s5.gear.equipped.gun.rarity, hat: s5.gear.equipped.hat, bag: s5.gear.bag.length };
+      o.legend = { ok: rid.ok, stars: s5.legend.stars, gold: s5.currency.gold, B: s5.progress.bounty, won: s5.progress.won, up: JSON.stringify(s5.upgrades), cap: s5.gear.cap, mine: s5.mine.pending, gun: s5.gear.equipped.gun && s5.gear.equipped.gun.base + s5.gear.equipped.gun.rarity, hat: s5.gear.equipped.hat, bag: s5.gear.bag.length };
       const lb = E.buyLegend(s5, 'legdmg'), lb2 = E.buyLegend(s5, 'legdmg');
       o.legBuy = lb.ok && lb.cost === 1 && lb2.ok && lb2.cost === 2 && s5.legend.stars === 7; s5.legend.stars = 0; o.legBuy = o.legBuy && E.buyLegend(s5, 'leggold').why === 'stars';
       o.legDmg = Math.round((P.computeStats([], s5.gear.equipped, E.metaStats(s5)).dmgMult - 1) * 100) / 100;
       s5.legend.levels.headstart = 2;
       const bt = new Bounty({ settings: window.__dd.save.settings, bounty: 1, gear: s5.gear.equipped, meta: E.metaStats(s5), headStart: E.headStart(s5), seed: 4, hooks: { onEnd() {}, saveSnapshot() {}, music() {} } });
       o.headStart = { n: bt.build.perks.length, minR: Math.min(...bt.build.perks.map((p) => p.rarity)) };
-      // ---- crates ----
-      o.oddsSum = Object.values(D.CRATES).map((c) => Math.round(c.odds.reduce((a, b) => a + b, 0) * 1000) / 1000);
-      const cs = fresh({ currency: { gold: 1e9, nuggets: 1e9 }, progress: { bounty: 4 } });
-      cs.gear.cap = 1e9;
-      const rr = rng(12), cnt = [0, 0, 0, 0, 0, 0];
-      let se = 0, sl = 0, maxE = 0, maxL = 0, ilvlOk = true;
-      for (let i = 0; i < 6000; i++) {
-        const it = E.openCrates(cs, 'nugget', 1, rr, T).items[0]; cnt[it.rarity]++;
-        se = it.rarity >= 3 ? 0 : se + 1; sl = it.rarity >= 4 ? 0 : sl + 1; maxE = Math.max(maxE, se); maxL = Math.max(maxL, sl);
-        if (it.ilvl !== 4) ilvlOk = false;
-        if (i % 100 === 0) cs.gear.bag.length = 0;
-      }
-      o.crateDist = cnt.map((c) => c / 6000); o.pity = { maxE, maxL }; o.ilvl = ilvlOk; o.codex = Object.keys(cs.codex.found).length;
-      o.soft = D.pityOdds(D.CRATES.nugget.odds, 0, 45).slice(4).reduce((a, b) => a + b) > 7 + 20;
-      o.hard = D.pityOdds(D.CRATES.nugget.odds, 0, 59)[4] + D.pityOdds(D.CRATES.nugget.odds, 0, 59)[5] === 100;
-      o.forced = D.pityOdds(D.CRATES.nugget.odds, 9, 0).slice(0, 3).every((x) => x === 0);
-      const cs2 = fresh({ currency: { gold: 0, nuggets: 300 }, progress: { bounty: 3 } });
-      const ten = E.openCrates(cs2, 'nugget', 10, rng(5), T);
-      o.ten = ten.ok && ten.items.length === 10 && cs2.currency.nuggets === 30 && cs2.gear.bag.length === 10 && ten.items.some((x) => x.rarity >= 3);
-      o.tenPoor = E.openCrates(cs2, 'nugget', 10, rng(5), T).why === 'nuggets';
-      cs2.currency.nuggets = 1000; cs2.gear.bag.length = cs2.gear.cap - 3;
-      o.tenFull = E.openCrates(cs2, 'nugget', 10, rng(5), T).why === 'bag' && cs2.currency.nuggets === 1000;
-      o.goldCost = [1, 5].map((B) => E.crateCost({ progress: { bounty: B } }, 'gold'));
-      const gc = fresh({ currency: { gold: 1e9, nuggets: 0 } }); gc.gear.cap = 1e9; const gcnt = [0, 0, 0, 0, 0, 0];
-      for (let i = 0; i < 3000; i++) gcnt[E.openCrates(gc, 'gold', 1, rr, T).items[0].rarity]++;
-      o.goldDist = gcnt.map((c) => c / 3000); o.goldNoPity = gc.crates.pulls === 0;
+      // ---- casino: blackjack ----
+      const C = (r) => ({ r, s: 'S' });
+      const bj = fresh({ currency: { gold: 1000 }, progress: { bounty: 5 } });
+      o.limits = [E.tableLimit(fresh()), E.tableLimit(bj), E.tableLimit(fresh({ progress: { bounty: 18 } }))].map((l) => l.min + '-' + l.max).join(',');
+      o.values = [E.handValue([C('A'), C('K')]), E.handValue([C('A'), C('A'), C('9')]), E.handValue([C('K'), C('Q'), C('5')]), E.handValue([C('A'), C('6'), C('K')])].join(',');
+      o.refuse = [E.bjDeal(bj, 701).why, E.bjDeal(bj, 5).why, E.bjDeal(fresh({ currency: { gold: 50 }, progress: { bounty: 5 } }), 100).why].join(',') ;
+      const hand = (player, dealer, deck, bet = 100) => { bj.currency.gold -= bet; return { ok: true, bet, deck: deck.map(C), player: player.map(C), dealer: dealer.map(C), done: false, result: null, paid: 0, doubled: false }; };
+      const play = (h, fn) => { const g0 = bj.currency.gold; fn(h); return { res: h.result, paid: h.paid, net: bj.currency.gold - g0, d: E.handValue(h.dealer), done: h.done }; };
+      bj.currency.gold = 1000;
+      o.win = play(hand(['K', 'Q'], ['10', '8'], ['2']), (h) => E.bjStand(bj, h));
+      o.lose = play(hand(['K', '9'], ['10', '6'], ['5']), (h) => E.bjStand(bj, h));
+      o.push = play(hand(['K', '8'], ['10', '8'], ['2']), (h) => E.bjStand(bj, h));
+      o.stand17 = play(hand(['K', '7'], ['10', '7'], ['4']), (h) => E.bjStand(bj, h));
+      o.bust = play(hand(['K', 'Q'], ['10', '7'], ['K']), (h) => E.bjHit(bj, h));
+      o.dbl = play(hand(['5', '6'], ['10', '7'], ['K']), (h) => E.bjDouble(bj, h));
+      o.hit21 = play(hand(['5', '6'], ['10', '7'], ['K']), (h) => E.bjHit(bj, h));
+      { let h = null; for (let i = 0; i < 4000; i++) { const t = fresh({ currency: { gold: 1000 }, progress: { bounty: 5 } }); const x = E.bjDeal(t, 100); if (E.isBlackjack(x.player) && !E.isBlackjack(x.dealer)) { h = { res: x.result, paid: x.paid, done: x.done, gold: t.currency.gold }; break; } } o.natural = h; }
+      { const t = fresh({ currency: { gold: 1e9 }, progress: { bounty: 18 } }); let net = 0; const N = 20000; for (let i = 0; i < N; i++) { const g0 = t.currency.gold; const x = E.bjDeal(t, 100); while (!x.done && E.handValue(x.player) < 17) E.bjHit(t, x); if (!x.done) E.bjStand(t, x); net += t.currency.gold - g0; } o.ev = net / N / 100; o.stats = t.casino.hands === N && t.casino.won > 0 && t.casino.lost > 0; }
       // ---- save ----
-      const bad = S.migrate({ schema: 6, horses: { n: 'x', t: Date.now() + 9e9 }, saloon: { last: Date.now() + 9e9, pending: -5 }, upgrades: { grit: 999, bogus: 3 }, legend: { stars: -2, levels: { legdmg: 2.7, nope: 1 } }, currency: { gold: NaN, nuggets: -4 }, crates: null });
-      o.badSave = { noHorses: !('horses' in bad), sOk: bad.saloon.last <= Date.now() && bad.saloon.pending === 0, grit: bad.upgrades.grit, bogus: 'bogus' in bad.upgrades, stars: bad.legend.stars, ld: bad.legend.levels.legdmg, gold: bad.currency.gold, nug: bad.currency.nuggets, crates: typeof bad.crates.sinceEpic };
-      const m6 = S.migrate({ schema: 5, currency: { gold: 50, nuggets: 7 } });
-      o.mig6 = { h: 'horses' in m6, gold: m6.currency.gold, nug: m6.currency.nuggets, up: Object.keys(m6.upgrades).length, stars: m6.legend.stars };
+      const bad = S.migrate({ schema: 9, mine: { last: Date.now() + 9e9, pending: -5 }, casino: { hands: -3, won: 'x' }, saloon: { last: 1 }, upgrades: { grit: 999, bogus: 3 }, legend: { stars: -2, levels: { legdmg: 2.7, nope: 1 } }, currency: { gold: NaN, nuggets: -4 }, crates: null });
+      o.badSave = { mOk: bad.mine.last <= Date.now() && bad.mine.pending === 0, cas: bad.casino.hands === 0 && bad.casino.won === 0, grit: bad.upgrades.grit, bogus: 'bogus' in bad.upgrades, stars: bad.legend.stars, ld: bad.legend.levels.legdmg, gold: bad.currency.gold, cur: Object.keys(bad.currency).join(','), gone: ['crates', 'saloon', 'horses', 'profile', 'pass', 'shop', 'event', 'ach'].filter((k) => k in bad).join(',') };
       return o;
     });
-    ok(r.nUp === 12 && r.expo, '12 upgrades with exponential costs (base × growth^level)');
+    ok(r.nUp === 12 && r.expo && r.mineUps === 'foreman,carts', '12 upgrades with exponential costs; Foreman + Ore Carts are the mine\'s', r.mineUps);
     ok(r.buy && r.poor && r.maxed, 'buy upgrades with gold; refused when broke or maxed');
     ok(r.metaHp === 12 && r.metaDmg === 0.2, 'upgrades feed run stats (Grit 2 = +12 HP, Steady Hand 4 = +20% dmg)', `${r.metaHp} ${r.metaDmg}`);
-    ok(r.cap === 35 && r.noHorses, 'Saddlebag +5 slots; no horses (ride as much as you like)', `${r.cap} ${r.noHorses}`);
-    ok(r.rate[1] > r.rate[0] && r.rate[0] === 40, 'Saloon earns $40/hr, more at higher Bounty', r.rate.join(' -> '));
-    ok(r.hour === Math.round(r.rate[1]) && r.capped && r.backClock, 'Saloon fills in real time, stops at its cap, survives clock changes', String(r.hour));
-    ok(r.collect, 'COLLECT banks the till');
-    ok(r.noRetro && r.vault, 'Bartender raises the rate from now on (not retroactively); Vault +1h storage');
-    ok(r.rankCurve.every((x, i, a) => i === 0 || x > a[i - 1]), 'Sheriff Rank XP curve rises', r.rankCurve.join(','));
-    ok(r.rankUps.n === 4 && r.rankUps.rank === 5 && r.rankUps.xp === 5 && r.rankUps.big && r.rankUps.nug === 5 * 3 + 25, 'rank-ups pay gold + nuggets every rank, big one every 5th', JSON.stringify(r.rankUps));
-    ok(r.runXp[0] > r.runXp[1] * 2, 'a win gives much more rank XP', r.runXp.join(' vs '));
-    ok(r.revive.join(',') === '10,20,40', 'revive costs 10 nuggets, doubling each use in a run');
+    ok(r.cap === 35 && r.gone, 'Saddlebag +5 slots; Saloon till, crates, rank and revives are gone', `${r.cap} ${r.gone}`);
+    ok(r.rate[0] === 60 && Math.abs(r.rate[1] - 60 * (1 + 0.35 * 5)) < 1e-9, 'gold mine: $60/hr, more the further you get', r.rate.join(' -> '));
+    ok(r.hour === Math.round(r.rate[1]) && r.capped && r.backClock, 'mine fills in real time, holds 4h, survives clock changes', String(r.hour));
+    ok(r.collect, 'COLLECT banks the mine');
+    ok(r.noRetro && r.carts && r.motherlode, 'Foreman +20%/level from now on (not retroactively); Ore Carts +1h; Mother Lode +25%/level');
+    ok(r.fullIn[0] && r.fullIn[1], 'mine: hours-until-full countdown');
     ok(r.legLocked && r.legRunBlocks, 'Ride Into Legend locked until Hollow Jack is beaten, and while a run is saved');
-    ok(r.legend.ok && r.stars === 10 && r.legend.stars === 10 && r.legend.gold === 0 && r.legend.nug === 0 && r.legend.B === 1 && !r.legend.won && r.legend.up === '{"saddlebag":2}' && r.legend.cap === 40 && r.legend.rank === 6, 'Legend: +10 stars; map, gold, nuggets, upgrades reset; keeps Saddlebag + rank', JSON.stringify(r.legend));
+    ok(r.legend.ok && r.stars === 10 && r.legend.stars === 10 && r.legend.gold === 0 && r.legend.B === 1 && !r.legend.won && r.legend.up === '{"saddlebag":2}' && r.legend.cap === 40 && r.legend.mine === 0, 'Legend: +10 stars; map, gold, upgrades, mine reset (keeps Saddlebag)', JSON.stringify(r.legend));
     ok(r.legend.gun === 'revolver0' && r.legend.hat === null && r.legend.bag === 0, 'Legend: gear resets to a Common Revolver', JSON.stringify(r.legend));
     ok(r.legBuy && r.legDmg === 0.2, 'Legend shop: costs 1, 2, 3… stars; Legendary Aim +10% dmg per level', String(r.legDmg));
     ok(r.headStart.n === 2 && r.headStart.minR >= 1, 'Head Start: free Uncommon+ perks at the start of a run', JSON.stringify(r.headStart));
-    ok(r.oddsSum.every((x) => x === 100), 'crate odds add up to 100%', r.oddsSum.join(','));
-    const nd = r.crateDist.map((x) => Math.round(x * 1000) / 10);
-    ok(nd[0] === 0 && Math.abs(nd[1] - 40) < 4 && Math.abs(nd[2] - 38) < 4 && nd[3] > 15 && nd[4] > 6, 'Wanted Crate results match the shown odds (pity nudges Epic+/Legendary+ up)', nd.join('/'));
-    ok(r.pity.maxE <= 9 && r.pity.maxL <= 59, 'pity: Epic+ at least every 10 pulls, Legendary+ by pull 60', JSON.stringify(r.pity));
-    ok(r.soft && r.hard && r.forced, 'soft pity ramps after 40, hard pity at 60, 10th pull forced Epic+');
-    ok(r.ilvl && r.codex > 0, 'crate items use your Bounty Level; Uniques go in the Codex', String(r.codex));
-    ok(r.ten && r.tenPoor && r.tenFull, '10-pull costs 270 (discount), needs nuggets + 10 free bag slots');
-    ok(r.goldCost[0] === 150 && r.goldCost[1] === 350 && r.goldNoPity && r.goldDist[5] === 0 && Math.abs(r.goldDist[0] - 0.5) < 0.04, 'Dusty Crate: gold price grows with bounty, weaker odds, no pity', r.goldCost.join(','));
-    ok(r.badSave.noHorses && r.badSave.sOk && r.badSave.grit === 40 && !r.badSave.bogus && r.badSave.stars === 0 && r.badSave.ld === 2 && r.badSave.gold === 0 && r.badSave.nug === 0 && r.badSave.crates === 'number', 'broken economy data gets repaired', JSON.stringify(r.badSave));
-    ok(!r.mig6.h && r.mig6.gold === 50 && r.mig6.nug === 7 && r.mig6.up === 0 && r.mig6.stars === 0, 'old saves: horses dropped, keeps gold + nuggets', JSON.stringify(r.mig6));
+    ok(r.limits === '10-100,10-700,10-2650', 'blackjack table limit grows with the furthest stop', r.limits);
+    ok(r.values === '21,21,25,17', 'hand values: aces count 1 or 11', r.values);
+    ok(r.refuse === 'limit,limit,gold', 'bets outside the limit or above your gold are refused', r.refuse);
+    ok(r.win.res === 'win' && r.win.paid === 200 && r.win.net === 200, 'win pays 2x the bet', JSON.stringify(r.win));
+    ok(r.lose.res === 'lose' && r.lose.paid === 0 && r.lose.d === 21, 'dealer draws below 17 and can beat you', JSON.stringify(r.lose));
+    ok(r.push.res === 'push' && r.push.paid === 100, 'push returns the bet', JSON.stringify(r.push));
+    ok(r.stand17.d === 17 && r.stand17.res === 'push', 'dealer stands on 17', JSON.stringify(r.stand17));
+    ok(r.bust.res === 'bust' && r.bust.paid === 0 && r.bust.d === 17, 'over 21 busts (dealer never draws)', JSON.stringify(r.bust));
+    ok(r.dbl.res === 'win' && r.dbl.paid === 400 && r.dbl.net === 300, 'double down: one card, double bet, 2x payout', JSON.stringify(r.dbl));
+    ok(r.hit21.done && r.hit21.res === 'win', 'hitting to 21 stands for you', JSON.stringify(r.hit21));
+    ok(r.natural && r.natural.res === 'blackjack' && r.natural.paid === 250 && r.natural.done && r.natural.gold === 1150, 'a natural blackjack pays 2.5x at once', JSON.stringify(r.natural));
+    ok(r.ev < 0 && r.ev > -0.15 && r.stats, 'the house keeps a small edge; hands are counted', r.ev.toFixed(3));
+    ok(r.badSave.mOk && r.badSave.cas && r.badSave.grit === 40 && !r.badSave.bogus && r.badSave.stars === 0 && r.badSave.ld === 2 && r.badSave.gold === 0 && r.badSave.cur === 'gold' && r.badSave.gone === '', 'broken economy data gets repaired; only gold remains as currency', JSON.stringify(r.badSave));
     ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
   }
 
-  console.log('\niPhone landscape 852x393: town, upgrades, crates, saloon, legend');
+  console.log('\niPhone landscape 852x393: town street, gold mine, gear shop, casino, sheriff, legend');
   if (want(8)) {
     const ctx = await browser.newContext(IPHONE);
-    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 8, tutorial: { firstRunDone: true }, currency: { gold: 3000, nuggets: 400 }, progress: { bounty: 3 }, records: { totalRuns: 5, bestBounty: 2 } }));`);
+    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 9, tutorial: { firstRunDone: true }, currency: { gold: 3000 }, progress: { bounty: 5 }, records: { totalRuns: 5, bestBounty: 4 } }));`);
     const page = await ctx.newPage();
     const errs = watch(page, 'p5-ui');
-    const station = async (id, panel) => { if (await page.$('#hub-panel')) await page.click('#panel-close'); await page.evaluate((id) => window.__dd.hub.town.walkTo(id), id); await page.waitForFunction((p) => window.__dd.hub.panel === p && !!document.getElementById('hub-panel'), panel, { timeout: 5000 }); await page.waitForTimeout(150); };
+    const place = (p) => page.waitForFunction((p) => window.__dd.hub.town && window.__dd.hub.town.place === p && !window.__dd.hub.town.pending, p, { timeout: 5000 });
+    const enter = async (b) => { if (await page.$('#hub-panel')) await page.click('#panel-close'); await page.evaluate((b) => window.__dd.townGo(b), b); await place(b); await page.waitForTimeout(150); };
+    const station = async (id, panel) => { if (await page.$('#hub-panel')) await page.click('#panel-close'); await page.evaluate((id) => window.__dd.townGo(id), id); await page.waitForFunction((p) => window.__dd.hub.panel === p && !!document.getElementById('hub-panel'), panel, { timeout: 5000 }); await page.waitForTimeout(150); };
     await page.goto(BASE); await page.waitForTimeout(600);
     await page.click('#btn-play'); await page.waitForTimeout(300);
-    const top = await page.evaluate(() => ({ gold: document.getElementById('hub-gold').textContent, nug: document.getElementById('hub-nuggets').textContent.trim(), horses: !!document.getElementById('hub-horses'), rank: document.getElementById('hub-rank').textContent, card: window.__dd.hub.card }));
-    ok(top.gold === '$3000' && top.nug === '400' && !top.horses && /SHERIFF RANK 1/.test(top.rank) && top.card === 3, 'map top bar: rank, gold, nuggets (no horses); card on stop 3', JSON.stringify(top));
+    const top = await page.evaluate(() => ({ gold: document.getElementById('hub-gold').textContent, nug: !!document.getElementById('hub-nuggets'), stop: document.getElementById('hub-stop').textContent, card: window.__dd.hub.card, bar: [...document.querySelectorAll('.wm-bar button')].map((b) => b.id).join() }));
+    ok(top.gold === '$3000' && !top.nug && /STOP 5\/18/.test(top.stop) && top.card === 5 && top.bar === 'wm-rewards', 'map top bar: STOP 5/18 + gold only; card on stop 5; only REWARDS on the bar', JSON.stringify(top));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '50-hub-map.png') });
-    // ride to Town
-    await page.click('#wm-town');
-    ok(await page.evaluate(() => window.__dd.hub.riding), 'TOWN: the rider gallops back down the trail');
-    await page.waitForFunction(() => window.__dd.hub.mode === 'town', null, { timeout: 12000 });
-    ok(await page.evaluate(() => window.__dd.save.progress.at === 0 && !!document.getElementById('town-map') && window.__dd.song === 'saloon'), 'arrive in Town: the walk-in Saloon, MAP button, saloon music');
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '50b-town.png') });
-    // upgrades: the Wanted board
-    await station('board', 'upgrades');
+    // tap the town stop: ride down to Dusty Gulch
+    await page.evaluate(() => window.__dd.hub.map.o.onTap(0));
+    ok(await page.evaluate(() => window.__dd.hub.riding), 'tap the town stop: the rider gallops back down the trail');
+    await page.waitForFunction(() => window.__dd.hub.mode === 'town', null, { timeout: 15000 });
+    await page.waitForTimeout(300);
+    const tw = await page.evaluate(() => ({ at: window.__dd.save.progress.at, place: window.__dd.hub.town.place, map: !!document.getElementById('town-map'), street: !!document.getElementById('town-street'), st: window.__dd.hub.town.stations().map((x) => x.id).join() }));
+    ok(tw.at === 0 && tw.place === 'street' && tw.map && !tw.street && tw.st === 'mine,gearshop,casino,sheriff,trail', 'Dusty Gulch: a street with the gold mine, gear shop, casino, sheriff + trail sign', JSON.stringify(tw));
+    await page.waitForTimeout(2300);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '50b-town-street.png') });
+    // sheriff's office: upgrades + legend
+    await enter('sheriff');
+    ok(await page.evaluate(() => !!document.getElementById('town-street')), 'inside a building: STREET button');
+    if (shotsDir) { await page.waitForTimeout(2300); await snap(page, { path: path.join(shotsDir, '51a-sheriff.png') }); }
+    await station('upgrades', 'upgrades');
     await page.click('#up-grit'); await page.click('#up-grit'); await page.waitForTimeout(100);
-    const up = await page.evaluate(() => ({ lvl: window.__dd.save.upgrades.grit, gold: window.__dd.save.currency.gold, cards: document.querySelectorAll('.up-card').length, fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
-    ok(up.lvl === 2 && up.gold === 3000 - 60 - 73 && up.cards === 12, 'Wanted board -> Upgrades: buy Grit twice ($60, $73)', JSON.stringify(up));
+    const up = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, lvl: window.__dd.save.upgrades.grit, gold: window.__dd.save.currency.gold, cards: document.querySelectorAll('.up-card').length, mine: !!document.getElementById('up-foreman'), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
+    ok(up.title === "SHERIFF'S OFFICE" && up.lvl === 2 && up.gold === 3000 - 60 - 73 && up.cards === 10 && !up.mine, "Sheriff's office: buy Grit twice ($60, $73); mine upgrades live at the mine", JSON.stringify(up));
     ok(up.fit, 'Upgrades panel fits without scrolling');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '51-upgrades.png') });
-    await station('bag', 'gear');
-    ok(await page.evaluate(() => document.getElementById('stat-hp').textContent === '112'), 'Saddlebag -> Gear: upgrades show in the stats (Max HP 112)');
-    // crates: the card table
-    await station('table', 'crates');
-    ok(await page.evaluate(() => document.querySelectorAll('.odds-row').length >= 9 && /EPIC\+ GUARANTEED IN 10/.test(document.getElementById('pity-epic').textContent)), 'Crates tab: odds for every rarity + pity counter shown');
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '52-crates.png') });
-    await page.click('#crate-n1'); await page.waitForSelector('#crate-reveal');
-    await page.waitForTimeout(500);
-    const shaking = await page.evaluate(() => !!document.querySelector('#crate-reveal .cr-crate[class*="shake"]'));
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '53-crate-shake.png') });
-    await page.waitForSelector('#crate-ok', { timeout: 5000 });
-    const rv = await page.evaluate(() => ({ name: document.querySelector('.cr-name') && document.querySelector('.cr-name').textContent, nug: window.__dd.save.currency.nuggets, bag: window.__dd.save.gear.bag.length }));
-    ok(shaking && rv.name && rv.nug === 370 && rv.bag === 1, 'open a crate: shake, glow, reveal; item in the bag', JSON.stringify(rv));
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '54-crate-reveal.png') });
-    await page.click('#crate-ok');
-    await page.click('#crate-n10'); await page.waitForSelector('#crate-reveal'); await page.waitForTimeout(300);
-    await page.mouse.click(426, 60); // tap to skip
-    await page.waitForSelector('#crate-ok', { timeout: 3000 });
-    const ten = await page.evaluate(() => ({ rc: [...document.querySelectorAll('.cr-mini')].every((m) => { const c = getComputedStyle(m).getPropertyValue('--rc').trim(); return c && c !== '#bcbcbc'; }), n: document.querySelectorAll('.cr-mini').length, nug: window.__dd.save.currency.nuggets, pulls: window.__dd.save.crates.pulls }));
-    ok(ten.rc && ten.n === 10 && ten.nug === 100 && ten.pulls === 11, '10-pull: tap to skip, all 10 shown', JSON.stringify(ten));
-    await page.waitForTimeout(1200);
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '55-crate-10.png') });
-    await page.click('#crate-ok'); await page.waitForTimeout(100);
-    // saloon till
-    await page.evaluate(() => { window.__dd.save.saloon.last = Date.now() - 2 * 3600e3; });
-    await station('bar', 'till');
-    const g0 = await page.evaluate(() => window.__dd.save.currency.gold);
-    await page.click('#saloon-collect'); await page.waitForTimeout(100);
-    const g1 = await page.evaluate(() => window.__dd.save.currency.gold);
-    ok(g1 - g0 >= 2 * 46 - 1 && g1 - g0 <= 2 * 46 + 1, 'Saloon till: 2 hours = 2 × $46/hr, COLLECT banks it', `${g1 - g0}`);
-    await station('trader', 'shop');
-    ok(await page.evaluate(() => !!document.querySelector('#hub-content .shop-tab, #hub-content [id^="shop-"]')), 'Trader -> Shop');
+    await station('legend', 'legend');
+    ok(await page.evaluate(() => !!document.getElementById('leg-stars') && /Beat Hollow Jack/.test(document.getElementById('hub-content').textContent)), 'the Legend plaque: Legend shop (locked until Hollow Jack)');
     await page.click('#panel-close');
-    await page.evaluate(() => window.__dd.hub.town.walkTo('door')); await page.waitForFunction(() => window.__dd.hub.mode === 'map', null, { timeout: 5000 });
-    ok(true, 'out the doors: back on the map');
+    await page.click('#town-street'); await place('street');
+    ok(true, 'STREET walks back out');
+    // gear shop
+    await enter('gearshop');
+    if (shotsDir) { await page.waitForTimeout(2300); await snap(page, { path: path.join(shotsDir, '51b-gearshop.png') }); }
+    await station('gear', 'gear');
+    ok(await page.evaluate(() => document.getElementById('stat-hp').textContent === '112' && document.getElementById('panel-title').textContent === 'GEAR SHOP'), 'Gear shop: upgrades show in the stats (Max HP 112)');
+    // gold mine
+    await page.evaluate(() => { const s = window.__dd.save; s.mine.last = Date.now() - 2 * 3600e3; s.mine.pending = 0; });
+    await enter('mine');
+    if (shotsDir) { await page.waitForTimeout(2300); await snap(page, { path: path.join(shotsDir, '52a-mine.png') }); }
+    await station('mine', 'mine');
+    const mn = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, amt: document.getElementById('mine-amt').textContent, ups: [...document.querySelectorAll('.up-card')].length, fore: !!document.getElementById('up-foreman'), carts: !!document.getElementById('up-carts') }));
+    ok(mn.title === 'GOLD MINE' && /^\$28[78]$/.test(mn.amt) && mn.fore && mn.carts && mn.ups === 2, 'Gold mine: 2 hours at stop 5 = 2 × $144/hr; Foreman + Ore Carts sold here', JSON.stringify(mn));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '52-mine.png') });
+    const g0 = await page.evaluate(() => window.__dd.save.currency.gold);
+    await page.click('#mine-collect'); await page.waitForTimeout(100);
+    const g1 = await page.evaluate(() => window.__dd.save.currency.gold);
+    ok(g1 - g0 >= 287 && g1 - g0 <= 289, 'COLLECT banks the mine', `${g1 - g0}`);
+    await page.click('#up-foreman'); await page.waitForTimeout(100);
+    ok(await page.evaluate(() => window.__dd.save.upgrades.foreman === 1 && /\$17[23]\/HR/.test(document.getElementById('hub-content').textContent)), 'Foreman: +20% mine income ($172.8/hr)');
+    // casino
+    await enter('casino');
+    if (shotsDir) { await page.waitForTimeout(2300); await snap(page, { path: path.join(shotsDir, '53a-casino.png') }); }
+    await station('casino', 'casino');
+    const cs0 = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, deal: document.getElementById('bj-deal').textContent, amt: document.getElementById('bj-amt').textContent, note: document.querySelector('.bj-note').textContent }));
+    ok(cs0.title === 'CASINO' && cs0.deal === 'DEAL' && cs0.amt === '$10' && /\$10.\$700/.test(cs0.note), 'Casino: blackjack table, bet starts at the $10 minimum, limit $700 at stop 5', JSON.stringify(cs0));
+    await page.click('#bj-dbl'); await page.click('#bj-dbl'); await page.waitForTimeout(80);
+    ok((await page.textContent('#bj-amt')) === '$40', 'x2 raises the bet');
+    await page.click('#bj-max'); ok((await page.textContent('#bj-amt')) === '$700', 'MAX = the table limit'); await page.click('#bj-min');
+    let hands = 0, okPay = true, lastRes = null;
+    for (let i = 0; i < 6; i++) {
+      const gb = await page.evaluate(() => window.__dd.save.currency.gold);
+      await page.click('#bj-deal'); await page.waitForTimeout(120);
+      if (i === 0 && shotsDir) await snap(page, { path: path.join(shotsDir, '53-casino-hand.png') });
+      if (await page.$('#bj-stand')) { await page.click('#bj-stand'); await page.waitForTimeout(120); }
+      const h = await page.evaluate(() => ({ res: document.getElementById('bj-result') && document.getElementById('bj-result').className, gold: window.__dd.save.currency.gold }));
+      const want = { 'bj-result r-win': 10, 'bj-result r-blackjack': 15, 'bj-result r-push': 0, 'bj-result r-lose': -10, 'bj-result r-bust': -10 }[h.res];
+      if (want === undefined || h.gold - gb !== want) okPay = false; hands++; lastRes = h.res;
+    }
+    ok(okPay && hands === 6, 'deal + stand: the result shows and the gold moves by the right amount', lastRes);
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '53b-casino-result.png') });
+    // walk away mid-hand: the hand stands for you
+    let mid = false;
+    for (let i = 0; i < 10 && !mid; i++) { await page.click('#bj-deal'); await page.waitForTimeout(80); mid = !!(await page.$('#bj-stand')); }
+    const hc = await page.evaluate(() => window.__dd.save.casino.hands);
+    await page.click('#panel-close'); await page.waitForTimeout(100);
+    ok(!mid || (await page.evaluate((n) => window.__dd.save.casino.hands === n + 1, hc)), 'leaving the table mid-hand plays it out');
+    // back to the map off the end of the street
+    await page.evaluate(() => window.__dd.townGo('trail'));
+    await page.waitForFunction(() => window.__dd.hub.mode === 'map', null, { timeout: 5000 });
+    ok(true, 'the trail sign: back on the map');
     // replay a beaten stop
     await page.evaluate(() => window.__dd.showStop(2)); await page.waitForTimeout(150);
     const rp = await page.evaluate(() => ({ btn: document.getElementById('btn-ride').textContent, rw: document.getElementById('wm-reward').textContent }));
@@ -1161,28 +1163,30 @@ async function main() {
     await page2.addInitScript(() => {
       if (sessionStorage.getItem('aged')) return; sessionStorage.setItem('aged', '1');
       const s = JSON.parse(localStorage.getItem('deadeye.save'));
-      const ago = Date.now() - 3 * 3600e3; s.updatedAt = ago; s.saloon = { last: ago, pending: 0 };
+      const ago = Date.now() - 3 * 3600e3; s.updatedAt = ago; s.mine = { last: ago, pending: 0 };
       localStorage.setItem('deadeye.save', JSON.stringify(s));
     });
     await page2.goto(BASE); await page2.waitForTimeout(800);
-    const aw = await page2.evaluate(() => ({ open: !!document.getElementById('away'), amt: document.getElementById('away-amt') && document.getElementById('away-amt').textContent }));
-    ok(aw.open && /^\$1[34]\d$/.test(aw.amt), 'back after 3 hours: "While you were away" with the Saloon gold', JSON.stringify(aw));
+    const aw = await page2.evaluate(() => ({ open: !!document.getElementById('away'), amt: document.getElementById('away-amt') && document.getElementById('away-amt').textContent, txt: document.getElementById('away') && document.getElementById('away').textContent }));
+    ok(aw.open && /^\$51[89]$/.test(aw.amt) && /gold mine/i.test(aw.txt), 'back after 3 hours: "While you were away" with the mine gold', JSON.stringify(aw));
     if (shotsDir) await snap(page2, { path: path.join(shotsDir, '57-away.png') });
     const ga = await page2.evaluate(() => window.__dd.save.currency.gold);
     await page2.click('#away-collect'); await page2.waitForTimeout(100);
-    ok(await page2.evaluate((g) => window.__dd.save.currency.gold >= g + 130, ga), 'COLLECT from the pop-up');
+    ok(await page2.evaluate((g) => window.__dd.save.currency.gold >= g + 518, ga), 'COLLECT from the pop-up');
     // legend
-    await page2.evaluate(() => { const s = window.__dd.save; s.progress.bounty = 36; s.progress.won = true; s.progress.at = 36; s.currency.gold = 5000; });
+    await page2.evaluate(() => { const s = window.__dd.save; s.progress.bounty = 18; s.progress.won = true; s.progress.at = 18; s.currency.gold = 5000; });
     await page2.click('#btn-play'); await page2.waitForSelector('#btn-legend-map');
-    ok(await page2.evaluate(() => window.__dd.hub.card === 36 && document.getElementById('btn-ride').textContent === 'RIDE AGAIN'), 'after Hollow Jack: stop 36 offers RIDE AGAIN + RIDE INTO LEGEND');
+    ok(await page2.evaluate(() => window.__dd.hub.card === 18 && document.getElementById('btn-ride').textContent === 'RIDE AGAIN'), 'after Hollow Jack: stop 18 offers RIDE AGAIN + RIDE INTO LEGEND');
     if (shotsDir) await snap(page2, { path: path.join(shotsDir, '58-legend.png') });
     await page2.click('#btn-legend-map'); await page2.click('#legend-confirm-yes'); await page2.click('#legend-confirm2-yes'); await page2.waitForTimeout(300);
-    const lg = await page2.evaluate(() => ({ B: window.__dd.save.progress.bounty, won: window.__dd.save.progress.won, gold: window.__dd.save.currency.gold, nug: window.__dd.save.currency.nuggets, stars: window.__dd.save.legend.stars, grit: window.__dd.save.upgrades.grit || 0, bag: window.__dd.save.gear.bag.length, card: window.__dd.hub.card }));
-    ok(lg.B === 1 && !lg.won && lg.gold === 0 && lg.nug === 0 && lg.stars === 10 && lg.grit === 0 && lg.bag === 0 && lg.card === 1, 'Ride Into Legend (double confirm): +10 stars, back to stop 1, gear/gold/nuggets reset', JSON.stringify(lg));
-    await page2.evaluate(() => window.__dd.openPanel('upgrades')); await page2.click('#up-view-legend'); await page2.waitForTimeout(150);
-    ok(await page2.evaluate(() => document.getElementById('leg-stars').textContent === '10'), 'Legend shop shows 10 stars');
+    const lg = await page2.evaluate(() => ({ B: window.__dd.save.progress.bounty, won: window.__dd.save.progress.won, gold: window.__dd.save.currency.gold, stars: window.__dd.save.legend.stars, grit: window.__dd.save.upgrades.grit || 0, fore: window.__dd.save.upgrades.foreman || 0, bag: window.__dd.save.gear.bag.length, card: window.__dd.hub.card }));
+    ok(lg.B === 1 && !lg.won && lg.gold === 0 && lg.stars === 10 && lg.grit === 0 && lg.fore === 0 && lg.bag === 0 && lg.card === 1, 'Ride Into Legend (double confirm): +10 stars, back to stop 1, gear/gold/upgrades reset', JSON.stringify(lg));
+    await page2.evaluate(() => window.__dd.openPanel('legend')); await page2.waitForTimeout(400);
+    ok(await page2.evaluate(() => window.__dd.hub.town.place === 'sheriff' && document.getElementById('leg-stars').textContent === '10'), "Legend shop (in the sheriff's office) shows 10 stars");
     await page2.click('#leg-legdmg'); await page2.waitForTimeout(100);
     ok(await page2.evaluate(() => window.__dd.save.legend.levels.legdmg === 1 && window.__dd.save.legend.stars === 9), 'buy a Legend upgrade with stars');
+    await page2.click('#leg-motherlode'); await page2.waitForTimeout(100);
+    ok(await page2.evaluate(() => window.__dd.save.legend.levels.motherlode === 1 && window.__dd.save.legend.stars === 8), 'Mother Lode (mine income) in the Legend shop');
     if (shotsDir) await snap(page2, { path: path.join(shotsDir, '59-legend-after.png') });
     ok(errs.length + errs2.length === 0, 'no console errors', errs.concat(errs2).join('\n'));
     await ctx.close();
@@ -1199,309 +1203,167 @@ async function main() {
       const S = await import('/js/meta/save.js');
       const LO = await import('/js/meta/liveops.js');
       const L = await import('/js/data/liveops.js');
-      const E = await import('/js/data/enemies.js');
-      const { Stage, newBuild } = await import('/js/run/stage.js');
-      const { rng } = await import('/js/engine/fx.js');
-      const o = {}, rr = rng(5);
+      const o = {};
       const at = (y, m, d, h = 12, mi = 0) => new Date(y, m, d, h, mi).getTime(); // local time
-      const fresh = (extra = {}) => S.migrate({ schema: 6, currency: { gold: 0, nuggets: 1000 }, progress: { bounty: 1 }, ...extra });
+      const fresh = (extra = {}) => S.migrate({ schema: 9, currency: { gold: 0 }, progress: { bounty: 1 }, ...extra });
       const D0 = at(2026, 11, 7); // Mon Dec 7 2026, noon
       const day = (k, h = 12) => D0 + k * 864e5 + (h - 12) * 3600e3;
-      // ---- schema 7 ----
-      const m = S.migrate({ schema: 6, gear: { equipped: { hat: { slot: 'hat', base: 'stetson', rarity: 4, ilvl: 3, affixes: [] } }, bag: [], cap: 30 } });
-      o.mig = { schema: m.schema, br: m.records.bestRarity, has: ['login', 'streak', 'quests', 'event', 'pass', 'shop', 'ach'].every((k) => m[k] && typeof m[k] === 'object'), badge: m.settings.badge };
-      const bad = S.migrate({ schema: 7, login: { idx: 99, last: 1e9 }, streak: { n: -3, freezes: 9, last: 'x' }, pass: { xp: -5, premium: 'yes' }, shop: { giftAt: Date.now() + 9e9, missed: 50 } });
-      o.bad = { idx: bad.login.idx, lastOk: bad.login.last <= L.dayNum(Date.now()), n: bad.streak.n, fr: bad.streak.freezes, xp: bad.pass.xp, prem: bad.pass.premium, gift: LO.giftIn(bad) === 0, missed: bad.shop.missed };
-      // ---- calendar ----
+      // ---- save ----
+      const m = S.migrate({ schema: 8, login: { idx: 3 }, event: { pts: 5 }, pass: { xp: 9 }, shop: {}, ach: {} });
+      o.mig = { schema: m.schema, has: ['login', 'streak', 'quests'].every((k) => m[k] && typeof m[k] === 'object'), gone: ['event', 'pass', 'shop', 'ach'].filter((k) => k in m).join(','), badge: m.settings.badge };
+      const bad = S.migrate({ schema: 9, login: { idx: 99, last: 1e9 }, streak: { n: -3, freezes: 9, last: 'x' }, quests: { day: 3, daily: [{ id: 'nope' }], weekly: {}, week: 4 }, pass: { xp: 3 } });
+      o.bad = { idx: bad.login.idx, lastOk: bad.login.last <= L.dayNum(Date.now()), n: bad.streak.n, fr: bad.streak.freezes, q: bad.quests.daily.length === 0 || bad.quests.daily.every((x) => LO.questDef(x)), weekly: 'weekly' in bad.quests, pass: 'pass' in bad };
+      // ---- daily rewards calendar ----
       const c = fresh(); LO.rollover(c, day(0));
-      const c1 = LO.claimLogin(c, day(0), rr), c1b = LO.claimLogin(c, day(0, 23), rr);
-      const c2 = LO.claimLogin(c, day(1, 0) + 60e3, rr); // 12:01am next day
-      o.cal = { d1: c1.ok && c1.day === 1 && c1.got.gold === 150, twice: !c1b.ok, d2: c2.ok && c2.day === 2 && c2.got.nuggets === 5 };
-      const c3 = LO.claimLogin(c, day(3), rr); // missed day 2 -> back to day 1
+      const c1 = LO.claimLogin(c, day(0)), cg1 = c.currency.gold, c1b = LO.claimLogin(c, day(0, 23));
+      const c2 = LO.claimLogin(c, day(1, 0) + 60e3); // 12:01am next day
+      o.cal = { d1: c1.ok && c1.day === 1 && c1.got.gold === 150 && cg1 === 150, twice: !c1b.ok, d2: c2.ok && c2.day === 2 && c2.got.gold === 200 };
+      const c3 = LO.claimLogin(c, day(3)); // missed a day -> back to day 1
       o.cal.reset = c3.ok && c3.day === 1;
-      c.login.idx = 6; c.login.last = L.dayNum(day(3)); const bag0 = c.gear.bag.length;
-      const c7 = LO.claimLogin(c, day(4), rr);
-      o.cal.d7 = c7.ok && c7.day === 7 && c7.got.items.length === 1 && c7.got.items[0].rarity === 3 && c7.got.nuggets === 25 && c.gear.bag.length === bag0 + 1;
-      o.cal.wrap = LO.loginStatus(c, day(5)).idx === 0;
-      o.calEsc = L.LOGIN.map((x) => (x.gold || 0) / 50 + (x.nuggets || 0) + (x.item != null ? x.item * 10 : 0));
+      c.login.idx = 2; c.login.last = L.dayNum(day(3));
+      const d3 = LO.claimLogin(c, day(4));
+      o.cal.freeze3 = d3.day === 3 && d3.got.freeze === 1 && c.streak.freezes === 1;
+      c.login.idx = 6; c.login.last = L.dayNum(day(4));
+      const c7 = LO.claimLogin(c, day(5));
+      o.cal.d7 = c7.ok && c7.day === 7 && c7.got.gold === 1000 && c7.got.freeze === 1 && c.streak.freezes === 2;
+      c.login.idx = 2; c.login.last = L.dayNum(day(5)); o.cal.capped = LO.claimLogin(c, day(6)).got.freeze === 0 && c.streak.freezes === 2;
+      o.cal.wrap = (() => { const w = fresh(); w.login.idx = 6; w.login.last = L.dayNum(day(0)); LO.claimLogin(w, day(1)); return LO.loginStatus(w, day(2)).idx === 0; })();
+      o.calEsc = L.LOGIN.map((x) => x.gold);
+      o.scaled = (() => { const g = fresh({ progress: { bounty: 10 } }); return LO.claimLogin(g, day(0)).got.gold === Math.round(150 * LO.goldScale(g)) && LO.goldScale(g) > 2; })();
       // ---- streak + freezes ----
-      const st = fresh(); const sum = { outcome: 'quit', kills: 10, stage: 1, stagesCleared: 0, loot: [], killsBy: {} };
-      const s1 = LO.onRunEnd(st, sum, day(0), rr).streak, s1b = LO.onRunEnd(st, sum, day(0, 20), rr).streak, s2 = LO.onRunEnd(st, sum, day(1, 1), rr).streak;
-      const n0 = st.currency.nuggets; const s3 = LO.onRunEnd(st, sum, day(2), rr).streak;
-      o.streak = { s1: s1.n, same: s1b.n === 1 && !s1b.extended, s2: s2.n, s3: s3.n, ms: s3.milestones.length === 1 && s3.milestones[0].n === 3 && st.currency.nuggets - n0 === 10 };
+      const st = fresh(); const sum = { outcome: 'quit', kills: 10, wave: 1, loot: [], killsBy: {} };
+      const s1 = LO.onRunEnd(st, sum, day(0)).streak, s1b = LO.onRunEnd(st, sum, day(0, 20)).streak, s2 = LO.onRunEnd(st, sum, day(1, 1)).streak;
+      const g0 = st.currency.gold; const s3 = LO.onRunEnd(st, sum, day(2)).streak;
+      o.streak = { s1: s1.n, same: s1b.n === 1 && !s1b.extended, s2: s2.n, s3: s3.n, ms: s3.milestones.length === 1 && s3.milestones[0].n === 3 && st.currency.gold - g0 === 300 };
       st.streak.freezes = 1;
       const nf = LO.rollover(st, day(4)); // missed day 3
-      o.streak.freeze = nf.some((x) => x.type === 'freeze') && st.streak.n === 3 && st.streak.freezes === 0 && LO.onRunEnd(st, sum, day(4), rr).streak.n === 4;
+      o.streak.freeze = nf.some((x) => x.type === 'freeze') && st.streak.n === 3 && st.streak.freezes === 0 && LO.onRunEnd(st, sum, day(4)).streak.n === 4;
       st.streak.freezes = 1;
       const nl = LO.rollover(st, day(8)); // missed 3 days, 1 freeze
       o.streak.lost = nl.some((x) => x.type === 'streakLost' && x.n === 4) && st.streak.n === 0 && st.records.longestStreak === 4;
-      const fz = fresh({ currency: { gold: 0, nuggets: 100 } });
-      o.freeze = [LO.buyFreeze(fz).ok, LO.buyFreeze(fz).ok, LO.buyFreeze(fz).why, fz.currency.nuggets, fz.streak.freezes];
+      o.noBuy = !LO.buyFreeze && L.STREAK_MILESTONES.every((x) => x.gold > 0 && !x.nuggets);
       // ---- local midnight + DST ----
       o.dst = [[2026, 2, 8], [2026, 10, 1]].map(([y, mo, d]) => L.dayNum(at(y, mo, d, 0, 30)) - L.dayNum(at(y, mo, d - 1, 23, 30)));
-      o.dstWeek = L.dayNum(at(2026, 2, 15)) - L.dayNum(at(2026, 2, 8)) === 7;
-      const mid = fresh(); LO.claimLogin(mid, at(2026, 11, 10, 23, 58), rr);
+      const mid = fresh(); LO.claimLogin(mid, at(2026, 11, 10, 23, 58));
       o.midnight = !LO.loginStatus(mid, at(2026, 11, 10, 23, 59, 59)).canClaim && LO.loginStatus(mid, at(2026, 11, 11, 0, 1)).canClaim;
       o.resetIn = Math.round(LO.questsResetIn(at(2026, 11, 10, 23, 0)) / 60e3);
-      // ---- quests ----
+      // ---- daily quests ----
       const q = fresh(), q2 = fresh(); LO.rollover(q, day(0)); LO.rollover(q2, day(0, 22));
-      o.q = { n: q.quests.daily.length, distinct: new Set(q.quests.daily.map((x) => x.id)).size === 3, sameForAll: JSON.stringify(q.quests.daily) === JSON.stringify(q2.quests.daily), weekly: !!q.quests.weekly, texts: q.quests.daily.every((x) => LO.questText(x).length > 5) };
+      o.q = { n: q.quests.daily.length, distinct: new Set(q.quests.daily.map((x) => x.id)).size === 3, sameForAll: JSON.stringify(q.quests.daily) === JSON.stringify(q2.quests.daily), noWeekly: !('weekly' in q.quests), texts: q.quests.daily.every((x) => LO.questText(x).length > 5) };
       LO.rollover(q2, day(1)); o.q.newDay = JSON.stringify(q.quests.daily.map((x) => x.id + x.n)) !== JSON.stringify(q2.quests.daily.map((x) => x.id + x.n)) && q2.quests.daily.every((x) => x.p === 0);
-      LO.rollover(q2, day(6)); const wk0 = q2.quests.week; LO.rollover(q2, day(7)); o.q.weekRoll = q2.quests.week === wk0 + 1;
       o.pool = L.DAILY_POOL.map((x) => x.id).join(',');
-      const big = { outcome: 'win', kills: 2000, stage: 5, stagesCleared: 4, gold: 1e6, dashes: 999, levelUps: 99, elites: 50, loot: [{ rarity: 2 }, { rarity: 3 }, { rarity: 3 }, { rarity: 4 }], killsBy: { coyote: 999, bandit: 999, dan: 999, rattler: 999 } };
-      q.quests.weekly = { id: 'w_daily', t: 'dailies', mode: 'sum', n: 5, p: 0, claimed: false };
-      const pre = q.quests.daily.map((x) => x.p);
-      const moved = LO.onRunEnd(q, big, day(0, 14), rr).quests;
-      o.q.done = q.quests.daily.every((x) => x.p === x.n) && pre.every((p) => p === 0) && moved.length >= 3;
-      o.q.preBonus = !LO.bonusReady(q) && !LO.claimBonus(q, day(0), rr).ok;
-      const g0 = q.currency.gold, k0 = q.currency.nuggets;
-      const cl = [0, 1, 2].map((i) => LO.claimQuest(q, i, day(0), rr).ok);
-      o.q.claim = cl.every(Boolean) && q.currency.gold - g0 === 360 && q.currency.nuggets - k0 === 9 && !LO.claimQuest(q, 0, day(0), rr).ok;
-      o.q.weeklyDailies = q.quests.weekly.p === 3;
-      const bb = q.gear.bag.length, bo = LO.claimBonus(q, day(0), rr);
-      o.q.bonus = bo.ok && bo.got.items[0].rarity === 2 && bo.got.nuggets === 10 && q.gear.bag.length === bb + 1 && !LO.claimBonus(q, day(0), rr).ok;
-      const st2 = fresh(); LO.rollover(st2, day(0)); st2.quests.daily = [{ id: 'stage', t: 'stage', mode: 'max', n: 4, p: 0, claimed: false }];
-      LO.questsRun(st2, { stage: 3 }); LO.questsRun(st2, { stage: 2 }); o.q.max = st2.quests.daily[0].p === 3;
-      // ---- weekly event ----
-      o.ev = { ids: [0, 7, 14, 21].map((k) => LO.currentEvent(day(k)).id).sort().join(','), sameWeek: LO.currentEvent(day(0)).id === LO.currentEvent(day(6, 23)).id };
-      const endsAt = new Date(day(2) + LO.eventEndsIn(day(2)));
-      o.ev.endsMonday = endsAt.getDay() === 1 && endsAt.getHours() === 0 && endsAt.getMinutes() === 0;
-      const e = fresh(); LO.rollover(e, day(0));
-      const er = LO.eventRun(e, LO.runStats({ outcome: 'win', kills: 80, stagesCleared: 4 }), day(0));
-      o.ev.pts = er.gain === 80 + 40 + 50;
-      o.ev.track = L.EVENT_TRACK.length === 5 && L.EVENT_TRACK.every((x, i, a) => i === 0 || x.pts > a[i - 1].pts);
-      o.ev.claim = LO.claimEvent(e, 0, day(0), rr).ok && !LO.claimEvent(e, 0, day(0), rr).ok && !LO.claimEvent(e, 1, day(0), rr).ok;
-      LO.rollover(e, day(7)); o.ev.reset = e.event.pts === 0 && e.event.claimed.length === 0;
-      // event effects inside a run
-      const MAP = await import('/js/data/map.js'); const F = await import('/js/data/foes.js');
-      const mk = (event) => { const s = new Stage({ bounty: 3, lvl: 3, area: F.stopInfo(3).area, stages: 4, index: 0, def: MAP.stagesFor(3)[0], build: { ...newBuild(), event }, settings: window.__dd.save.settings, seed: 7, biome: 'desert' }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; return s; };
-      const gA = mk(null), gB = mk({ gold: 2 }); gA.addGold(100); gB.addGold(100);
-      o.goldRush = gB.b.gold === gA.b.gold * 2 || Math.abs(gB.b.gold - gA.b.gold * 2) <= 1;
-      const snA = mk(null), snB = mk(L.EVENTS.find((x) => x.id === 'stampede').mods); let a = 0, b2 = 0;
-      for (let i = 0; i < 2000; i++) { if (snA.pickTier() === 'quick') a++; if (snB.pickTier() === 'quick') b2++; }
-      o.snakes = [a, b2];
-      const ps = fresh(); const snakeDay = [0, 7, 14, 21].map((k) => day(k)).find((t) => LO.currentEvent(t).id === 'stampede'), otherDay = [0, 7, 14, 21].map((k) => day(k)).find((t) => LO.currentEvent(t).id !== 'stampede');
-      LO.rollover(ps, otherDay); const px1 = LO.addPassXp(ps, 100, otherDay); const px2 = LO.addPassXp(ps, 100, snakeDay);
-      o.snakePass = [px1, px2];
-      // ---- Trail Pass ----
-      const p = fresh({ currency: { gold: 0, nuggets: 1000 } }); LO.rollover(p, day(0));
-      const se = LO.seasonEndsIn(day(0)); o.pass = { ends: se > 0 && se <= 28 * 864e5, tiers: L.PASS.tiers, len: L.PASS.days };
-      p.pass.xp = 1250; o.pass.tier = LO.passTier(p);
-      const sk = LO.skipTier(p); o.pass.skip = sk.ok && LO.passTier(p) === 3 && p.currency.nuggets === 975;
-      o.pass.free = LO.passClaimable(p).length === 3;
-      const bp = LO.buyPremium(p); o.pass.prem = bp.ok && p.currency.nuggets === 675 && LO.passClaimable(p).length === 6 && !LO.buyPremium(p).ok;
-      const ca = LO.claimAllPass(p, day(0), rr); o.pass.all = ca.n === 6 && LO.passClaimable(p).length === 0;
-      o.pass.rewards = Array.from({ length: 30 }, (_, i) => [L.passReward(i + 1, false), L.passReward(i + 1, true)]).every(([f, pr]) => f && pr && (f.gold || f.nuggets || f.item != null) && (pr.gold || pr.nuggets || pr.item != null || pr.freeze));
-      o.pass.t30 = L.passReward(30, true).item === 4 && L.passReward(30, false).item === 3;
-      p.pass.xp = 30 * 500; o.pass.maxSkip = LO.skipTier(p).why === 'maxed';
-      const pe = fresh(); LO.rollover(pe, day(0)); pe.pass.season -= 1; pe.pass.xp = 3 * 500; const nug0 = pe.currency.nuggets, gold0 = pe.currency.gold;
-      const notes = LO.rollover(pe, day(0, 13));
-      const sn = notes.find((x) => x.type === 'seasonEnd');
-      o.pass.seasonEnd = !!sn && sn.got.n === 3 && pe.pass.xp === 0 && pe.pass.free.length === 0 && (pe.currency.nuggets > nug0 || pe.currency.gold > gold0);
-      // ---- shop ----
-      const sh = fresh({ currency: { gold: 0, nuggets: 1000 } });
-      const H6 = 6 * 3600e3, base = Math.floor(day(0) / H6) * H6 + 60e3;
-      const offs = []; for (let i = 0; i < 40; i++) offs.push(LO.offerInfo(sh, base + i * H6).id);
-      o.shop = { rotate: offs.every((x, i) => i === 0 || x !== offs[i - 1]), kinds: new Set(offs).size, endsIn: Math.round(LO.offerInfo(sh, base).endsIn / 60e3) };
-      const s2h = fresh({ currency: { gold: 0, nuggets: 1000 } });
-      const i0 = LO.offerInfo(s2h, base); LO.seeOffer(s2h, base);
-      const i1 = LO.offerInfo(s2h, base + H6); const exp1 = Math.max(1, Math.round(i1.was * (1 - i1.off - 0.1)));
-      o.shop.missed = i1.extra === 0.1 && i1.price === exp1 && i1.price < Math.round(i1.was * (1 - i1.off)) && i0.extra === 0;
-      LO.seeOffer(s2h, base + H6); LO.offerInfo(s2h, base + 2 * H6); LO.seeOffer(s2h, base + 2 * H6); LO.offerInfo(s2h, base + 3 * H6); LO.seeOffer(s2h, base + 3 * H6);
-      o.shop.cap = Math.abs(LO.offerInfo(s2h, base + 4 * H6).extra - 0.3) < 1e-9 && Math.abs(LO.offerInfo(s2h, base + 9 * H6).extra - 0.3) < 1e-9;
-      const bo2 = LO.buyOffer(s2h, base + 9 * H6, rr);
-      o.shop.buy = bo2.ok && !LO.buyOffer(s2h, base + 9 * H6, rr).ok && LO.offerInfo(s2h, base + 10 * H6).extra === 0;
-      const unseen = fresh(); LO.offerInfo(unseen, base); o.shop.unseen = LO.offerInfo(unseen, base + H6).extra === 0;
-      const gf = fresh(); const ga = LO.claimGift(gf, base, rr), gb = LO.claimGift(gf, base + 3.9 * 3600e3, rr), gc = LO.claimGift(gf, base + 4 * 3600e3, rr);
-      o.shop.gift = ga.ok && !gb.ok && gc.ok && ga.got.gold === 200 && ga.got.nuggets >= 2 && Math.round(LO.giftIn(gf, base + 4 * 3600e3 + 60e3) / 60e3) === 239;
-      const ex = fresh({ currency: { gold: 0, nuggets: 15 } }); const x1 = LO.exchange(ex), x2 = LO.exchange(ex);
-      o.shop.exchange = x1.ok && x1.gold === 400 && ex.currency.gold === 400 && ex.currency.nuggets === 5 && !x2.ok;
-      // ---- achievements ----
-      const ac = fresh(); ac.records.bountiesWon = 1; ac.records.totalKills = 1500;
-      const al = LO.achList(ac);
-      const an0 = ac.currency.nuggets; const a1 = LO.claimAch(ac, 'first'), a2 = LO.claimAch(ac, 'first'), a3 = LO.claimAch(ac, 'b5');
-      o.ach = { n: al.length, done: al.filter((x) => x.done).map((x) => x.id).sort().join(','), claim: a1.ok && !a2.ok && !a3.ok && ac.currency.nuggets - an0 === 10, uniq: L.ACHIEVEMENTS.every((x) => x.nuggets > 0 && x.name && x.text) };
-      // ---- claimables (dots + badge) ----
-      const cb = fresh(); LO.rollover(cb, base);
-      const k1 = LO.claimables(cb, base);
-      LO.claimLogin(cb, base, rr); LO.seeOffer(cb, base); LO.claimGift(cb, base, rr);
-      const k2 = LO.claimables(cb, base);
-      cb.records.bountiesWon = 1; cb.pass.xp = 1000;
-      const k3 = LO.claimables(cb, base);
+      const big = { outcome: 'win', kills: 2000, wave: 5, waves: 5, gold: 1e6, dashes: 999, levelUps: 99, elites: 50, loot: [{ rarity: 2 }, { rarity: 3 }, { rarity: 3 }, { rarity: 4 }], killsBy: { coyote: 999, bandit: 999, dan: 999, rattler: 999, armadillo: 999, buzzard: 999 } };
+      q.quests.daily = [{ id: 'kills', t: 'kills', mode: 'sum', n: 80, p: 0, claimed: false }, { id: 'wave', t: 'wave', mode: 'max', n: 5, p: 0, claimed: false }, { id: 'wins', t: 'wins', mode: 'sum', n: 1, p: 0, claimed: false }];
+      const moved = LO.onRunEnd(q, big, day(0, 14)).quests;
+      o.q.done = q.quests.daily.every((x) => x.p === x.n) && moved.length === 3;
+      o.q.preBonus = !LO.bonusReady(q) && !LO.claimBonus(q).ok;
+      const qg = q.currency.gold;
+      const cl = [0, 1, 2].map((i) => LO.claimQuest(q, i).ok);
+      o.q.claim = cl.every(Boolean) && q.currency.gold - qg === 450 && !LO.claimQuest(q, 0).ok;
+      const bg = q.currency.gold, bo = LO.claimBonus(q);
+      o.q.bonus = bo.ok && bo.got.gold === 500 && q.currency.gold - bg === 500 && !LO.claimBonus(q).ok;
+      const wq = fresh(); LO.rollover(wq, day(0)); wq.quests.daily = [{ id: 'wave', t: 'wave', mode: 'max', n: 4, p: 0, claimed: false }];
+      LO.questsRun(wq, LO.runStats({ outcome: 'dead', wave: 3 })); LO.questsRun(wq, LO.runStats({ outcome: 'dead', wave: 2 })); o.q.max = wq.quests.daily[0].p === 3;
+      LO.questsRun(wq, LO.runStats({ outcome: 'win', wave: 3, waves: 5 })); o.q.winAll = wq.quests.daily[0].p === 4;
+      // ---- claimables (red dot on REWARDS + badge) ----
+      const cb = fresh(); LO.rollover(cb, day(0));
+      const k1 = LO.claimables(cb, day(0));
+      LO.claimLogin(cb, day(0));
+      const k2 = LO.claimables(cb, day(0));
+      cb.quests.daily[0].p = cb.quests.daily[0].n;
+      const k3 = LO.claimables(cb, day(0));
       o.claim = { k1, k2, k3 };
       // ---- records ----
-      const rc = fresh(); LO.onRunEnd(rc, sum, day(0), rr);
-      o.rec = ['bestBounty', 'mostKills', 'fastestBoss', 'longestStreak'].every((k) => k in rc.records) && rc.records.longestStreak === 1;
+      const rc = fresh(); LO.onRunEnd(rc, sum, day(0));
+      o.rec = ['bestBounty', 'mostKills', 'longestStreak'].every((k) => k in rc.records) && rc.records.longestStreak === 1;
       return o;
     });
-    ok(r.mig.schema === 8 && r.mig.has && r.mig.br === 4 && r.mig.badge === false, 'schema 7: LiveOps state added; best rarity from owned gear; badge off', JSON.stringify(r.mig));
-    ok(r.bad.idx >= 0 && r.bad.idx <= 6 && r.bad.lastOk && r.bad.n === 0 && r.bad.fr === 2 && r.bad.xp === 0 && r.bad.prem === false && r.bad.gift && r.bad.missed <= 3, 'broken LiveOps save data gets repaired', JSON.stringify(r.bad));
-    ok(r.cal.d1 && r.cal.twice && r.cal.d2, 'login calendar: day 1 ($150), once a day, day 2 right after midnight (5 nuggets)', JSON.stringify(r.cal));
-    ok(r.cal.reset, 'login calendar resets to day 1 after a missed day');
-    ok(r.cal.d7 && r.cal.wrap, 'calendar day 7: Epic item + 25 nuggets, then back to day 1');
-    ok(r.calEsc[6] > r.calEsc[0] && r.calEsc[6] === Math.max(...r.calEsc), 'calendar rewards escalate to day 7', r.calEsc.join(','));
-    ok(r.streak.s1 === 1 && r.streak.same && r.streak.s2 === 2 && r.streak.s3 === 3 && r.streak.ms, 'streak: 1 run a day extends it (not twice a day); 3-day milestone pays 10 nuggets', JSON.stringify(r.streak));
+    ok(r.mig.schema === 9 && r.mig.has && r.mig.gone === '' && r.mig.badge === false, 'save: login / streak / quests kept; event, pass, shop, trophies gone', JSON.stringify(r.mig));
+    ok(r.bad.idx >= 0 && r.bad.idx <= 6 && r.bad.lastOk && r.bad.n === 0 && r.bad.fr === 2 && r.bad.q && !r.bad.weekly && !r.bad.pass, 'broken LiveOps save data gets repaired', JSON.stringify(r.bad));
+    ok(r.cal.d1 && r.cal.twice && r.cal.d2, 'daily rewards: day 1 ($150), once a day, day 2 right after midnight ($200)', JSON.stringify(r.cal));
+    ok(r.cal.reset, 'daily rewards reset to day 1 after a missed day');
+    ok(r.cal.freeze3 && r.cal.d7 && r.cal.capped && r.cal.wrap, 'days 3 and 7 add a Streak Freeze (max 2); day 7 = $1000, then back to day 1', JSON.stringify(r.cal));
+    ok(r.calEsc.every((x, i, a) => i === 0 || x > a[i - 1]), 'daily rewards escalate to day 7', r.calEsc.join(','));
+    ok(r.scaled, 'daily gold grows with your furthest stop');
+    ok(r.streak.s1 === 1 && r.streak.same && r.streak.s2 === 2 && r.streak.s3 === 3 && r.streak.ms, 'streak: 1 run a day extends it (not twice a day); 3-day milestone pays $300', JSON.stringify(r.streak));
     ok(r.streak.freeze, 'a Streak Freeze protects a missed day automatically');
     ok(r.streak.lost, 'too many missed days: streak burns out (longest streak kept)');
-    ok(r.freeze.join(',') === 'true,true,full,20,2', 'buy Streak Freezes for 40 nuggets, hold max 2', r.freeze.join(','));
-    ok(r.dst.join(',') === '1,1' && r.dstWeek, 'days count right across DST changes');
+    ok(r.noBuy, 'freezes only come from the calendar; streak milestones pay gold');
+    ok(r.dst.join(',') === '1,1', 'days count right across DST changes');
     ok(r.midnight && r.resetIn === 60, 'daily reset at local midnight', String(r.resetIn));
-    ok(r.q.n === 3 && r.q.distinct && r.q.sameForAll && r.q.weekly && r.q.texts, '3 different daily quests + 1 weekly, same for the whole day', JSON.stringify(r.q));
-    ok(r.q.newDay && r.q.weekRoll, 'new dailies every day, new weekly every Monday');
-    ok(['kills', 'normal', 'quick', 'slow', 'stage', 'rare', 'boss', 'gold', 'dash', 'level'].every((x) => r.pool.split(',').includes(x)), 'quest pool: kills, kill Normal/Quick/Slow, reach stage, find Rare+, win, gold, dashes, level ups', r.pool);
-    ok(r.q.done && r.q.preBonus, 'a run moves quest progress; bonus chest waits for all 3');
-    ok(r.q.claim && r.q.weeklyDailies, 'claim quests ($120 + 3 nuggets each, once); "complete dailies" weekly counts them');
-    ok(r.q.bonus, 'bonus chest for all 3: Rare item + 10 nuggets');
-    ok(r.q.max, '"reach stage" quests keep your best, not a sum');
-    ok(r.ev.ids === 'goldrush,lucky,stampede,uprising' && r.ev.sameWeek, 'weekly event rotates: Gold Rush, Outlaw Uprising, Stampede, Lucky Week', r.ev.ids);
-    ok(r.ev.endsMonday, 'event countdown ends Monday 12:00am');
-    ok(r.ev.pts && r.ev.track && r.ev.claim && r.ev.reset, 'event points from runs; 5-milestone track; claims once; resets weekly');
-    ok(r.goldRush, 'Gold Rush doubles gold in a run');
-    ok(r.snakes[1] > r.snakes[0] * 1.4, 'Stampede: Quick enemies everywhere', r.snakes.join(' vs '));
-    ok(r.snakePass[1] === r.snakePass[0] * 2, 'Stampede: 2x pass XP', r.snakePass.join(' vs '));
-    ok(r.pass.ends && r.pass.tiers === 30 && r.pass.len === 28 && r.pass.tier === 2, 'Trail Pass: 28-day season, 30 tiers, 500 XP each', JSON.stringify(r.pass));
-    ok(r.pass.skip && r.pass.free, 'skip a tier for 25 nuggets');
-    ok(r.pass.prem && r.pass.all, 'premium track for 300 nuggets; CLAIM ALL takes both tracks');
-    ok(r.pass.rewards && r.pass.t30 && r.pass.maxSkip, 'every tier has a free + premium reward; tier 30 = Epic / Legendary');
-    ok(r.pass.seasonEnd, 'season ends: unclaimed rewards are handed out, pass resets');
-    ok(r.shop.rotate && r.shop.kinds >= 5 && r.shop.endsIn > 355 && r.shop.endsIn <= 360, 'limited offer rotates every 6 hours, never twice in a row', JSON.stringify(r.shop));
-    ok(r.shop.missed && r.shop.unseen, 'saw it and passed: next offer gets +10% off (not if never seen)');
-    ok(r.shop.cap && r.shop.buy, 'extra discount caps at 30%, resets after buying; one buy per offer');
-    ok(r.shop.gift, 'free gift every 4 hours');
-    ok(r.shop.exchange, 'exchange 10 nuggets for $400');
-    ok(r.ach.n >= 15 && r.ach.uniq && r.ach.done === 'first,k1k' && r.ach.claim, `${r.ach.n} achievements with nugget rewards; claim once`, r.ach.done);
-    ok(r.claim.k1.login === 1 && r.claim.k1.shop === 2 && r.claim.k1.total === r.claim.k1.trail + r.claim.k1.pass + r.claim.k1.shop, 'claimables: login + gift + unseen offer counted', JSON.stringify(r.claim.k1));
-    ok(r.claim.k2.total === 0, 'claimables drop to 0 once claimed/seen', JSON.stringify(r.claim.k2));
-    ok(r.claim.k3.ach === 1 && r.claim.k3.pass === 2 && r.claim.k3.total === 3, 'achievements + pass tiers show up as claimable', JSON.stringify(r.claim.k3));
-    ok(r.rec, 'records: best bounty, most kills, fastest boss, longest streak');
+    ok(r.q.n === 3 && r.q.distinct && r.q.sameForAll && r.q.noWeekly && r.q.texts, '3 different daily quests (no weekly), same for the whole day', JSON.stringify(r.q));
+    ok(r.q.newDay, 'new dailies every day');
+    ok(['kills', 'normal', 'quick', 'slow', 'wave', 'rare', 'wins', 'gold', 'dash', 'level', 'elite'].every((x) => r.pool.split(',').includes(x)), 'quest pool: kills, kill Normal/Quick/Slow, reach a wave, Rare+, wins, gold, dashes, level ups, elites', r.pool);
+    ok(r.q.done && r.q.preBonus, 'a run moves quest progress; bonus waits for all 3');
+    ok(r.q.claim && r.q.bonus, 'claim quests ($150 each, once) + $500 bonus for all 3');
+    ok(r.q.max && r.q.winAll, '"reach wave" keeps your best; a win counts as all 5 waves');
+    ok(r.claim.k1.login === 1 && r.claim.k1.rewards === 1 && r.claim.k1.total === 1, 'claimables: today\'s login', JSON.stringify(r.claim.k1));
+    ok(r.claim.k2.total === 0, 'claimables drop to 0 once claimed', JSON.stringify(r.claim.k2));
+    ok(r.claim.k3.quests === 1 && r.claim.k3.total === 1, 'a finished quest shows up as claimable', JSON.stringify(r.claim.k3));
+    ok(r.rec, 'records: best bounty, most kills, longest streak');
     ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
   }
 
-  console.log('\niPhone landscape 852x393: LiveOps hub, results, walkable Saloon');
+  console.log('\niPhone landscape 852x393: REWARDS, badge, boss free perks, results');
   if (want(10)) {
     const ctx = await browser.newContext(IPHONE);
-    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 8, tutorial: { firstRunDone: true }, currency: { gold: 2000, nuggets: 600 }, progress: { bounty: 3 }, records: { totalRuns: 5, bestBounty: 2, bountiesWon: 2, totalKills: 1200 } }));`);
+    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 9, tutorial: { firstRunDone: true }, currency: { gold: 2000 }, progress: { bounty: 4 }, records: { totalRuns: 5, bestBounty: 3, bountiesWon: 3, totalKills: 1200 } }));`);
     await ctx.addInitScript(() => { window.__badge = []; navigator.setAppBadge = (n) => { window.__badge.push(n); return Promise.resolve(); }; navigator.clearAppBadge = () => { window.__badge.push(0); return Promise.resolve(); }; });
     const page = await ctx.newPage();
     const errs = watch(page, 'p6-ui');
     await page.goto(BASE); await page.waitForTimeout(600);
     await page.click('#btn-play'); await page.waitForTimeout(600);
-    const cd0 = await page.evaluate(() => ({ popup: !!document.getElementById('calendar'), dot: !!document.getElementById('dot-quests') }));
-    await page.click('#wm-quests'); await page.waitForSelector('#hub-panel');
-    const cd = { ...cd0, daily: await page.evaluate(() => !!document.getElementById('dot-daily')) };
-    ok(!cd.popup && cd.dot && cd.daily, 'daily calendar: no pop-up; red dot on QUESTS and on its DAILY button', JSON.stringify(cd));
-    await page.click('#hub-calendar'); await page.waitForSelector('#calendar');
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '60-calendar.png') });
+    const cd0 = await page.evaluate(() => ({ popup: !!document.getElementById('calendar'), dot: !!document.getElementById('dot-rewards') }));
+    ok(!cd0.popup && cd0.dot, 'daily rewards: no pop-up; red dot on REWARDS', JSON.stringify(cd0));
+    await page.click('#wm-rewards'); await page.waitForSelector('#hub-panel');
+    const rw = await page.evaluate(() => ({ tiles: document.querySelectorAll('.cal-tile').length, today: document.getElementById('cal-1').classList.contains('today'), frz: [3, 7].every((d) => /×1/.test(document.getElementById('cal-' + d).textContent)), q: document.querySelectorAll('#quests .q-row').length, timer: /\d/.test(document.getElementById('q-timer').textContent), streak: !!document.getElementById('hub-streak'), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
+    ok(rw.tiles === 7 && rw.today && rw.frz && rw.q === 4 && rw.timer && rw.streak, 'REWARDS: 7-day calendar (freezes on days 3 + 7), 3 dailies + bonus, reset timer; streak flame in the top bar', JSON.stringify(rw));
+    ok(rw.fit, 'REWARDS fits without scrolling');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '60-rewards.png') });
     const g0 = await page.evaluate(() => window.__dd.save.currency.gold);
     await page.click('#cal-claim'); await page.waitForTimeout(200);
-    ok(await page.evaluate((g) => window.__dd.save.currency.gold > g && window.__dd.save.login.idx === 1, g0), 'claim day 1 from the calendar');
-    await page.click('#cal-close'); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => !document.getElementById('dot-daily')), 'DAILY dot clears once claimed');
-    const tr = await page.evaluate(() => ({ ev: !!document.getElementById('ev-banner'), q: document.querySelectorAll('#quests .q-row').length, streak: !!document.getElementById('hub-streak'), timer: /\d/.test(document.getElementById('ev-timer').textContent), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
-    ok(tr.ev && tr.timer && tr.q === 5 && tr.streak, 'Quests panel: event banner + countdown, 3 dailies + bonus chest + weekly; streak flame in the top bar', JSON.stringify(tr));
-    ok(tr.fit, 'Quests panel fits without scrolling');
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '61-quests-live.png') });
-    await page.click('#panel-close'); await page.waitForTimeout(100);
-    const dots = await page.evaluate(() => ({ town: !!document.querySelector('#dot-town'), shop: window.__dd.LO.claimables(window.__dd.save).shop }));
-    ok(dots.town && dots.shop, 'red dot on TOWN (Shop gift ready)', JSON.stringify(dots));
-    // Gear stats
-    await page.evaluate(() => window.__dd.openPanel('gear')); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => !!document.getElementById('stat-hp')), 'stats live in the Gear panel');
-    await page.click('#panel-close');
-    // Event track
-    await page.click('#wm-quests'); await page.click('#ev-banner'); await page.waitForSelector('#event-track');
-    ok(await page.evaluate(() => document.querySelectorAll('#event-track .evt-m').length === 5), 'event track shows 5 milestones');
-    await page.click('#ev-close'); await page.click('#panel-close');
-    // Pass
-    await page.click('#wm-pass'); await page.waitForTimeout(200);
-    const n0 = await page.evaluate(() => window.__dd.save.currency.nuggets);
-    await page.click('#pass-skip'); await page.waitForTimeout(100);
-    await page.click('#pass-premium'); await page.waitForTimeout(150);
-    const pt = await page.evaluate(() => ({ tier: document.getElementById('pass-tier').textContent, nug: window.__dd.save.currency.nuggets, prem: window.__dd.save.pass.premium, cells: document.querySelectorAll('#pass-track [id^="pass-f-"]').length, timer: /\d/.test(document.getElementById('pass-timer').textContent) }));
-    ok(/1/.test(pt.tier) && pt.prem && pt.nug === n0 - 25 - 300 && pt.cells === 30 && pt.timer, 'Pass panel: skip a tier (25), unlock premium (300), 30 tiers, season countdown', JSON.stringify(pt));
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '62-pass.png') });
-    await page.click('#pass-claimall'); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => window.__dd.save.pass.free.includes(1) && window.__dd.save.pass.prem.includes(1)), 'CLAIM ALL takes tier 1 free + premium');
-    // Shop
-    await page.click('#panel-close'); await page.evaluate(() => window.__dd.openPanel('shop')); await page.waitForTimeout(200);
-    const so = await page.evaluate(() => ({ was: !!document.querySelector('.shop-offer s, .shop-offer .so-was'), timer: /\d/.test(document.getElementById('offer-timer').textContent), seen: window.__dd.save.shop.seen, cards: ['freeze', 'exchange', 'pass'].every((k) => !!document.getElementById('shop-' + k)), horses: !!document.getElementById('shop-horses') }));
-    ok(so.was && so.timer && so.seen && so.cards && !so.horses, 'Shop: limited offer with "was" price + countdown; freeze, exchange, pass (no horses)', JSON.stringify(so));
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '63-shop.png') });
-    await page.click('#gift-claim'); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => !!document.getElementById('gift-timer') && !window.__dd.LO.claimables(window.__dd.save).shop), 'claim the free gift: 4-hour countdown, Shop dot clears');
-    const fr = await page.evaluate(() => window.__dd.save.streak.freezes);
-    await page.click('#shop-freeze .px-btn'); await page.waitForTimeout(100);
-    ok(await page.evaluate((f) => window.__dd.save.streak.freezes === f + 1, fr), 'buy a Streak Freeze in the Shop');
-    // Trophies
-    await page.click('#panel-close'); await page.click('#wm-quests'); await page.click('#hub-trophies'); await page.waitForTimeout(200);
-    const tro = await page.evaluate(() => ({ n: document.querySelectorAll('[id^="ach-row-"]').length, first: !!document.querySelector('#ach-first:not([disabled])') }));
-    ok(tro.n >= 15 && tro.first, 'Trophies: achievements list, FIRST BOUNTY claimable', JSON.stringify(tro));
-    const an = await page.evaluate(() => window.__dd.save.currency.nuggets);
-    await page.click('#ach-first'); await page.waitForTimeout(100);
-    ok(await page.evaluate((n) => window.__dd.save.currency.nuggets === n + 10, an), 'claim an achievement for nuggets');
-    await page.click('#tro-rec'); await page.waitForTimeout(100);
-    ok(await page.evaluate(() => /LONGEST STREAK/i.test(document.getElementById('records').textContent) && /FASTEST BOSS/i.test(document.getElementById('records').textContent)), 'Records: best bounty, most kills, fastest boss, longest streak');
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '64-records.png') });
-    await page.click('#trophies-back'); await page.waitForTimeout(100);
+    const cl = await page.evaluate((g) => ({ gold: window.__dd.save.currency.gold - g, idx: window.__dd.save.login.idx, got: document.getElementById('cal-1').classList.contains('got'), btn: document.getElementById('cal-claim').textContent }), g0);
+    ok(cl.gold > 150 && cl.idx === 1 && cl.got && cl.btn === 'COME BACK TOMORROW', 'claim day 1 (gold scaled to your furthest stop)', JSON.stringify(cl));
+    await page.evaluate(() => { const x = window.__dd.save.quests.daily[0]; x.p = x.n; window.__dd.openPanel('rewards'); }); await page.waitForTimeout(150);
+    const qg = await page.evaluate(() => window.__dd.save.currency.gold);
+    await page.click('#q-claim-0'); await page.waitForTimeout(150);
+    ok(await page.evaluate((g) => window.__dd.save.currency.gold > g && window.__dd.save.quests.daily[0].claimed && !!document.querySelector('#q-0 .q-ok'), qg), 'claim a finished quest for gold');
+    await page.click('#panel-close'); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => !document.getElementById('dot-rewards')), 'REWARDS dot clears once everything is claimed');
     // App badge: off by default, on from Settings
+    await page.evaluate(() => { const x = window.__dd.save.quests.daily[1]; x.p = x.n; });
     const b0 = await page.evaluate(() => window.__badge.filter((x) => x > 0).length);
     await page.evaluate(() => { document.getElementById('hub-menu').click(); }); await page.click('#btn-settings'); await page.waitForTimeout(150);
     await page.click('#set-badge button[data-v="true"]'); await page.waitForTimeout(200);
     const bd = await page.evaluate(() => ({ on: window.__dd.save.settings.badge, last: window.__badge[window.__badge.length - 1] }));
-    ok(b0 === 0 && bd.on && bd.last > 0, 'app badge: off until turned on in Settings, then shows the claimable count', JSON.stringify({ b0, ...bd }));
+    ok(b0 === 0 && bd.on && bd.last === 1, 'app badge: off until turned on in Settings, then shows the claimable count', JSON.stringify({ b0, ...bd }));
     await page.click('#settings-back').catch(() => page.keyboard.press('Escape')); await page.waitForTimeout(150);
-    // A run: streak + quests + pass on the results screen
-    await page.evaluate(() => window.__dd.openHub('trail')); await page.waitForTimeout(150);
-    await page.evaluate(() => { window.__dd.save.quests.daily[0] = { id: 'stage', t: 'stage', mode: 'max', n: 5, p: 0, claimed: false }; });
+    // boss stop: 3 free perks to start
+    await page.evaluate(() => window.__dd.openHub('map')); await page.waitForTimeout(150);
+    await page.evaluate(() => window.__dd.showStop(3)); await page.waitForTimeout(150);
+    ok(/3 FREE PERKS/.test(await page.textContent('#hub-card, .stop-card, #wm-card').catch(() => '')) || (await page.evaluate(() => /3 FREE PERKS/.test(document.getElementById('hub').textContent))), 'boss card: 3 free perks to start');
     await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.bounty, null, { timeout: 5000 });
-    // walkable Saloon
-    await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForSelector('#saloon', { timeout: 6000 });
-    await page.evaluate(() => { const B = window.__dd.bounty; B.build.gold = 500; B.build.hp = 20; B.hud.render(); });
-    await page.waitForTimeout(300);
-    const sr = await page.evaluate(() => ({ mode: window.__dd.bounty.mode, room: !!window.__dd.bounty.room, station: !!document.getElementById('saloon-station'), canPause: window.__dd.bounty.canPause, noRide: !document.getElementById('sal-go') && !!document.getElementById('sal-bag') }));
-    ok(sr.mode === 'saloon' && sr.room && !sr.station && sr.canPause && sr.noRide, 'Saloon is a room you walk around (no menu until you walk up to something; leave by the doors only)', JSON.stringify(sr));
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '65-saloon-room.png') });
-    // walk with the touch joystick
-    const p0 = await page.evaluate(() => ({ ...window.__dd.bounty.room.p }));
-    const jb = await page.evaluate(() => { const L = window.__dd.bounty.layout, sc = window.__dd.state.scale; return { x: L.fixedBase.x * sc, y: L.fixedBase.y * sc, r: L.joyR * sc }; });
-    await touch(page, 'down', 21, jb.x, jb.y); await touch(page, 'move', 21, jb.x - jb.r, jb.y);
-    await page.waitForTimeout(500);
-    await touch(page, 'up', 21, jb.x - jb.r, jb.y);
-    const p1 = await page.evaluate(() => ({ ...window.__dd.bounty.room.p }));
-    ok(p1.x < p0.x - 15, 'joystick walks the cowboy around the Saloon', `${p0.x.toFixed(0)} -> ${p1.x.toFixed(0)}`);
-    for (const [id, check] of [['bar', '#sal-heal'], ['table', '#sal-mystery'], ['trader', '#sal-perk-0']]) {
-      await page.evaluate((id) => window.__dd.saloonGo(id), id); await page.waitForTimeout(200);
-      const st = await page.evaluate((c) => ({ open: !!document.getElementById('saloon-station'), btn: !!document.querySelector(c), ov: !!window.__dd.bounty.overlay, inp: window.__dd.bounty.input.enabled, pause: window.__dd.bounty.canPause }), check);
-      ok(st.open && st.btn && st.ov && !st.inp && !st.pause, `walk up to the ${id}: its menu pops up, movement stops`, JSON.stringify(st));
-      if (id === 'bar') {
-        const hp0 = await page.evaluate(() => window.__dd.bounty.build.hp);
-        await page.click('#sal-heal'); await page.waitForTimeout(100);
-        const hb = await page.evaluate(() => ({ hp: window.__dd.bounty.build.hp, hud: document.getElementById('sal-gold').textContent, gold: window.__dd.bounty.build.gold }));
-        ok(hb.hp > hp0 && hb.hud === '$' + hb.gold, 'bartender heals; the room HUD gold updates', JSON.stringify(hb));
-        if (shotsDir) await snap(page, { path: path.join(shotsDir, '66-saloon-bar.png') });
-      }
-      if (id === 'trader' && shotsDir) await snap(page, { path: path.join(shotsDir, '67-saloon-trader.png') });
-      await page.click('#sal-back'); await page.waitForTimeout(150);
-      const bk = await page.evaluate(() => ({ open: !!document.getElementById('saloon-station'), inp: window.__dd.bounty.input.enabled }));
-      ok(!bk.open && bk.inp, `BACK closes the ${id} menu and you can walk again`);
-      await page.waitForTimeout(150);
-      ok(await page.evaluate(() => !document.getElementById('saloon-station')), `standing still at the ${id} doesn't reopen it`);
-    }
-    await page.evaluate(() => window.__dd.saloonGo('door')); await page.waitForSelector('#sal-ride', { timeout: 2000 });
-    await page.click('#sal-back'); await page.waitForTimeout(100);
-    await page.evaluate(() => window.__dd.saloonGo('door')); await page.waitForSelector('#sal-ride', { timeout: 2000 });
-    await page.click('#sal-ride'); await page.waitForTimeout(300);
-    ok(await page.evaluate(() => window.__dd.bounty.index === 3 && !document.getElementById('saloon') && !window.__dd.bounty.room), 'walk out the batwing doors: RIDE ON to stage 4');
-    // win the bounty -> results
-    await page.waitForFunction(() => window.__dd.run && window.__dd.bounty.index === 3, null, { timeout: 8000 });
-    await page.evaluate(() => { window.__dd.cheat({ god: true }); window.__dd.cheat({ time: 0.3 }); });
+    await page.evaluate(() => window.__dd.cheat({ skip: true }));
+    await page.waitForSelector('#perk-pick', { timeout: 8000 });
+    const fp = await page.evaluate(() => ({ title: document.querySelector('#perk-pick').textContent, free: window.__dd.bounty.freePicks, boss: !!window.__dd.run.boss }));
+    ok(/FREE PERK!/.test(fp.title) && /3 TO PICK/.test(fp.title) && fp.free === 3 && fp.boss, 'boss stop: FREE PERK! picker opens at the start', JSON.stringify({ free: fp.free, boss: fp.boss }));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '65-boss-free-perk.png') });
+    for (let i = 0; i < 40 && (await page.evaluate(() => window.__dd.bounty.freePicks > 0 || !!document.getElementById('perk-pick'))); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(200); }
+    const fp2 = await page.evaluate(() => ({ perks: window.__dd.bounty.build.perks.length, free: window.__dd.bounty.freePicks, pick: !!document.getElementById('perk-pick') }));
+    ok(fp2.perks === 3 && fp2.free === 0 && !fp2.pick, '3 picks, then the fight', JSON.stringify(fp2));
+    await page.evaluate(() => window.__dd.bounty.quit()); await page.waitForSelector('#results'); await page.click('#res-menu'); await page.waitForTimeout(300);
+    // a won bounty: streak + quests on the results screen
+    await page.evaluate(() => { window.__dd.save.quests.daily[2] = { id: 'wave', t: 'wave', mode: 'max', n: 5, p: 0, claimed: false }; window.__dd.showStop(4); }); await page.waitForTimeout(150);
+    await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 8000 });
+    await page.evaluate(() => window.__dd.cheat({ skip: true })); await page.waitForFunction(() => window.__dd.run && window.__dd.debug().phase === 'play', null, { timeout: 8000 });
+    await page.evaluate(() => { window.__dd.cheat({ god: true }); const r = window.__dd.run; for (let i = 0; i < 80 && !r.ended && r.phase !== 'clear'; i++) r.waveKill(); });
     for (let i = 0; i < 80 && !(await page.$('#results')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(150); }
     await page.waitForSelector('#results', { timeout: 5000 });
     await page.waitForTimeout(2600);
-    const rs = await page.evaluate(() => ({ live: !!document.getElementById('res-live'), quests: !!document.getElementById('res-quests'), streak: window.__dd.save.streak.n, last: window.__dd.last && window.__dd.last.live, burst: !!document.getElementById('streak-burst') }));
-    ok(rs.live && rs.quests && rs.streak === 1 && rs.last && rs.last.pass.gain > 0 && rs.last.event.gain > 0, 'results: pass XP bar, event points, quest progress, streak started', JSON.stringify({ ...rs, last: !!rs.last }));
+    const rs = await page.evaluate(() => ({ live: !!document.getElementById('res-live'), quests: document.getElementById('res-quests') && document.getElementById('res-quests').textContent, streak: window.__dd.save.streak.n, last: window.__dd.last && window.__dd.last.live, wave: document.getElementById('res-wave').textContent, title: document.querySelector('#results .px-title').textContent }));
+    ok(rs.title === 'BOUNTY COMPLETE!' && /ALL 5/.test(rs.wave) && rs.live && /Reach wave 5/.test(rs.quests || '') && rs.streak === 1 && rs.last && rs.last.streak, 'results: all 5 waves, quest progress, streak started', JSON.stringify({ ...rs, last: !!rs.last }));
+    ok(await page.evaluate(() => window.__dd.save.progress.bounty === 5 && window.__dd.last.reward === 420), 'stop 4 won: $420 reward, stop 5 unlocked');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '68-results-live.png') });
     ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
@@ -1510,7 +1372,7 @@ async function main() {
   console.log('\nLoading screens (real timing, iPhone landscape)');
   if (want(11)) {
     const ctx = await browser.newContext(IPHONE);
-    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 8, tutorial: { firstRunDone: true }, currency: { gold: 9000, nuggets: 300 }, progress: { bounty: 36, won: true, at: 36 }, records: { totalRuns: 60, bestBounty: 36, bountiesWon: 36 } }));`);
+    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 9, tutorial: { firstRunDone: true }, currency: { gold: 9000 }, progress: { bounty: 18, won: true, at: 18 }, records: { totalRuns: 60, bestBounty: 18, bountiesWon: 18 } }));`);
     const page = await ctx.newPage();
     const errs = watch(page, 'load');
     // progress curve: monotonic, full before the end, 2.5-7s; bullet landing schedule built on it
@@ -1556,7 +1418,7 @@ async function main() {
     }
     ok(tl.length >= 20 && tl.every((x, i) => i === 0 || x >= tl[i - 1]) && last && last.b === 12 && flightOk, 'bullet belt fills one cartridge at a time; all 12 are in by the time it loads', tl.join(','));
     await page.waitForFunction(() => !window.__dd.loading() && document.getElementById('hub'), null, { timeout: 9000 });
-    // 8: Ride Into Legend (stop 36 card, after Hollow Jack)
+    // 8: Ride Into Legend (stop 18 card, after Hollow Jack)
     await page.click('#btn-legend-map'); await page.click('#legend-confirm-yes'); await page.click('#legend-confirm2-yes'); await page.waitForTimeout(300);
     const l8 = await page.evaluate(() => ({ st: window.__dd.loading(), B: window.__dd.save.progress.bounty }));
     ok(l8.st && l8.B === 1, 'Ride Into Legend: reset saved, loading screen while it settles', JSON.stringify(l8));
@@ -1574,10 +1436,10 @@ async function main() {
     const l22 = await page.evaluate(() => ({ st: window.__dd.loading(), res: !!document.getElementById('results') }));
     ok(l22.st && l22.st.kind === 'menu', 'MAP from results: loading screen, then the map', JSON.stringify(l22));
     await page.waitForFunction(() => !window.__dd.loading() && document.getElementById('hub') && !document.getElementById('results'), null, { timeout: 9000 });
-    // 17: before the boss (stop 6: fight, saloon, boss)
-    await page.evaluate(() => { window.__dd.save.progress.bounty = 6; window.__dd.showStop(6); });
-    await page.click('#btn-ride'); await page.waitForFunction(() => !window.__dd.loading() && window.__dd.state.inRun, null, { timeout: 9000 });
-    await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForTimeout(400);
+    // 17: before the boss (stop 3 is the boss alone)
+    await page.evaluate(() => { window.__dd.save.progress.bounty = 3; window.__dd.showStop(3); });
+    await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.state.inRun && window.__dd.bounty && window.__dd.bounty.mode === 'loading', null, { timeout: 12000 });
+    await page.waitForTimeout(300);
     const l17 = await page.evaluate(() => ({ st: window.__dd.loading(), mode: window.__dd.bounty.mode, canPause: window.__dd.bounty.canPause, stage: !!window.__dd.run }));
     ok(l17.st && l17.st.kind === 'boss' && l17.st.boss === 'bart' && /BART/.test(l17.st.tip) && l17.mode === 'loading' && !l17.canPause && !l17.stage, 'before the boss: WANTED poster loading screen with a boss tip (no pausing)', JSON.stringify(l17));
     if (shotsDir) { await page.waitForTimeout(900); await snap(page, { path: path.join(shotsDir, '82-loading-boss.png') }); }
@@ -1587,7 +1449,7 @@ async function main() {
     await page.click('#res-menu'); await page.waitForFunction(() => !window.__dd.loading() && document.getElementById('hub') && !document.getElementById('results'), null, { timeout: 9000 });
     // 7: import a save
     await page.click('#hub-menu'); await page.click('#btn-save'); await page.waitForTimeout(200);
-    const data = await page.evaluate(() => JSON.stringify({ app: 'deadeye-drifter-save', schema: 7, exportedAt: Date.now(), data: { ...window.__dd.save, currency: { gold: 4242, nuggets: 1 } } }));
+    const data = await page.evaluate(() => JSON.stringify({ app: 'deadeye-drifter-save', schema: 9, exportedAt: Date.now(), data: { ...window.__dd.save, currency: { gold: 4242 } } }));
     const f = path.join(os.tmpdir(), 'dd-import-test.json'); fs.writeFileSync(f, data);
     await page.setInputFiles('#import-file', f); await page.waitForSelector('#import-confirm-yes', { timeout: 3000 }); await page.click('#import-confirm-yes'); await page.waitForTimeout(300);
     const l7 = await page.evaluate(() => ({ st: window.__dd.loading(), gold: window.__dd.save.currency.gold }));
@@ -1606,13 +1468,18 @@ async function main() {
       await page.goto(BASE);
       const m = await page.evaluate(async () => {
         const S = await import('/js/meta/save.js');
-        return { fresh: S.migrate({ schema: 7 }).tutorial.tips, vet: S.migrate({ schema: 6, records: { totalRuns: 4 }, tutorial: { firstRunDone: true } }).tutorial.tips,
-          kept: S.migrate({ schema: 7, records: { totalRuns: 9 }, tutorial: { firstRunDone: true, tips: { elite: 1 } } }).tutorial.tips, def: S.defaultSave().tutorial.tips };
+        return { fresh: S.migrate({ schema: 7 }).tutorial.tips, old: S.migrate({ schema: 6, records: { totalRuns: 4 }, tutorial: { firstRunDone: true, tips: { elite: 1 } } }).tutorial.tips,
+          vet: S.migrate({ schema: 9, records: { totalRuns: 4 }, tutorial: { firstRunDone: true } }).tutorial.tips,
+          kept: S.migrate({ schema: 9, records: { totalRuns: 9 }, tutorial: { firstRunDone: true, tips: { elite: 1 } } }).tutorial.tips, def: S.defaultSave().tutorial.tips };
       });
-      ok(JSON.stringify(m.fresh) === '{}' && m.vet.veteran && !m.kept.veteran && m.kept.elite && JSON.stringify(m.def) === '{}', 'save: tips list (new players see them, existing players skip them, seen ones kept)', JSON.stringify(m));
+      ok(JSON.stringify(m.fresh) === '{}' && JSON.stringify(m.old) === '{}' && m.vet.veteran && !m.kept.veteran && m.kept.elite && JSON.stringify(m.def) === '{}', 'save: tips list (new players and pre-1.2 saves see them, a save with no list skips them, seen ones kept)', JSON.stringify(m));
       // brand-new player: first run
       await page.waitForFunction(() => window.__dd && window.__dd.run && window.__dd.bounty.mode === 'stage', null, { timeout: 15000 });
-      await page.waitForTimeout(300); await page.evaluate(() => window.__dd.cheat({ god: true }));
+      await page.waitForFunction(() => document.querySelector('#tip-pop .px-title'), null, { timeout: 8000 }).catch(() => {});
+      ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'WAVES' && !window.__dd.bounty.canPause), 'first fight: WAVES tip (game paused)');
+      if (shotsDir) await snap(page, { path: path.join(shotsDir, '86-tip-waves.png') });
+      await page.click('#tip-ok'); await page.waitForTimeout(200);
+      await page.evaluate(() => window.__dd.cheat({ god: true }));
       await page.evaluate(() => window.__dd.run.addXp(window.__dd.run.b.xpNext + 1)); await page.waitForTimeout(500);
       const lv = await page.evaluate(() => ({ tip: document.querySelector('#tip-pop .px-title')?.textContent, pick: !!document.getElementById('perk-pick'), canPause: window.__dd.bounty.canPause, t: window.__dd.run.timeLeft }));
       await page.waitForTimeout(400);
@@ -1632,21 +1499,17 @@ async function main() {
       await page.evaluate(() => document.querySelector('#perk-pick .perk-card').click());
       await page.evaluate(() => window.__dd.run.spawnGolden()); await page.waitForTimeout(300);
       ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'GOLDEN BANDIT!'), 'first Golden Bandit: tip');
-      await page.click('#tip-ok');
-      await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForTimeout(800);
-      ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'THE SALOON' && !window.__dd.bounty.input.enabled), 'first Saloon: walk-around tip (no walking until it closes)');
-      if (shotsDir) await snap(page, { path: path.join(shotsDir, '86-tip-saloon.png') });
       await page.click('#tip-ok'); await page.waitForTimeout(200);
-      ok(await page.evaluate(() => window.__dd.bounty.input.enabled && window.__dd.bounty.canPause), 'Saloon: walking again after GOT IT');
+      ok(await page.evaluate(() => window.__dd.bounty.input.enabled && window.__dd.bounty.canPause), 'fighting again after GOT IT');
       const seen = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('deadeye.save')).tutorial.tips).sort().join(','));
-      ok(seen === 'elite,golden,levelup,saloon', 'seen tips are saved', seen);
+      ok(seen === 'elite,golden,levelup,waves', 'seen tips are saved', seen);
       ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
       await ctx.close();
     }
     // hub tabs: one tip per tab on the first visit; Settings brings them back
     {
       const ctx = await browser.newContext({ ...IPHONE, tips: true });
-      await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 7, tutorial: { firstRunDone: true, tips: {} }, currency: { gold: 500, nuggets: 50 }, records: { totalRuns: 1 } }));`);
+      await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 9, tutorial: { firstRunDone: true, tips: {} }, currency: { gold: 500 }, records: { totalRuns: 1 } }));`);
       const page = await ctx.newPage(); const errs = watch(page, 'tips');
       await page.goto(BASE); await page.waitForTimeout(400);
       ok(await page.evaluate(() => !document.getElementById('tip-pop')), 'no tip on the title screen');
@@ -1658,13 +1521,15 @@ async function main() {
       ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'DUSTY GULCH'), 'first Town visit: DUSTY GULCH tip');
       await page.click('#tip-ok');
       const tabs = [];
-      for (const [t, want] of [['gear', 'GEAR'], ['upgrades', 'UPGRADES'], ['crates', 'CRATES'], ['pass', 'TRAIL PASS'], ['shop', 'SHOP'], ['quests', 'QUESTS'], ['till', 'SALOON TILL']]) {
-        await page.evaluate((t) => window.__dd.openPanel(t), t); await page.waitForTimeout(200);
-        tabs.push((await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent)) === want);
-        await page.click('#tip-ok'); await page.click('#panel-close');
+      for (const [t, want] of [['mine', 'GOLD MINE'], ['gear', 'GEAR SHOP'], ['casino', 'CASINO'], ['upgrades', "SHERIFF'S OFFICE"], ['rewards', 'REWARDS']]) {
+        await page.evaluate((t) => window.__dd.openPanel(t), t); await page.waitForTimeout(250);
+        const got = await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent);
+        tabs.push(got === want ? 'ok' : t + ':' + got);
+        if (got) await page.click('#tip-ok');
+        await page.click('#panel-close'); await page.waitForTimeout(150);
       }
-      ok(tabs.every(Boolean), 'each panel has its tip on the first visit', tabs.join(','));
-      await page.evaluate(() => window.__dd.openPanel('gear')); await page.waitForTimeout(200);
+      ok(tabs.every((x) => x === 'ok'), 'each building (and REWARDS) has its tip on the first visit', tabs.join(','));
+      await page.evaluate(() => window.__dd.openPanel('gear')); await page.waitForTimeout(250);
       ok(await page.evaluate(() => !document.getElementById('tip-pop')), 'no tip on later visits');
       await page.click('#panel-close');
       await page.click('#hub-menu'); await page.click('#btn-settings'); await page.click('#set-tips'); await page.waitForTimeout(100);
@@ -1678,7 +1543,7 @@ async function main() {
     // a player from before tips existed: none pop up
     {
       const ctx = await browser.newContext({ ...IPHONE, tips: true });
-      await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 7, tutorial: { firstRunDone: true }, records: { totalRuns: 12 } }));`);
+      await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 9, tutorial: { firstRunDone: true }, records: { totalRuns: 12 } }));`);
       const page = await ctx.newPage(); const errs = watch(page, 'tips');
       await page.goto(BASE); await page.waitForTimeout(400);
       await page.click('#btn-play'); await page.waitForTimeout(300); await page.evaluate(() => window.__dd.openPanel('gear')); await page.waitForTimeout(200);
@@ -1696,7 +1561,8 @@ async function main() {
     await page.goto(BASE); await page.waitForTimeout(400);
     const r = await page.evaluate(async () => {
       const { Stage, newBuild } = await import('/js/run/stage.js'); const E = await import('/js/data/enemies.js'); const P = await import('/js/data/perks.js');
-      const mk = (idx = 0, build = newBuild()) => { const s = new Stage({ bounty: 2, index: idx, def: E.STAGES[idx], build, settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: 'desert', boss: 'bart' }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; return s; };
+      const MAPq = await import('/js/data/map.js'), Fq = await import('/js/data/foes.js'); const quiet = (n) => { const d0 = MAPq.stagesFor(n)[0]; return { ...d0, eliteChance: 0, eliteWave: null, waves: d0.waves.map((w) => ({ ...w, interval: 99 })) }; };
+      const mk = (idx = 0, build = newBuild()) => { const s = new Stage({ bounty: 2, lvl: Fq.stopLevel(2), area: Fq.stopInfo(2).area, index: 0, def: quiet(2), build, settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: 'desert' }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; return s; };
       const o = {};
       // pickups fade
       { const s = mk(); for (let i = 0; i < 30; i++) s.update(1 / 60); s.enemies.clear && s.enemies.clear();
@@ -1735,7 +1601,8 @@ async function main() {
     await page.goto(BASE); await page.waitForTimeout(400);
     const r = await page.evaluate(async () => {
       const { Stage, newBuild } = await import('/js/run/stage.js'); const E = await import('/js/data/enemies.js');
-      const mk = (B = 1, extra = {}) => { const s = new Stage({ bounty: B, index: 0, def: E.STAGES[0], build: newBuild(), settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: 'desert', ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.spawnT = 99; s.def = { ...s.def, interval: [99, 99] }; s.phase = 'play'; s.enemies.clear(); return s; };
+      const MAPq = await import('/js/data/map.js'), Fq = await import('/js/data/foes.js'); const quiet = (n) => { const d0 = MAPq.stagesFor(n)[0]; return { ...d0, eliteChance: 0, eliteWave: null, waves: d0.waves.map((w) => ({ ...w, interval: 99 })) }; };
+      const mk = (B = 1, extra = {}) => { const s = new Stage({ bounty: B, lvl: Fq.stopLevel(B), area: Fq.stopInfo(B).area, index: 0, def: quiet(B), build: newBuild(), settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: 'desert', ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.spawnT = 99; s.def = { ...s.def, interval: [99, 99] }; s.phase = 'play'; s.enemies.clear(); return s; };
       const o = {};
       // coyote: crouch (telegraph) -> leap -> winded; hurts on contact
       { const s = mk(); const c = s.spawn('coyote', 0, { x: s.p.x + 45, y: s.p.y }); c.spawnT = 1; c.t = 0;
@@ -1778,16 +1645,16 @@ async function main() {
         const mkL = (n, extra = {}) => { const info = F.stopInfo(n), st = MAP.stagesFor(n); const s = new Stage({ bounty: n, lvl: n, area: info.area, index: 0, stages: st.length, def: st[0], build: newBuild(), settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: info.area.ground, ...extra }); s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 }; s.spawnT = 99; s.def = { ...s.def, interval: [99, 99], eliteEvery: 0 }; s.phase = 'play'; s.enemies.clear(); return s; };
         o.foes = {};
         for (const id of F.FOE_IDS) {
-          const d = F.FOES[id], n = F.AREAS.findIndex((a) => a.id === d.area) * 6 + 3, s = mkL(n);
+          const d = F.FOES[id], n = F.AREAS.findIndex((a) => a.id === d.area) * 3 + 2, s = mkL(n);
           const e = s.spawnFoe(id, s.p.x + 70, s.p.y); e.spawnT = 1; s.S.range = 1; // hold fire: an unkillable foe would just get knocked back
           let hurt = 0, threat = 0; const h0 = s.hurtPlayer.bind(s), t0 = s.tickHurt.bind(s); s.hurtPlayer = (dd, ...a) => { hurt += dd; h0(dd, ...a); }; s.tickHurt = (dd, ...a) => { hurt += dd; t0(dd, ...a); };
           for (let i = 0; i < 60 * 8; i++) { e.hp = e.maxHp; s.b.hp = 1e6; s.p.inv = 0; s.update(1 / 60); threat = Math.max(threat, s.ebullets.n + s.hazards.n + s.zones.n); }
           o.foes[id] = { hp: e.maxHp, want: BAL.foeHp(d.tier, n), hurt: Math.round(hurt), threat };
         }
-        { const s = mkL(3); const e = s.spawnFoe('bandit', s.p.x + 70, s.p.y, { elite: true }); o.elite2 = { r: e.maxHp / BAL.foeHp('normal', 3) }; }
+        { const s = mkL(2); const e = s.spawnFoe('bandit', s.p.x + 70, s.p.y, { elite: true }); o.elite2 = { r: e.maxHp / BAL.foeHp('normal', 2) }; }
         // bosses: one per area boss stop; each attacks; a kill ends in slow-mo + clear
         o.bosses2 = {};
-        for (const [n, id] of [[6, 'bart'], [12, 'kate'], [18, 'undertaker'], [24, 'ironhorse'], [30, 'mossback'], [36, 'jack']]) {
+        for (const [n, id] of [[3, 'bart'], [6, 'kate'], [9, 'undertaker'], [12, 'ironhorse'], [15, 'mossback'], [18, 'jack']]) {
           const info = F.stopInfo(n), st = MAP.stagesFor(n), last = st.length - 1;
           const s = new Stage({ bounty: n, lvl: n, area: info.area, index: last, stages: st.length, def: st[last], build: newBuild(), settings: { shake: 'off', damageNumbers: true }, seed: 3, biome: info.area.ground, boss: info.area.boss });
           s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, joy: {}, lastKeyboard: 0 };
@@ -1814,7 +1681,7 @@ async function main() {
     { const bad = Object.entries(r.foes).filter(([, f]) => !(f.hurt > 0 || f.threat > 0)); ok(bad.length === 0, `all ${Object.keys(r.foes).length} map foes attack`, JSON.stringify(bad)); }
     { const bad = Object.entries(r.foes).filter(([, f]) => Math.abs(f.hp - f.want) > 1); ok(bad.length === 0, 'map foe HP comes from the balance table (Normal 4 / Quick 2 / Slow 6 hits)', JSON.stringify(bad)); }
     ok(Math.abs(r.elite2.r - 3) < 0.02, 'map elites: x3 HP', JSON.stringify(r.elite2));
-    { const B = r.bosses2, ids = Object.keys(B); ok(ids.length === 6 && ids.every((id) => B[id].kind === 'boss' && B[id].type === id), 'boss stops 6/12/18/24/30/36: Bart, Kate, Undertaker, Iron Horse, Mossback, Hollow Jack', JSON.stringify(B));
+    { const B = r.bosses2, ids = Object.keys(B); ok(ids.length === 6 && ids.every((id) => B[id].kind === 'boss' && B[id].type === id), 'boss stops 3/6/9/12/15/18: Bart, Kate, Undertaker, Iron Horse, Mossback, Hollow Jack', JSON.stringify(B));
       ok(ids.every((id) => B[id].hurt > 0 || B[id].threat > 0), 'every boss attacks', JSON.stringify(B));
       ok(ids.every((id) => B[id].phase === 'clear' && B[id].slow && /BOUNTY COMPLETE/.test(B[id].banner)), 'every boss: kill -> slow-mo + BOUNTY COMPLETE', JSON.stringify(B));
       ok(ids.every((id, i) => i === 0 || B[id].hp / B[id].up > B[ids[i - 1]].hp / B[ids[i - 1]].up), 'boss HP (per second it can be hit) rises stop by stop', ids.map((id) => B[id].hp).join(',')); }
@@ -1849,33 +1716,34 @@ async function main() {
       const { Stage, newBuild } = await import('/js/run/stage.js');
       const MAP = await import('/js/data/map.js'); const F = await import('/js/data/foes.js');
       const out = {};
-      for (const B of [1, 5]) for (const idx of [0, 1, 3]) {
-        let maxOn = 0, early = 0, kills = 0;
+      for (const B of [1, 2, 5, 17]) for (const idx of [0]) {
+        let maxOn = 0, early = 0, kills = 0, waves = 0;
         for (let seed = 1; seed <= 2; seed++) {
           const info = F.stopInfo(B), st = MAP.stagesFor(B);
           const r = new Stage({ bounty: B, lvl: B, area: info.area, stages: st.length, index: idx, def: st[idx], build: newBuild(), settings: window.__dd.save.settings, seed, biome: info.area.ground });
-          r.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 });
+          r.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); r.tipQ = [];
           const ax = { x: 0, y: 0 }; let t = 0;
           r.input = { axis: () => ax, takeDash: () => false, joy: {}, lastKeyboard: 0 };
           r.cheatGod = true;
-          while (!r.ended && t < 60) {
+          while (!r.ended && t < 100) {
             ax.x = Math.cos(t * 0.8); ax.y = Math.sin(t * 0.8);
             r.update(1 / 60); t += 1 / 60;
             if (r.pendingLevels) r.pendingLevels = 0;
             let on = 0; for (let i = 0; i < r.enemies.n; i++) { const e = r.enemies.items[i]; const sx = e.x - r.cam.x, sy = e.y - r.cam.y; if (e.hp > 0 && sx > -8 && sx < 434 && sy > -8 && sy < 205) on++; }
             maxOn = Math.max(maxOn, on); if (r.def.time - r.timeLeft < 10) early = Math.max(early, on);
           }
-          kills += r.stageKills;
+          kills += r.stageKills; waves += r.wave;
         }
-        out[`B${B}S${idx + 1}`] = { maxOn, early, kills: kills / 2 };
+        out[`B${B}`] = { maxOn, early, kills: kills / 2, waves: waves / 2 };
       }
       return out;
     });
-    ok(dens.B1S1.maxOn <= 16, 'Stage 1: never more than ~15 enemies on screen', JSON.stringify(dens.B1S1));
-    ok(dens.B1S1.early >= 2, 'Stage 1: action from the first seconds', String(dens.B1S1.early));
-    ok(dens.B1S1.kills >= 15, 'Stage 1: plenty to shoot (15+ kills with no perks; Normal foes take 4 hits)', String(dens.B1S1.kills));
-    ok(Object.values(dens).every((d) => d.maxOn <= 21) && dens.B1S2.kills >= 15 && dens.B1S4.kills >= 15, 'all fight stages (Bounty 1 + 5): crowd stays readable (<= 21 on screen), plenty to shoot', JSON.stringify(dens));
-    ok(dens.B5S1.kills >= 7, 'Bounty 5 stage 1: a fresh build still gets kills (enemies are tougher since 1.0.4)', String(dens.B5S1.kills));
+    console.log('    density', JSON.stringify(dens));
+    ok(dens.B1.maxOn <= 16, 'stop 1: never more than ~15 enemies on screen', JSON.stringify(dens.B1));
+    ok(dens.B1.early >= 2, 'stop 1: action from the first seconds', String(dens.B1.early));
+    ok(dens.B1.kills >= 25 && dens.B1.waves >= 2, 'stop 1: plenty to shoot with no perks (25+ kills, wave 3+ reached)', JSON.stringify(dens.B1));
+    ok(Object.values(dens).every((d) => d.maxOn <= 24), 'every bounty (stops 1, 2, 5, 17): crowd stays readable (<= 24 on screen)', JSON.stringify(dens));
+    ok(dens.B5.kills >= 10, 'stop 5: a fresh build still gets kills', String(dens.B5.kills));
     await ctx.close();
   }
   /* ---------------- portrait ---------------- */
@@ -1928,30 +1796,32 @@ async function main() {
     ok(!(await page.$('#pause')), 'Esc resumes');
     const hint = await page.evaluate(() => window.__dd.run.input.lastKeyboard > 0);
     ok(hint, 'keyboard detected (hint switches to WASD text)');
-    // Saloon: walk to the bar with the keyboard, Esc backs out of its menu
-    await page.evaluate(() => window.__dd.cheat({ stage: 2 })); await page.waitForSelector('#saloon', { timeout: 6000 }); await page.waitForTimeout(200);
+    // Town: walk the street into the casino with the arrow keys, up to the table; Esc backs out of the panel
+    await page.evaluate(() => window.__dd.bounty.quit()); await page.waitForSelector('#results'); await page.waitForTimeout(300);
+    await page.click('#res-menu'); await page.waitForFunction(() => !window.__dd.loading() && document.getElementById('hub') && !document.getElementById('results'), null, { timeout: 9000 });
+    await page.evaluate(() => window.__dd.showStop(0)); await page.waitForFunction(() => window.__dd.scene && window.__dd.scene.place === 'street', null, { timeout: 5000 });
     const hold = async (keys, ms) => { for (const k of keys) await page.keyboard.down(k); await page.waitForTimeout(ms); for (const k of keys) await page.keyboard.up(k); };
-    const walkTo = async (target) => {
-      for (let i = 0; i < 40; i++) {
-        const st = await page.evaluate((t) => { const R = window.__dd.bounty.room, g = R.g, p = R.p; const tx = (g.bar.x0 + g.bar.x1) / 2 + 10; return { open: !!document.getElementById('saloon-station'), dx: tx - p.x, dy: g.floorTop + 4 - p.y, tableBlock: Math.abs(p.x - g.table.x) < g.table.rx + 16 && p.y > g.table.y - 6, leftOfTable: p.x < g.table.x }; }, target);
-        if (st.open) return true;
+    const walk = async (where, done) => {
+      for (let i = 0; i < 60; i++) {
+        const st = await page.evaluate(([w, d]) => { const sc = window.__dd.scene, g = sc.g, p = sc.p;
+          if (d === 'casino' ? sc.place === 'casino' && !sc.pending : !!document.getElementById('hub-panel')) return { done: true };
+          if (sc.pending) return { wait: true };
+          const t = w === 'door' ? { x: g.b.find((b) => b.id === 'casino').door, y: g.walkTop } : (() => { const T = sc.table(); return { x: T.x, y: T.y + T.ry + 4 }; })();
+          return { dx: t.x - p.x, dy: t.y - p.y }; }, [where, done]);
+        if (st.done) return true;
+        if (st.wait) { await page.waitForTimeout(100); continue; }
         const keys = [];
-        if (Math.abs(st.dx) > 4) keys.push(st.dx < 0 ? 'ArrowLeft' : 'ArrowRight');
-        if (st.dy < -2 && Math.abs(st.dx) < 20) { // along the floor first, then up to the bar (not past the trader)
-          if (!st.tableBlock) keys.push('ArrowUp');
-          else if (!keys.length) keys.push(st.leftOfTable ? 'ArrowLeft' : 'ArrowRight'); // step out from under the card table
-        }
-        await hold(keys, 120);
+        if (Math.abs(st.dx) > 3) keys.push(st.dx < 0 ? 'ArrowLeft' : 'ArrowRight');
+        if (!keys.length || where === 'table') keys.push(st.dy < -2 || !keys.length ? 'ArrowUp' : 'ArrowDown'); // along the street first, then up to the door (not into the other shops)
+        await hold(keys, 90);
       }
       return false;
     };
-    ok(await walkTo('bar') && await page.evaluate(() => !!document.querySelector('#saloon-station.station-bar')), 'desktop: walk up to the bar with the arrow keys and its menu opens');
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '21-desktop-saloon.png') });
+    ok(await walk('door', 'casino'), 'desktop: walk down the street with the arrow keys and into the casino');
+    ok(await walk('table', 'panel') && await page.evaluate(() => window.__dd.hub.panel === 'casino'), 'desktop: walk up to the blackjack table and it opens');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '21-desktop-casino.png') });
     await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => !document.getElementById('saloon-station') && !document.getElementById('pause') && window.__dd.bounty.input.enabled), 'Esc closes the station menu (not the pause menu)');
-    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-    ok(!!(await page.$('#pause')), 'Esc pauses inside the Saloon');
-    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => !document.getElementById('hub-panel') && window.__dd.scene.place === 'casino' && !window.__dd.scene.overlay), 'Esc steps back out of the panel (still in the casino)');
     ok(errs.length === 0, 'no errors', errs.join('\n'));
     await ctx.close();
   }

@@ -3,10 +3,9 @@
 // all enemy types, elites, Golden Bandit, bosses, hazards, pickups, juice.
 // The player's build (HP, level, perks, gold...) lives in `build` and carries
 // across stages. Everything hot is pooled.
-import { NUGGETS } from '../data/economy.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
-import { PLAYER, DASH, REVOLVER, ENEMIES, ELITE, GOLDEN, BOSSES, xpToNext, WORLD, BOSS_WORLD, PICKUP_LIFE } from '../data/enemies.js';
+import { PLAYER, DASH, REVOLVER, ENEMIES, ELITE, GOLDEN, GOLD_COIN, BOSSES, xpToNext, WORLD, BOSS_WORLD, PICKUP_LIFE } from '../data/enemies.js';
 import { AREAS, FOES, TIERS, levelScale } from '../data/foes.js';
 import { foeHp } from '../data/balance.js';
 import { computeStats, applyPerk } from '../data/perks.js';
@@ -48,7 +47,7 @@ export function safeInsets(safe) { return { l: Math.max(8, safe.l), r: Math.max(
 export function newBuild(gear = null, meta = null) {
   const g = structuredClone(gear || emptyGear());
   const b = { hp: PLAYER.hp, level: 1, xp: 0, xpNext: xpToNext(1), perks: [], gold: 0, kills: 0, dmg: 0, shots: 0, dashes: 0, levelUps: 0, time: 0, elites: 0, goldens: 0, bossTime: 0,
-    gear: g, loot: [], meta: meta ? meta.map((l) => ({ ...l })) : [], nuggets: 0 };
+    gear: g, loot: [], meta: meta ? meta.map((l) => ({ ...l })) : [] };
   b.hp = computeStats([], g, b.meta).maxHp;
   return b;
 }
@@ -64,7 +63,7 @@ export class Stage {
     this.b = o.build;
     this.def = o.def;
     this.B = o.bounty;
-    this.lvl = o.lvl || o.bounty || 1; // stop number = enemy + gear level
+    this.lvl = o.lvl || o.bounty || 1; // the stop's level = enemy + gear level
     const ls = levelScale(this.lvl);
     this.scale = { hp: ls.hp, dmg: ls.dmg, gold: ls.gold, extraAlive: Math.min(4, Math.floor((this.lvl - 1) / 8)), mostWanted: false };
     this.area = o.area || AREAS[Math.min(5, Math.floor((this.lvl - 1) / 6))];
@@ -114,9 +113,14 @@ export class Stage {
     this.lvlFx = 0;
     this.boss = null;
     this.stageKills = 0;
-    const lbl = `STAGE ${o.index + 1} · ${this.def.label}`;
-    this.stageCount = o.stages || 4;
-    this.banner = this.isBoss ? null : { text: lbl, sub: this.def.time ? `SURVIVE 0:${String(this.def.time).padStart(2, '0')}` : '', t: 0, dur: 2.0 };
+    this.stageCount = o.stages || 1;
+    // waves: each has a kill counter; clear the last one to win early (or survive the clock)
+    this.waves = this.def.waves || null; this.wave = 0; this.waveLeft = this.waves ? this.waves[0].kills : 0; this.waveFx = 0;
+    if (this.waves) this.tipQ = ['waves'];
+    const tm = this.def.time ? `${Math.floor(this.def.time / 60)}:${String(this.def.time % 60).padStart(2, '0')}` : '';
+    this.banner = this.isBoss ? null : this.waves
+      ? { text: 'WAVE 1', sub: `SURVIVE ${tm} OR CLEAR ${this.waves.length} WAVES`, t: 0, dur: 2.2 }
+      : { text: this.def.label, sub: tm ? 'SURVIVE ' + tm : '', t: 0, dur: 2.0 };
     this.hintT = o.firstRun && o.index === 0 ? 0 : -1;
     this.ended = false; this.outcome = null; this.deadReady = false;
     this.input = null;
@@ -335,7 +339,7 @@ export class Stage {
     }
 
     // ---- spawner ----
-    if (!this.isBoss && !this.o.lab && (this.phase === 'play' || this.phase === 'intro')) this.direct(dt);
+    if (!this.o.lab && (this.phase === 'play' || this.phase === 'intro') && (!this.isBoss || this.def.adds)) this.direct(dt);
     this.updateWaves(dt);
     if (this.stones || this.ring) this.updateStones(dt);
 
@@ -729,6 +733,7 @@ export class Stage {
     const d = e.def, b = this.b;
     if (e.boss) return this.bossDown(e);
     b.kills++; this.stageKills++;
+    this.waveKill();
     if (!b.killsBy) b.killsBy = {};
     b.killsBy[e.type] = (b.killsBy[e.type] || 0) + 1;
     sfx('kill');
@@ -744,10 +749,8 @@ export class Stage {
     for (let i = 0; i < gems; i++) this.drop('gem', e.x, y0 + 2, i === 0 ? xp - gems + 1 : 1);
     if (e.type === 'golden') {
       b.goldens++;
-      b.nuggets = (b.nuggets || 0) + NUGGETS.golden;
-      this.num(e.x, y0 - 30, 0, false, false, false, '+' + NUGGETS.golden + ' NUGGETS');
       const n = GOLDEN.coins[0] + Math.floor(this.r() * (GOLDEN.coins[1] - GOLDEN.coins[0]));
-      for (let i = 0; i < n; i++) this.drop('coin', e.x, y0, 1 + (this.r() < 0.3 ? 1 : 0));
+      for (let i = 0; i < n; i++) this.drop('coin', e.x, y0, GOLD_COIN.golden);
       for (let i = 0; i < 30; i++) { const a = this.r() * 6.28, s = 40 + this.r() * 90; this.part(e.x, y0, Math.cos(a) * s, Math.sin(a) * s, 0.9, i % 2 ? this.col.gold : this.col.white, 2); }
       this.banner = { text: 'JACKPOT!', sub: 'GOLDEN BANDIT DOWN', t: 0, dur: 1.8, small: true };
       this.dropItem(e.x, y0, { floor: DROPS.goldenFloor });
@@ -758,17 +761,24 @@ export class Stage {
     if (e.elite) {
       b.elites++;
       const n = ELITE.coins[0] + Math.floor(this.r() * (ELITE.coins[1] - ELITE.coins[0]));
-      for (let i = 0; i < n; i++) this.drop('coin', e.x, y0, 1 + (this.r() < 0.35 ? 1 : 0));
+      for (let i = 0; i < n; i++) this.drop('coin', e.x, y0, GOLD_COIN.elite);
       sfx('jackpot');
       if (e.announced || this.r() < DROPS.eliteRandom * (this.ev.loot || 1)) this.dropItem(e.x, y0, { floor: DROPS.eliteFloor });
       return;
     }
     if (this.r() < (this.o.lootBoost ? DROPS.normalFirstRuns : DROPS.normal) * (1 + 0.05 * this.S.luck) * (this.ev.loot || 1)) this.dropItem(e.x, y0);
-    const chance = d.coin * (this.o.firstRun ? 1.25 : 1) * (1 + 0.06 * this.S.luck);
-    if (this.r() < chance) {
-      const n = 1 + (this.r() < 0.3 ? 1 : 0) + (e.type === 'snake' || e.type === 'dan' ? 1 : 0);
-      for (let i = 0; i < n; i++) this.drop('coin', e.x, y0, 1 + (this.r() < 0.25 ? 1 : 0));
-    }
+    // regular enemies drop no gold: only elites, the Golden Bandit and bosses do
+  }
+
+  /** A kill ticks the wave counter down; at 0 the next wave rolls in (after the last: bounty won). */
+  waveKill() {
+    if (!this.waves || this.phase !== 'play') return;
+    if (--this.waveLeft > 0) return;
+    this.wave++;
+    if (this.wave >= this.waves.length) { this.wonEarly = true; this.stageClear(); return; }
+    this.waveLeft = this.waves[this.wave].kills; this.waveFx = 1;
+    this.banner = { text: 'WAVE ' + (this.wave + 1), sub: this.wave === this.waves.length - 1 ? 'LAST WAVE!' : `${this.waveLeft} TO GO`, t: 0, dur: 1.4, small: true };
+    sfx('elite');
   }
 
   drop(kind, x, y, val) {
@@ -879,7 +889,7 @@ export class Stage {
     this.stones = null; this.ring = null;
     const heal = Math.min(Math.round(this.S.maxHp * 0.1), this.S.maxHp - this.b.hp);
     if (heal > 0) { this.b.hp += heal; this.num(this.p.x, this.p.y - 30, heal, false, true); }
-    this.banner = { text: 'STAGE CLEAR!', sub: 'GRAB THE LOOT BEFORE IT FADES', t: 0, dur: 2.6 };
+    this.banner = { text: this.wonEarly ? 'ALL WAVES DOWN!' : 'YOU SURVIVED!', sub: 'GRAB THE LOOT BEFORE IT FADES', t: 0, dur: 2.6 };
   }
 
   bossDown(e) {
@@ -894,8 +904,8 @@ export class Stage {
     const y0 = e.y - e.hy;
     for (let i = 0; i < 60; i++) { const a = this.r() * 6.28, s = 40 + this.r() * 160; this.part(e.x, y0, Math.cos(a) * s, Math.sin(a) * s, 0.9 + this.r() * 0.5, [this.col.fire, this.col.gold, this.col.smoke, this.col.white][i % 4], 2); }
     for (let k = 0; k < 4; k++) { const f = this.flashes.spawn(); if (f) { f.x = e.x + (this.r() - 0.5) * 30; f.y = y0 + (this.r() - 0.5) * 20; f.life = 0.4 + k * 0.1; f.r = 60; } }
-    const coins = this.o.lab ? 0 : 20 + this.lvl * 2;
-    for (let i = 0; i < coins; i++) this.drop('coin', e.x, y0, 2);
+    const coins = this.o.lab ? 0 : 24 + this.lvl;
+    for (let i = 0; i < coins; i++) this.drop('coin', e.x, y0, GOLD_COIN.boss);
     if (!this.o.lab) for (let i = 0; i < 10; i++) this.drop('gem', e.x, y0, 2);
     if (!this.o.lab) this.dropItem(e.x, y0, { floor: DROPS.bossFloor });
     const E = this.enemies;
@@ -914,35 +924,34 @@ export class Stage {
   }
 
   /* ---------------- spawning ---------------- */
-  // Map fights: the area's Normal / Quick / Slow (by bounty: 1 Normal, 2 +Quick, 3+ all three).
-  // Per enemy, Quick spawns twice as often as Normal and Slow half as often; Quick come in groups.
+  // Bounty fights: the wave sets how many are on screen, how fast they come and how fast they move.
+  // Bounty 1 of an area: Normal + Quick; bounty 2: all three. Quick come in groups and spawn twice
+  // as often per enemy as Normal; Slow half as often. Elites can show up in any wave.
+  // Boss stops: a trickle of the area's Normal / Quick for XP.
   direct(dt) {
-    const S = this.def, elapsed = S.time - this.timeLeft;
+    const S = this.def, A = this.isBoss ? S.adds : null;
+    const W = A || this.waves[Math.min(this.wave, this.waves.length - 1)];
+    const elapsed = this.t;
     const gentle = this.o.firstRun ? 1.15 : 1;
-    if (S.eliteAt && !this.eliteDone && elapsed >= S.eliteAt) { this.eliteDone = true; this.spawnElite(); return; }
-    if (S.eliteEvery) {
-      this.eliteT -= dt;
-      if (this.eliteT <= 0 && elapsed > 4) { this.eliteT = S.eliteEvery; this.spawnElite(); return; }
-    }
+    if (!A && S.eliteWave != null && !this.eliteDone && this.wave >= S.eliteWave && this.phase === 'play') { this.eliteDone = true; this.spawnElite(); return; }
     this.spawnT -= dt;
     if (this.spawnT > 0) return;
-    const k = Math.min(1, elapsed / S.time);
-    const cap = Math.round(S.alive[0] + (S.alive[1] - S.alive[0]) * k) + this.scale.extraAlive;
+    const cap = W.alive + (A ? 1 : this.scale.extraAlive);
     if (this.enemies.n >= cap) { this.spawnT = 0.15; return; }
-    this.spawnT = (S.interval[0] + (S.interval[1] - S.interval[0]) * k) * gentle;
-    if (this.r() < GOLDEN.chance * (1 + 0.1 * this.S.luck) && !this.hasType('golden')) { this.spawnGolden(); return; }
-    const tier = this.pickTier(), id = this.area[tier], d = FOES[id];
+    this.spawnT = W.interval * gentle;
+    if (!A && this.r() < GOLDEN.chance * (1 + 0.1 * this.S.luck) && !this.hasType('golden')) { this.spawnGolden(); return; }
+    const tier = this.pickTier(A ? A.tiers : null), id = this.area[tier], d = FOES[id];
     const room = cap - this.enemies.n;
-    const n = Math.max(1, Math.min(room, tier === 'quick' ? (d.group || 3) : (elapsed < 2 ? 2 : 1) + (elapsed > 25 && this.r() < 0.3 ? 1 : 0)));
-    const ec = (S.eliteChance || 0) * (this.ev.elite || 1) + (this.ev.eliteAdd || 0);
+    const n = Math.max(1, Math.min(room, tier === 'quick' ? (d.group || 3) : (elapsed < 2 ? 2 : 1) + (this.wave >= 2 && this.r() < 0.3 ? 1 : 0)));
+    const ec = A ? 0 : (S.eliteChance || 0) * (this.ev.elite || 1) + (this.ev.eliteAdd || 0);
     const a = this.r() * 6.28, [x, y] = this.offscreen(a);
     for (let i = 0; i < n; i++) {
       const elite = tier !== 'quick' && ec > 0 && this.r() < ec;
-      this.spawnFoe(id, x + (this.r() - 0.5) * 30, y + (this.r() - 0.5) * 22, { elite, lvl: this.lvl });
+      this.spawnFoe(id, x + (this.r() - 0.5) * 30, y + (this.r() - 0.5) * 22, { elite, lvl: this.lvl, speed: W.speed || 1 });
     }
   }
-  pickTier() {
-    const tiers = this.def.tiers || ['normal'];
+  pickTier(only) {
+    const tiers = only || this.def.tiers || ['normal'];
     const w = (t) => TIERS[t].spawn / (t === 'quick' ? (FOES[this.area.quick].group || 3) / (this.ev.quick || 1) : 1);
     let tot = 0; for (const t of tiers) tot += w(t);
     let x = this.r() * tot;
@@ -967,7 +976,7 @@ export class Stage {
     const tiers = (this.def.tiers || ['normal']).filter((t) => t !== 'quick');
     const t = tier || tiers[Math.floor(this.r() * tiers.length)] || 'normal';
     const [x, y] = this.offscreen(this.r() * 6.28);
-    const e = this.spawnFoe(this.area[t], x, y, { elite: true, lvl: this.lvl });
+    const e = this.spawnFoe(this.area[t], x, y, { elite: true, lvl: this.lvl, speed: this.waves ? this.waves[Math.min(this.wave, 4)].speed : 1 });
     if (e) e.announced = true;
     (this.tipQ || (this.tipQ = [])).push('elite');
     this.banner = { text: 'ELITE INCOMING!', sub: 'GOLD = BIG LOOT', t: 0, dur: 1.5, small: true };

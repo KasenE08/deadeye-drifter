@@ -21,31 +21,24 @@ On desktop it runs in any modern browser with the keyboard.
 | Dash (you can't be hit mid-roll) | DASH button, bottom right | Space / Shift |
 | Pause | ⏸ top right | Esc / P |
 
-**The map** runs from Dusty Gulch (your town) up through 6 areas: Sundown Desert, Red Rock Canyon, Hollow Creek, the Old Mine, Black Water Bayou and the Badlands. Each area has 5 bounties and a boss, so 36 stops in all. Tap a stop to ride there. The stop number is the enemy level, and gear drops at that level, themed to the area. Beaten stops can be replayed for loot.
+**The map** runs from Dusty Gulch (your town) up through 6 areas: Sundown Desert, Red Rock Canyon, Hollow Creek, the Old Mine, Black Water Bayou and the Badlands. Each area has 2 bounties and a boss, so 18 stops in all. Tap a stop to ride there. Enemies and gear get stronger the higher you go, and gear is themed to the area. Beaten stops can be replayed for loot.
 
-**A bounty** is 4 stages:
-1. Fight (45 seconds)
-2. Fight
-3. **The Saloon**: walk up to the bar (heal), the card table (mystery prize), the trader (perks) and your saddlebag (swap gear). Then leave through the doors.
-4. Fight. In the 5th bounty of each area, this one brings elites.
+**A bounty** is one 90-second fight in 5 waves. Each wave has a kill counter; when it hits 0 the next, bigger wave starts. Clear all 5 waves to win early, or just be alive when the clock runs out. The first bounty of an area has normal and quick enemies; the second adds the tough ones. Elites can show up in any wave.
 
-**A boss stop** is a fight, the Saloon, then the boss: Black Bart, Cannonball Kate, the Undertaker, the Iron Horse, Old Mossback and finally Hollow Jack.
+**A boss stop** is the boss on its own (Black Bart, Cannonball Kate, the Undertaker, the Iron Horse, Old Mossback and finally Hollow Jack), with 3 free perks to start and a few area enemies trickling in for XP.
 
-Survive each fight's timer. Enemies drop XP gems and gold. They fade after 12s, so grab them (magnet perks pull from farther away). Fill the XP bar to **level up** and pick 1 of 3 perks. Perks stack for the rest of the bounty. Watch for **elites** (big gold) and the **Golden Bandit** (catch him before he escapes).
+Enemies drop XP gems. Fill the XP bar to **level up** and pick 1 of 3 perks; perks stack for the rest of the bounty. Gold only drops from **elites**, the **Golden Bandit** (catch him before he escapes) and bosses, and fades after 12s, so grab it.
 
-Win to bank your gold, loot and the stop's reward, and to unlock the next stop. Beat Hollow Jack and you can **Ride Into Legend**: the map, gear, upgrades (not Saddlebag), gold and nuggets reset for 10 Legend Stars.
-
-Die and you can come back once with **Second Wind** (nuggets, the price doubles each use), or bank half your gold and ride home.
+Win to bank your gold, loot and the stop's reward, and to unlock the next stop. Die and you keep half the gold you picked up, plus your loot. Beat Hollow Jack and you can **Ride Into Legend**: the map, gear, upgrades, gold and the mine reset for 10 Legend Stars.
 
 ## Between runs (the map and town)
-- **Map:** tap a stop to ride there and see its card (enemies, level, reward), then RIDE OUT. QUESTS (daily quests, weekly event, daily calendar, trophies) and PASS sit on the map.
-- **Dusty Gulch:** walk around the Saloon. The bar holds the till (it earns gold while you're away), the card table has the crates, the trader runs the shop, the saddlebag is your gear and the Wanted board has the upgrades. Out the doors goes back to the map.
-- **Gear:** a paper doll with 5 slots (gun, hat, duster, boots, charm), rarities from Common to Mythic, Uniques with special effects, and a Codex of Uniques found. Equip, compare, scrap and favorite.
-- **Upgrades:** permanent stat upgrades bought with gold, plus the Legend shop (spend Legend Stars on bigger permanent boosts).
-- **Crates:** Dusty Crates (gold) and Wanted Crates (nuggets, Epic+ at least every 10 pulls).
-- **Pass:** a 30-tier Trail Pass with free and Premium tracks.
-- **Shop:** a free gift every few hours, limited offers, and Streak Freezes.
-- **Also:** a daily login calendar, a login streak, sheriff rank, achievements and records.
+- **Map:** tap a stop to ride there and see its card (enemies, level, reward), then RIDE OUT. REWARDS (daily login calendar and daily quests) sits on the map. Tap the town at the bottom to go to Dusty Gulch.
+- **Dusty Gulch:** a street you walk along, with four buildings to walk into. Walk off the right end to get back to the map.
+  - **Gold mine:** digs gold all the time, even while you're away. Collect it, and buy the Foreman (digs faster) and Ore Carts (holds more).
+  - **Gear shop:** the only place to equip gear. A paper doll with 5 slots (gun, hat, duster, boots, charm), rarities from Common to Mythic, Uniques with special effects, and a Codex. Drag gear onto the trash can to scrap it for gold, or tap the trash can to pick many at once. Favorites can't be scrapped.
+  - **Casino:** blackjack for gold. A win pays 2×, a blackjack 2.5×, the dealer stands on 17. The table limit grows with your furthest stop.
+  - **Sheriff's office:** permanent upgrades bought with gold, Ride Into Legend, and the Legend shop (spend Legend Stars on bigger permanent boosts).
+- **Also:** a login streak (Streak Freezes come from days 3 and 7 of the daily calendar).
 
 First-time tips explain each part the first time you see it. Settings → **SHOW TIPS AGAIN** brings them back. **SAVE DATA** on the title screen exports and imports your save, and the game keeps the last 3 autosaves as backups.
 
@@ -60,10 +53,10 @@ Vanilla JS ES modules and canvas, with no build step and no dependencies. [Playw
 - `gallery.html`: art direction gallery
 
 Code map:
-- `js/run/`: the run (bounty flow, stage sim, AI, rendering, Saloon room)
+- `js/run/`: the run (bounty flow, stage sim, AI, rendering)
 - `js/data/`: tuning (enemies, perks, loot, economy, LiveOps)
 - `js/meta/`: save, gear, economy and LiveOps logic
-- `js/ui/`: DOM screens (hub, results, loading screens, tips)
+- `js/ui/`: DOM screens (hub, map, town, casino, results, loading screens, tips)
 - `js/engine/`: pixel sprites, font, input, audio and music
 
 Fonts: Press Start 2P and Pixelify Sans, SIL Open Font License (see `fonts/`).
