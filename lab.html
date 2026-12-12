@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deadeye Drifter enemy lab</title>
+<meta name="claude:search" content="A test arena for a pixel-art cowboy roguelite: spawn any of 18 enemies or 6 bosses, force their attacks and abilities, jump bosses between phases, and watch a still, auto-firing cowboy face them with different guns. Pick a map stop to replay its wave mix and enemy level. Looks like a dark saloon control panel beside a pixel game screen.">
+<link rel="stylesheet" href="css/fonts.css">
+<style>
+:root{color-scheme:dark;--bg:#1b1110;--wood:#2a1a16;--wood2:#3a2620;--line:#5a3c30;--ink:#fff1dc;--dim:#c8b29a;--gold:#ffd23a;--red:#e8403a;--teal:#5fd4ff;--green:#8fdc6a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 PxDigits,'Pixelify Sans',system-ui,sans-serif;font-variant-ligatures:none;overflow-x:clip}
+h1{font:400 15px/1.3 'Press Start 2P',monospace;margin:0;color:var(--gold)}
+h2{font:700 17px/1.2 PxDigits,'Pixelify Sans',sans-serif;margin:0 0 8px;color:var(--gold)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;height:100vh}
+#view{display:flex;flex-direction:column;gap:8px;padding:12px;background:#120a09;min-height:0}
+#top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#top small{color:var(--dim);font-size:14px}
+#wrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}
+canvas{image-rendering:pixelated;display:block;border:2px solid var(--line);background:#000}
+#bar{display:flex;gap:6px;flex-wrap:wrap}
+#log{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;font-size:14px}
+#log div{background:var(--wood);border:1px solid var(--line);padding:6px 8px}
+#log b{font-weight:400;color:var(--gold)}
+#log .row{display:flex;justify-content:space-between;gap:8px}
+#panel{overflow-y:auto;background:var(--wood);border-left:2px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:14px}
+section{background:var(--wood2);border:1px solid var(--line);padding:10px}
+button{font:700 15px/1 PxDigits,'Pixelify Sans',sans-serif;font-variant-ligatures:none;color:var(--ink);background:#4a3026;border:2px solid #6e4a3a;border-bottom-color:#22140f;border-right-color:#22140f;padding:0 10px;min-height:36px;cursor:pointer;border-radius:0}
+button:hover{background:#5a3a2e}
+button:disabled,input:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+button.on{background:var(--gold);color:#2a1610;border-color:#fff27a #8a6a10 #8a6a10 #fff27a}
+button.warn{background:#7a2420;border-color:#b0403a #3a0e0c #3a0e0c #b0403a}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tabs button{font-size:13px;min-height:40px;line-height:1.1;padding:4px}
+.card{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.card:first-of-type{border-top:0;padding-top:0;margin-top:0}
+.card .hd{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.card .nm{font-weight:700;font-size:17px}
+.tier{font-size:13px;padding:1px 6px;border:1px solid}
+.tier.normal{color:var(--ink)}.tier.quick{color:var(--teal)}.tier.slow{color:#ff9a5a}.tier.boss{color:var(--red)}
+.st{font-size:14px;color:var(--dim);margin:4px 0 6px}
+.st i{font-style:normal;color:var(--ink)}
+.st span{color:var(--gold)}
+.grid{display:grid;grid-template-columns:auto repeat(6,minmax(0,1fr));gap:4px;font-size:13px;align-items:center}
+.grid button{min-height:34px;padding:0;font-size:14px}
+.grid label{color:var(--dim);white-space:nowrap;padding-right:4px}
+.grid button.boss{color:var(--red)}
+.grid .gh{font-size:13px;text-align:center;padding:0;white-space:normal;line-height:1.1}.grid .gh:first-of-type{text-align:left}
+.ctl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:15px;margin:6px 0}
+.ctl output{color:var(--gold);text-align:right}
+input[type=range]{width:100%;accent-color:var(--gold);height:28px}
+.note{font-size:13px;color:var(--dim);margin:6px 0 0}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto}#view{position:sticky;top:0;z-index:2;max-height:62vh}#panel{border-left:0;border-top:2px solid var(--line);overflow:visible}#log{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div id="view">
+    <div id="top"><h1>Enemy lab</h1><small id="sub">The cowboy fires on his own</small></div>
+    <div id="wrap"><canvas id="cv" width="426" height="197"></canvas></div>
+    <div id="bar">
+      <button id="pause">Pause</button>
+      <button id="hold">Hold fire</button>
+      <button id="walk">Walk in circles</button>
+      <button id="freeze">Freeze enemies</button>
+      <button id="clear" class="warn">Clear all</button>
+    </div>
+    <div id="log"></div>
+  </div>
+  <div id="panel">
+    <section><h2>Area</h2><div class="tabs" id="areas"></div></section>
+    <section><h2>Enemies</h2><div id="foes"></div>
+      <div class="row" style="margin-top:10px"><button id="elite">Elite spawns</button></div>
+      <p class="note">Elites: 3× HP, 1.4× damage, gold outline.</p></section>
+    <section><h2>Boss</h2><div id="boss"></div></section>
+    <section><h2>Map stop</h2><div class="grid" id="stops"></div>
+      <p class="note" id="stopnote">Pick a stop to replay its wave: that area's mix, enemy level and gear level. Pick it again to stop.</p></section>
+    <section><h2>Your gun</h2>
+      <div class="row"><button id="avg" class="on">Average player</button></div>
+      <p class="note">On: you get the average loadout for the enemy level (gear, permanent upgrades, perks). Off: pick rarity and gear level yourself.</p>
+      <div class="row" id="guns" style="margin-top:8px"></div>
+      <div class="row" id="rar" style="margin-top:8px"></div>
+      <div class="ctl"><label for="glvl">Gear level</label><input id="glvl" type="range" min="1" max="36" value="1"><output id="glvlo">1</output></div>
+      <p class="note" id="gunnote"></p></section>
+    <section><h2>Enemy level</h2>
+      <div class="ctl"><label for="elvl">Level</label><input id="elvl" type="range" min="1" max="36" value="1"><output id="elvlo">1</output></div>
+      <div class="row"><button id="link" class="on">Gear follows enemy level</button></div>
+      <p class="note">Map stop 1 to 36 sets the level. Enemy HP grows 11% a level, damage 5%. Gun damage grows 10% a level.</p></section>
+    <section><h2>Options</h2>
+      <div class="row">
+        <button id="god" class="on">God mode</button>
+        <button id="bars" class="on">HP bars</button>
+        <button id="sound">Sound</button>
+        <button id="wide" class="on">Wide view</button>
+      </div>
+      <div class="row" style="margin-top:8px" id="speeds"></div>
+    </section>
+  </div>
+</main>
+<script type="module" src="js/lab/lab.js"></script>
+</body>
+</html>

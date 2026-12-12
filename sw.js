@@ -1,7 +1,7 @@
 /* Deadeye Drifter service worker.
  * Cache-first for app assets, network-only for version.json.
  * VERSION and ASSETS are rewritten by tools/bump.mjs on every release. */
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 const CACHE = 'deadeye-' + VERSION;
 const ASSETS = [
   /*ASSETS-START*/
@@ -21,8 +21,11 @@ const ASSETS = [
   './icons/icon-512.png',
   './index.html',
   './js/data/art.js',
+  './js/data/balance.js',
   './js/data/economy.js',
   './js/data/enemies.js',
+  './js/data/foeart.js',
+  './js/data/foes.js',
   './js/data/liveops.js',
   './js/data/loot.js',
   './js/data/perks.js',
@@ -40,6 +43,7 @@ const ASSETS = [
   './js/gallery/gallery.js',
   './js/gallery/scenes.js',
   './js/gallery/uikit.js',
+  './js/lab/lab.js',
   './js/main.js',
   './js/meta/economy.js',
   './js/meta/gear.js',
@@ -48,6 +52,7 @@ const ASSETS = [
   './js/meta/saveio.js',
   './js/run/ai.js',
   './js/run/bounty.js',
+  './js/run/foes.js',
   './js/run/render.js',
   './js/run/saloonroom.js',
   './js/run/stage.js',
@@ -65,6 +70,7 @@ const ASSETS = [
   './js/ui/tips.js',
   './js/update.js',
   './js/version.js',
+  './lab.html',
   './manifest.json',
   /*ASSETS-END*/
 ];

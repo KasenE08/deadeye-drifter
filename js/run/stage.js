@@ -15,6 +15,7 @@ import { sfx } from '../engine/audio.js';
 import { groundTexture, GROUND } from './world.js';
 import { updateEnemy, updateBoss, bossIntro } from './ai.js';
 import { RENDER } from './render.js';
+import { FOE_METHODS } from './foes.js';
 const NO_EVENT = {};
 
 const LASSO_RANGE = 170; // px from the player (about the visible half-screen)
@@ -66,7 +67,7 @@ export class Stage {
     this.biome = o.biome || 'desert';
     this.isBoss = o.def.kind === 'boss';
     this.r = rng(o.seed ?? (Date.now() & 0xffff));
-    const world = this.isBoss ? BOSS_WORLD : WORLD;
+    const world = o.world || (this.isBoss ? BOSS_WORLD : WORLD);
     this.W = world.w; this.H = world.h;
     this.w = 426; this.h = 197; this.safe = { l: 8, r: 8, t: 4, b: 6 };
     this.refreshStats();
@@ -114,7 +115,8 @@ export class Stage {
     this.hintT = o.firstRun && o.index === 0 ? 0 : -1;
     this.ended = false; this.outcome = null; this.deadReady = false;
     this.input = null;
-    if (this.isBoss) bossIntro(this, o.boss);
+    this.lvl = o.lvl || 1;
+    if (this.isBoss && !o.lab) bossIntro(this, o.boss);
   }
 
   get ev() { return this.b.event || NO_EVENT; }
@@ -241,6 +243,7 @@ export class Stage {
     const alive = this.phase !== 'dead';
     const ax = alive && inp ? inp.axis() : EMPTY_AXIS;
     p.inv -= dt; p.hurtT -= dt; p.rollCd -= dt; p.shootT -= dt;
+    this.updateStatus(dt);
     if (alive && inp && inp.takeDash()) this.tryDash(ax);
     if (p.rollT > 0) {
       p.rollT -= dt;
@@ -249,7 +252,8 @@ export class Stage {
       if (this.r() < 0.7) this.part(p.x + (this.r() - 0.5) * 8, p.y, -p.vx * 0.05, -8 - this.r() * 10, 0.35, this.col.dust, 1 + (this.r() < 0.3 ? 1 : 0));
       if ((this.t * 40 | 0) % 2 === 0) this.ghost();
     } else {
-      const tx = ax.x * S.speed, ty = ax.y * S.speed;
+      const sp = p.grabT > 0 ? 0 : S.speed * (p.slowMul ?? 1);
+      const tx = ax.x * sp, ty = ax.y * sp;
       const k = Math.min(1, PLAYER.accel * dt);
       p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k;
     }
@@ -263,17 +267,18 @@ export class Stage {
     }
 
     // ---- gun + perk weapons ----
-    if (alive && this.phase !== 'clear') { this.updateGun(dt); this.updatePerkWeapons(dt); }
+    if (alive && this.phase !== 'clear' && !(p.grabT > 0) && !this.noFire) { this.updateGun(dt); this.updatePerkWeapons(dt); }
 
     // ---- bullets ----
     const E = this.enemies;
     for (let i = this.bullets.n - 1; i >= 0; i--) {
       const bl = this.bullets.items[i];
       bl.x += bl.vx * dt; bl.y += bl.vy * dt; bl.life -= dt;
+      if ((this.stones || this.ring) && this.bulletStone(bl)) { this.bullets.kill(i); continue; }
       let gone = false;
       for (let j = 0; j < E.n; j++) {
         const e = E.items[j];
-        if (e.hp <= 0 || e.spawnT < 0.1) continue;
+        if (e.hp <= 0 || e.spawnT < 0.1 || e.untarget) continue;
         const dx = bl.x - e.x, dy = bl.y - (e.y - e.hy - e.alt), rr = e.rad + 2;
         if (dx * dx + dy * dy >= rr * rr) continue;
         let seen = false;
@@ -290,9 +295,10 @@ export class Stage {
     // ---- enemy bullets ----
     for (let i = this.ebullets.n - 1; i >= 0; i--) {
       const q = this.ebullets.items[i];
-      q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
-      const dx = q.x - p.x, dy = q.y - (p.y - 9), rr = q.big ? 6 : 4.5;
-      if (alive && this.phase !== 'clear' && dx * dx + dy * dy < rr * rr && p.inv <= 0 && p.rollT <= 0) { this.hurtPlayer(q.dmg, q.x, q.y); this.ebullets.kill(i); continue; }
+      if (!this.moveEBullet(q, dt)) { q.x += q.vx * dt; q.y += q.vy * dt; }
+      q.life -= dt;
+      const dx = q.x - p.x, dy = q.y - (p.y - 9), rr = q.r ? q.r + 2 : q.big ? 6 : 4.5;
+      if (alive && this.phase !== 'clear' && dx * dx + dy * dy < rr * rr && p.inv <= 0 && p.rollT <= 0) { this.hurtPlayer(q.dmg, q.x, q.y, false, q.src); this.bulletFx(q); this.ebullets.kill(i); continue; }
       if (q.life <= 0 || q.x < -10 || q.y < -10 || q.x > this.W + 10 || q.y > this.H + 10 || this.phase === 'clear') this.ebullets.kill(i);
     }
 
@@ -306,9 +312,11 @@ export class Stage {
     for (let i = this.zones.n - 1; i >= 0; i--) {
       const z = this.zones.items[i]; z.life -= dt;
       if (z.life <= 0 || this.phase === 'clear') { this.zones.kill(i); continue; }
-      if (this.r() < dt * 6) this.part(z.x + (this.r() - 0.5) * z.r * 1.6, z.y + (this.r() - 0.5) * z.r * 0.8, 0, -14, 0.5, z.kind === 'fire' ? this.col.fire : '#8fbf58', 1);
-      const dx = (p.x - z.x) / z.r, dy = (p.y - z.y) / (z.r * 0.6);
-      if (alive && this.phase === 'play' && dx * dx + dy * dy < 1 && p.inv <= 0 && p.rollT <= 0) this.hurtPlayer(z.dmg, z.x, z.y, true);
+      if (z.kind !== 'pit' && this.r() < dt * 6) this.part(z.x + (this.r() - 0.5) * z.r * 1.6, z.y + (this.r() - 0.5) * z.r * 0.8, 0, -14, 0.5, z.kind === 'fire' ? this.col.fire : '#8fbf58', 1);
+      const dx = (p.x - z.x) / z.r, dy = (p.y - z.y) / (z.r * 0.6), inZone = dx * dx + dy * dy < 1;
+      if (z.kind === 'pit') { if (inZone) { const l = Math.hypot(dx, dy) || 1; p.x = z.x + dx / l * z.r * 1.02; p.y = z.y + dy / l * z.r * 0.6 * 1.02; } continue; }
+      if (z.kind === 'venom') { z.tk = (z.tk || 0) - dt; if (alive && this.phase === 'play' && inZone && z.tk <= 0) { z.tk = 0.5; this.addPoison(1); } continue; }
+      if (alive && this.phase === 'play' && inZone && p.inv <= 0 && p.rollT <= 0) this.hurtPlayer(z.dmg, z.x, z.y, true, z.src);
     }
 
     // ---- enemies ----
@@ -317,12 +325,15 @@ export class Stage {
       if (e.hp <= 0) { E.kill(i); continue; }
       e.flash -= dt; e.ph += dt; e.spawnT += dt;
       if (e.stun > 0) { e.stun -= dt; e.x += e.kx * dt; e.y += e.ky * dt; const kd = Math.exp(-10 * dt); e.kx *= kd; e.ky *= kd; continue; }
-      if (e.boss) updateBoss(this, e, dt, alive); else updateEnemy(this, e, dt, alive, i);
+      if (e.def.v2) { if (e.boss) this.updateFoeBoss(e, dt, alive); else this.updateFoe(e, dt, alive, i); }
+      else if (e.boss) updateBoss(this, e, dt, alive); else updateEnemy(this, e, dt, alive, i);
       if (e.hp <= 0 && !e.boss) { E.kill(i); continue; }
     }
 
     // ---- spawner ----
-    if (!this.isBoss && (this.phase === 'play' || this.phase === 'intro')) this.direct(dt);
+    if (!this.isBoss && !this.o.lab && (this.phase === 'play' || this.phase === 'intro')) this.direct(dt);
+    this.updateWaves(dt);
+    if (this.stones || this.ring) this.updateStones(dt);
 
     // ---- pickups ----
     // Gold and XP fade PICKUP_LIFE seconds after they drop (blinking near the end): grab them or lose them.
@@ -411,7 +422,7 @@ export class Stage {
     let best = null, bd = range * range;
     for (let i = 0; i < E.n; i++) {
       const e = E.items[i];
-      if (e.hp <= 0 || e.spawnT < 0.15 || (e.boss && e.st === 'away')) continue;
+      if (e.hp <= 0 || e.spawnT < 0.15 || e.untarget || (e.boss && e.st === 'away')) continue;
       if (e.x < 0 || e.x > this.W || e.y < 0 || e.y > this.H + 10) continue;
       const dx = e.x - p.x, dy = e.y - p.y, d = (dx * dx + dy * dy) * (e.boss ? 0.45 : 1); // bosses get priority
       if (d < bd) { bd = d; best = e; }
@@ -447,7 +458,7 @@ export class Stage {
     const n = S.pellets;
     for (let k = 0; k < n; k++) {
       const off = n > 1 ? (k / (n - 1) - 0.5) * S.spread : 0;
-      const jit = S.jitter ? (this.r() - 0.5) * 2 * S.jitter : 0;
+      const jit = (S.jitter ? (this.r() - 0.5) * 2 * S.jitter : 0) + (p.blurT > 0 ? (this.r() - 0.5) * 0.52 : 0);
       this.fire(sx, sy, a + off + jit, base, crit, big);
     }
     for (let k = 1; k <= S.split; k++) {
@@ -542,7 +553,7 @@ export class Stage {
   randomTarget(range) {
     const E = this.enemies, p = this.p; let n = 0, pick = null;
     for (let i = 0; i < E.n; i++) {
-      const e = E.items[i]; if (e.hp <= 0 || e.spawnT < 0.2 || (e.boss && e.st === 'away')) continue;
+      const e = E.items[i]; if (e.hp <= 0 || e.spawnT < 0.2 || e.untarget || (e.boss && e.st === 'away')) continue;
       if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 > range * range) continue;
       n++; if (this.r() * n < 1) pick = e; // reservoir sample
     }
@@ -552,7 +563,7 @@ export class Stage {
   throwDynamite(owner, sx, sy, tx, ty, flight, fuse, r, dmg, kind = 'dyn') {
     const z = this.hazards.spawn(); if (!z) return;
     z.owner = owner; z.kind = kind; z.sx = sx; z.sy = sy; z.x = Math.max(10, Math.min(this.W - 10, tx)); z.y = Math.max(20, Math.min(this.H - 6, ty));
-    z.t = 0; z.flight = flight; z.fuse = fuse; z.r = r; z.dmg = dmg;
+    z.t = 0; z.flight = flight; z.fuse = fuse; z.r = r; z.dmg = dmg; z.src = null; z.noRing = false; z.look = null; z.extra = null;
     if (owner === 'e' && kind !== 'hand' && kind !== 'bone' && kind !== 'glob') sfx('throw');
   }
 
@@ -563,10 +574,11 @@ export class Stage {
     if (z && z.kind === kind) z.extra = extra;
     return z;
   }
-  zone(kind, x, y, r, life, dmg) { const z = this.zones.spawn(); if (!z) return; z.kind = kind; z.x = x; z.y = y; z.r = r; z.life = z.max = life; z.dmg = dmg; }
+  zone(kind, x, y, r, life, dmg, src = null) { const z = this.zones.spawn(); if (!z) return; z.kind = kind; z.x = x; z.y = y; z.r = r; z.life = z.max = life; z.dmg = dmg; z.src = src; z.tk = 0; }
 
   explode(z) {
     if (z.kind === 'star') return this.miniBlast(z.x, z.y, z.r, z.dmg, '#ffd23a', null);
+    if (z.kind === 'foe') return this.foeLand(z);
     if (z.kind !== 'dyn' && z.kind !== 'dynbig') return this.landLob(z);
     sfx('explosion');
     this.shakeBy(z.owner === 'p' ? 1.6 : 2.6);
@@ -581,7 +593,7 @@ export class Stage {
       }
     } else {
       const p = this.p, dx = p.x - z.x, dy = p.y - z.y;
-      if (this.phase !== 'dead' && dx * dx + dy * dy < (z.r + 4) ** 2 && p.inv <= 0 && p.rollT <= 0) this.hurtPlayer(z.dmg, z.x, z.y);
+      if (this.phase !== 'dead' && dx * dx + dy * dy < (z.r + 4) ** 2 && p.inv <= 0 && p.rollT <= 0) this.hurtPlayer(z.dmg, z.x, z.y, false, z.src);
     }
   }
 
@@ -683,7 +695,10 @@ export class Stage {
 
   damageEnemy(e, dmg, crit, dx, dy, kb, hx = e.x, hy = e.y - e.hy) {
     if (e.hp <= 0) return;
+    if (e.inv > 0) { if (this.r() < 0.2) this.num(e.x, e.y - e.hy - 14, 0, false, false, false, 'IMMUNE'); return; }
+    if (e.armored) { sfx('bonk'); for (let i = 0; i < 4; i++) this.part(hx, hy, (this.r() - 0.5) * 80, -this.r() * 50, 0.2, this.col.gold, 1); if (this.r() < 0.3) this.num(e.x, e.y - e.hy - 12, 0, false, false, false, 'PING'); return; }
     e.hp -= dmg; e.flash = 0.09;
+    if (this.onDeal) this.onDeal(e, dmg);
     this.b.dmg += dmg;
     const l = Math.hypot(dx, dy) || 1, mass = e.boss ? 40 : e.def.mass * (e.elite ? 2.5 : 1);
     e.kx += dx / l * kb / mass; e.ky += dy / l * kb / mass;
@@ -691,6 +706,7 @@ export class Stage {
     for (let i = 0; i < (crit ? 7 : 4); i++) this.part(hx, hy, (this.r() - 0.5) * 90 + dx / l * 30, (this.r() - 0.5) * 90, 0.22, crit ? this.col.gold : this.col.white, 1);
     if (crit) { this.hitstop = Math.max(this.hitstop, 0.04); this.shakeBy(1.4); sfx('crit'); } else sfx('hit');
     if (e.hp <= 0) return this.killEnemy(e);
+    if (e.boss && e.def.v2) this.bossPhaseCheck(e);
     if (e.boss || e.stun > 0 || this.phase !== 'play') return;
     const R = e.def.roll;
     if (R && e.st === '' && e.cd <= 0 && this.r() < R.chance) { // bandit: duck and roll sideways
@@ -718,6 +734,7 @@ export class Stage {
     const y0 = e.y - e.hy - e.alt;
     for (let i = 0; i < (e.elite ? 26 : 12); i++) { const a = this.r() * 6.28, s = 20 + this.r() * (e.elite ? 110 : 60); this.part(e.x, y0, Math.cos(a) * s, Math.sin(a) * s - 10, 0.5, e.elite ? (i % 2 ? this.col.gold : this.col.dust) : (i % 3 ? this.col.dust : this.col.dustDk), 2); }
     if (this.S.leech && this.r() < this.S.leech) { const h = Math.min(Math.max(3, Math.round(this.S.maxHp * 0.03)), this.S.maxHp - b.hp); if (h > 0) { b.hp += h; this.num(this.p.x, this.p.y - 30, h, false, true); } }
+    if (this.o.lab) { if (this.onKill) this.onKill(e); return; }
     const xp = d.xp * (e.elite ? ELITE.xp : 1);
     const gems = Math.min(10, xp);
     for (let i = 0; i < gems; i++) this.drop('gem', e.x, y0 + 2, i === 0 ? xp - gems + 1 : 1);
@@ -799,16 +816,18 @@ export class Stage {
   }
 
   /** soft: puddle ticks (short i-frames, no knockback / big shake). */
-  hurtPlayer(dmg, fx, fy, soft = false) {
+  hurtPlayer(dmg, fx, fy, soft = false, src = null) {
     const p = this.p, b = this.b;
-    if (this.cheatGod) return;
+    if (this.cheatGod && !this.o.lab) return;
     if (this.S.dodge && this.r() < this.S.dodge) { // Ghost Duster
       p.inv = 0.35; sfx('dodge'); this.num(p.x, p.y - 28, 0, false, false, false, 'DODGE');
       for (let i = 0; i < 6; i++) this.part(p.x, p.y - 8, (this.r() - 0.5) * 60, -this.r() * 30, 0.4, '#d8e0e8', 1);
       return;
     }
     const d = Math.max(1, Math.round(dmg * (1 - this.S.armor)));
-    b.hp -= d; p.inv = soft ? 0.45 : PLAYER.iframes; p.hurtT = 0.25;
+    if (this.onHurt) this.onHurt(src || '?', d);
+    if (!this.cheatGod) b.hp -= d;
+    p.inv = soft ? 0.45 : PLAYER.iframes; p.hurtT = 0.25;
     this.hurtFlash = soft ? 0.5 : 1;
     this.shakeBy(soft ? 1 : 3.2);
     if (!soft) this.hitstop = Math.max(this.hitstop, 0.05);
@@ -837,6 +856,7 @@ export class Stage {
     p.inv = 2.5; p.vx = 0; p.vy = 0;
     this.ebullets.clear(); this.zones.clear();
     for (let i = this.hazards.n - 1; i >= 0; i--) if (this.hazards.items[i].owner === 'e') this.hazards.kill(i);
+    this.stones = null; this.ring = null;
     const E = this.enemies;
     for (let i = 0; i < E.n; i++) { const e = E.items[i]; const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1; if (d < 120) { if (e.boss) continue; e.kx += dx / d * 320; e.ky += dy / d * 320; e.stun = 1.2; } }
     for (let i = 0; i < 40; i++) { const a = i / 40 * 6.28; this.part(p.x, p.y - 10, Math.cos(a) * 140, Math.sin(a) * 140, 0.7, i % 2 ? this.col.gold : this.col.white, 2); }
@@ -852,12 +872,15 @@ export class Stage {
     for (let i = 0; i < E.n; i++) { const e = E.items[i]; for (let k = 0; k < 6; k++) this.part(e.x, e.y - 5, (this.r() - 0.5) * 60, (this.r() - 0.5) * 60, 0.5, this.col.dust, 2); e.hp = 0; }
     this.ebullets.clear(); this.zones.clear();
     for (let i = this.hazards.n - 1; i >= 0; i--) if (this.hazards.items[i].owner === 'e') this.hazards.kill(i);
+    this.stones = null; this.ring = null;
     const heal = Math.min(Math.round(this.S.maxHp * 0.1), this.S.maxHp - this.b.hp);
     if (heal > 0) { this.b.hp += heal; this.num(this.p.x, this.p.y - 30, heal, false, true); }
     this.banner = { text: 'STAGE CLEAR!', sub: 'GRAB THE LOOT BEFORE IT FADES', t: 0, dur: 2.6 };
   }
 
   bossDown(e) {
+    if (this.onKill) this.onKill(e);
+    this.dark2 = false;
     this.phase = 'clear'; this.phaseT = 0;
     this.b.kills++; this.stageKills++;
     this.slow = 0.25; this.slowT = 1.6;
@@ -867,14 +890,15 @@ export class Stage {
     const y0 = e.y - e.hy;
     for (let i = 0; i < 60; i++) { const a = this.r() * 6.28, s = 40 + this.r() * 160; this.part(e.x, y0, Math.cos(a) * s, Math.sin(a) * s, 0.9 + this.r() * 0.5, [this.col.fire, this.col.gold, this.col.smoke, this.col.white][i % 4], 2); }
     for (let k = 0; k < 4; k++) { const f = this.flashes.spawn(); if (f) { f.x = e.x + (this.r() - 0.5) * 30; f.y = y0 + (this.r() - 0.5) * 20; f.life = 0.4 + k * 0.1; f.r = 60; } }
-    const coins = 20 + this.B * 4;
+    const coins = this.o.lab ? 0 : 20 + this.B * 4;
     for (let i = 0; i < coins; i++) this.drop('coin', e.x, y0, 2);
-    for (let i = 0; i < 10; i++) this.drop('gem', e.x, y0, 2);
-    for (let k = 0; k < (this.scale.mostWanted ? 2 : 1); k++) this.dropItem(e.x, y0, { floor: DROPS.bossFloor });
+    if (!this.o.lab) for (let i = 0; i < 10; i++) this.drop('gem', e.x, y0, 2);
+    if (!this.o.lab) for (let k = 0; k < (this.scale.mostWanted ? 2 : 1); k++) this.dropItem(e.x, y0, { floor: DROPS.bossFloor });
     const E = this.enemies;
     for (let i = 0; i < E.n; i++) { const o = E.items[i]; if (o !== e && o.hp > 0) { o.hp = 0; for (let k = 0; k < 6; k++) this.part(o.x, o.y - 5, (this.r() - 0.5) * 60, (this.r() - 0.5) * 60, 0.5, this.col.dust, 2); } }
     this.ebullets.clear(); this.zones.clear();
     this.hazards.clear();
+    this.stones = null; this.ring = null;
     this.banner = { text: 'BOUNTY COMPLETE!', sub: e.def.name + ' IS DOWN', t: 0, dur: 3.2 };
   }
 
@@ -969,7 +993,7 @@ export class Stage {
     e.dmg = Math.round(d.dmg * sc.dmg * (elite ? ELITE.dmg : 1));
     e.speed = d.speed * (elite ? ELITE.speed : 1);
     e.elite = elite; e.announced = false; e.boss = false; e.stun = 0; e.alt = d.ai === 'flyer' ? d.alt : 0;
-    e.flash = 0; e.kx = 0; e.ky = 0; e.ph = this.r() * 9; e.face = 1; e.spawnT = 0;
+    e.flash = 0; e.kx = 0; e.ky = 0; e.ph = this.r() * 9; e.face = 1; e.spawnT = 0; e.untarget = false; e.hidden = false; e.armored = false; e.inv = 0;
     e.st = ''; e.t = 1 + this.r() * 1.5; e.wt = 0; e.tx = 0; e.ty = 0; e.life = d.life || 0; e.cd = 1.5 + this.r() * 1.5; e.k = 0; e.fan = false; e.side = this.r() < 0.5 ? 1 : -1; e.n = 0; e.ang = this.r() * 6.28;
     const set = this.esp[type];
     e.frames = elite ? set.e : set.n;
@@ -983,6 +1007,7 @@ export class Stage {
   shoot(x, y, a, speed, dmg, big = false) {
     const q = this.ebullets.spawn(); if (!q) return;
     q.x = x; q.y = y; q.vx = Math.cos(a) * speed; q.vy = Math.sin(a) * speed; q.life = 5; q.dmg = dmg; q.big = big;
+    q.look = null; q.src = null; q.home = 0; q.knock = 0; q.poison = 0; q.r = 0; q.orbit = false; q.burst = null;
   }
 
   mark(x, y, life, r, kind) { const m = this.marks.spawn(); if (!m) return; m.x = x; m.y = y; m.life = m.max = life; m.r = r; m.kind = kind; }
@@ -1004,4 +1029,4 @@ export class Stage {
   }
 }
 
-Object.assign(Stage.prototype, RENDER);
+Object.assign(Stage.prototype, RENDER, FOE_METHODS);

@@ -12,6 +12,22 @@ function disc(cx, x, y, r, c) { cx.fillStyle = c; for (let dy = -r; dy <= r; dy+
 function ring(cx, x, y, r, c, step = 1, sy = 1) { cx.fillStyle = c; const n = Math.max(12, Math.round(r * 6.3 / step)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; cx.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * sy), 1, 1); } }
 function ellipse(cx, x, y, rx, ry, c) { cx.fillStyle = c; for (let dy = -ry; dy <= ry; dy++) { const hw = Math.floor(rx * Math.sqrt(1 - (dy * dy) / (ry * ry)) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
 const byY = (a, b) => a.y - b.y;
+/** Enemy bullet looks for the map enemies (foes.js). */
+const BULLET_LOOKS = {
+  pistol: (cx, x, y, q, C) => { if (q.big) { disc(cx, x, y, 3, C.ink); disc(cx, x, y, 2, C.ebullet); R(cx, x - 1, y - 1, 1, 1, C.ebulletHi); } else { R(cx, x - 2, y - 1, 4, 3, C.ink); R(cx, x - 1, y - 2, 2, 5, C.ink); R(cx, x - 1, y - 1, 2, 3, C.ebullet); R(cx, x - 1, y - 1, 1, 1, C.ebulletHi); } },
+  rifle: (cx, x, y, q, C) => { const l = Math.hypot(q.vx, q.vy) || 1, ux = q.vx / l, uy = q.vy / l; for (let d = 0; d < 7; d++) R(cx, x - ux * d - 1, y - uy * d - 1, 3, 3, C.ink); for (let d = 0; d < 6; d++) R(cx, x - ux * d, y - uy * d, 1, 1, d < 2 ? C.white : C.ebullet); },
+  dirt: (cx, x, y) => { R(cx, x - 2, y - 2, 4, 4, '#2a1a14'); R(cx, x - 1, y - 1, 2, 2, '#9a6a4a'); },
+  spectral: (cx, x, y, q, C, t) => { disc(cx, x, y, 3, '#1f5a46'); disc(cx, x, y, 2, '#7dffb0'); R(cx, x - 1, y - 1, 1, 1, '#e6fff4'); if (((t * 20) | 0) % 2) R(cx, x - Math.sign(q.vx) * 4, y, 2, 1, '#7dffb0'); },
+  rock: (cx, x, y) => { disc(cx, x, y, 4, '#2a2420'); disc(cx, x, y, 3, '#9a948c'); R(cx, x - 1, y - 2, 2, 1, '#c8c0b4'); },
+  bottle: (cx, x, y, q, C, t) => { const k = ((t * 12) | 0) % 2; R(cx, x - 2, y - 3, 5, 6, C.ink); R(cx, x - 1, y - 2, 3, 4, k ? '#6a9a6a' : '#4a7a4a'); R(cx, x, y - 3 + (k ? 0 : 5), 1, 1, '#d8f0d0'); },
+  bone: (cx, x, y) => { R(cx, x - 3, y - 2, 7, 4, '#1a1410'); R(cx, x - 2, y - 1, 5, 2, '#f0e8d8'); R(cx, x - 3, y - 2, 2, 1, '#f0e8d8'); R(cx, x + 2, y + 1, 2, 1, '#f0e8d8'); },
+  coal: (cx, x, y, q, C, t) => { disc(cx, x, y, 3, C.ink); disc(cx, x, y, 2, '#3a2a2a'); if (((t * 16) | 0) % 2) R(cx, x, y, 1, 1, C.fire); R(cx, x - Math.sign(q.vx) * 4, y - 1, 2, 2, C.fire); },
+  cannon: (cx, x, y) => { disc(cx, x, y, 5, '#141018'); disc(cx, x, y, 4, '#3a3a44'); R(cx, x - 2, y - 2, 2, 1, '#9a9aa6'); },
+  mud: (cx, x, y) => { disc(cx, x, y, 3, '#1a2010'); disc(cx, x, y, 2, '#5a6a2a'); R(cx, x - 1, y - 1, 1, 1, '#9faa6a'); },
+  soul: (cx, x, y, q, C, t) => { disc(cx, x, y, 3, '#0e2030'); disc(cx, x, y, 2, '#5fd4ff'); R(cx, x, y - 1, 1, 1, '#ffffff'); if (((t * 20) | 0) % 2) R(cx, x - Math.sign(q.vx || 1) * 4, y, 2, 1, '#bfefff'); },
+  skull: (cx, x, y) => { disc(cx, x, y, 4, '#0e2030'); disc(cx, x, y, 3, '#dff8ff'); R(cx, x - 2, y - 1, 1, 1, '#0e2030'); R(cx, x + 1, y - 1, 1, 1, '#0e2030'); R(cx, x - 1, y + 2, 3, 1, '#9ab0c0'); },
+  shard: (cx, x, y) => { R(cx, x - 2, y - 2, 4, 4, '#141018'); R(cx, x - 1, y - 1, 2, 2, '#c8a060'); },
+};
 
 /* Touch controls are pixel circles: paint each look once into a small canvas and blit it (was ~1000 fillRects a frame). */
 const stamps = new Map();
@@ -63,11 +79,14 @@ export const RENDER = {
     for (let i = 0; i < this.pickups.n; i++) rl.push(this.pickups.items[i]);
     for (let i = 0; i < this.drops.length; i++) rl.push(this.drops[i]);
     for (let i = 0; i < this.enemies.n; i++) rl.push(this.enemies.items[i]);
+    if (this.stones) for (const z of this.stones) if (z.landed) rl.push(z);
+    if (this.ring) for (const z of this.ring.pts) rl.push(z);
     rl.push(p);
     rl.sort(byY);
     for (let i = 0; i < rl.length; i++) {
       const o = rl[i];
       if (o === p) this.drawPlayer(cx, camX, camY);
+      else if (o.kind === 'stone') this.drawStone(cx, o, camX, camY);
       else if (o.kind === 'prop') { const x = o.x - camX, y = o.y - camY; cx.globalAlpha = 0.22; R(cx, x - (o.spr.w >> 1) + 1, y - 2, o.spr.w - 2, 2, C.shadow); cx.globalAlpha = 1; drawSprite(cx, o.spr, x, y); }
       else if (o.def) this.drawEnemy(cx, o, camX, camY);
       else if (o.kind === 'item') this.drawDrop(cx, o, camX, camY);
@@ -112,12 +131,14 @@ export const RENDER = {
     for (let i = 0; i < this.parts.n; i++) { const q = this.parts.items[i]; const s = q.life / q.max > 0.4 ? q.s : 1; R(cx, q.x - camX, q.y - camY, s, s, q.c); }
     for (let i = 0; i < this.flashes.n; i++) { const f = this.flashes.items[i]; glow(cx, this.st, f.x - camX, f.y - camY, Math.min(64, f.r), '#ffb347', Math.min(1, f.life * 5)); if (f.life > 0.12) disc(cx, f.x - camX, f.y - camY, Math.round(f.r * 0.3 * (f.life * 4)), C.white); }
 
-    if (this.night) this.drawDarkness(cx, camX, camY);
+    if (this.night || this.dark2) this.drawDarkness(cx, camX, camY);
     // dangers always read on top of the dark
     this.drawLaneWarn(cx, camX, camY);
     this.drawQuickLine(cx, camX, camY);
     this.drawEBullets(cx, camX, camY);
     this.drawHazardRings(cx, camX, camY);
+    this.drawFoeOverlay(cx, camX, camY);
+    if (this.stones || this.ring) this.drawStoneWarn(cx, camX, camY);
     this.drawGoldenMarker(cx, camX, camY);
 
     if (this.lvlFx > 0) { const k = 1 - this.lvlFx / 0.9; ring(cx, p.x - camX, p.y - camY - 10, 8 + k * 70, k < 0.5 ? C.gold : C.xp, 2); glow(cx, this.st, p.x - camX, p.y - camY - 10, 26, '#ffd23a', this.lvlFx); }
@@ -233,7 +254,12 @@ export const RENDER = {
     else fr = this.spr.idle[Math.floor(this.t * 2) % 2];
     const blink = p.inv > 0 && p.rollT <= 0 && ((this.t * 20) | 0) % 2 === 0;
     if (p.hurtT > 0) fr = silhouette(fr, C.white);
-    if (!blink) drawSprite(cx, fr, x, y + bob, { flip: p.face < 0 });
+    else if (p.poison && p.poison.length && ((this.t * 6) | 0) % 2) fr = silhouette(fr, '#8fbf58');
+    if (p.grabT > 0) { cx.save(); cx.translate(x, y - 10); cx.rotate(this.t * 14); cx.drawImage((p.face < 0 ? flipped(fr) : fr).c, -(fr.w >> 1), -(fr.h >> 1)); cx.restore(); }
+    else if (!blink) drawSprite(cx, fr, x, y + bob, { flip: p.face < 0 });
+    if (p.slowMul < 1) for (let k = 0; k < 3; k++) { const hx = x - 5 + k * 5, hy = y - 1; R(cx, hx, hy - 3, 1, 3, '#8fa070'); R(cx, hx - 1, hy - 4, 3, 1, '#8fa070'); }
+    if (p.blurT > 0) for (let k = 0; k < 5; k++) { const a = this.t * 7 + k * 1.26; R(cx, x + Math.cos(a) * 7, y - 29 + Math.sin(a) * 2, 1, 1, '#b08ad0'); }
+    if (p.poison && p.poison.length) drawText(cx, 'x' + p.poison.length, x + 8, y - 30, { font: 'small', color: '#8fbf58', outline: C.ink });
     if (p.shootT > 0.05) {
       const mx = x + p.face * 12, my = y - 13;
       glow(cx, this.st, mx, my, 10, '#fff27a', 0.9);
@@ -253,9 +279,10 @@ export const RENDER = {
       return;
     }
     if (e.boss && e.st === 'away') return;
-    const C = this.col;
-    const shooting = (e.st === 'aim' || e.st === 'burst' || e.st === 'ring' || e.st === 'cast' || e.st === 'slam' || e.st === 'quick') && e.shootFrames;
-    const frames = shooting ? e.shootFrames : e.frames;
+    if (e.hidden) return;
+    const C = this.col, v2 = !!e.def.v2;
+    const shooting = !v2 && (e.st === 'aim' || e.st === 'burst' || e.st === 'ring' || e.st === 'cast' || e.st === 'slam' || e.st === 'quick') && e.shootFrames;
+    const frames = v2 ? e.fr : shooting ? e.shootFrames : e.frames;
     const fps = e.def.fps || 6;
     const fr = frames[Math.floor(e.ph * fps * (e.st === 'charge' ? 3 : 1)) % frames.length];
     const x = Math.round(e.x - camX), y = Math.round(e.y - camY - (e.alt || 0));
@@ -264,10 +291,16 @@ export const RENDER = {
     if (e.spawnT < 0.2 && ((e.spawnT * 30) | 0) % 2) return;
     if (e.elite || e.type === 'golden') glow(cx, this.st, x, y - e.hy, 14 + (e.elite ? 4 : 0), '#ffd23a', 0.45 + Math.sin(this.t * 6 + e.ph) * 0.15);
     let spr = fr;
-    const tele = (e.st === 'wind' || e.st === 'aim' || e.st === 'crouch' || e.st === 'rear' || e.st === 'quick') && ((this.t * 14) | 0) % 2 === 0;
+    const tele = (v2 ? e.tele : (e.st === 'wind' || e.st === 'aim' || e.st === 'crouch' || e.st === 'rear' || e.st === 'quick')) && ((this.t * 14) | 0) % 2 === 0;
     if (e.flash > 0) spr = silhouette(fr, '#ffffff');
     else if (tele) spr = silhouette(fr, C.warn);
-    drawSprite(cx, spr, x, y, { flip: e.face < 0 });
+    if (v2 && e.boss && e.type === 'ironhorse' && e.st === 'charge') { const j = ((this.t * 30) | 0) % 2; drawSprite(cx, spr, x, y + j, { flip: e.face < 0 }); }
+    else if (v2 && e.type === 'gator' && e.st === 'roll') { cx.save(); cx.translate(x, y - fr.h / 2); cx.rotate(e.ph * 2); const s2 = e.face < 0 ? flipped(spr) : spr; cx.drawImage(s2.c, -(s2.w >> 1), -(s2.h >> 1)); cx.restore(); }
+    else drawSprite(cx, spr, x, y, { flip: e.face < 0 });
+    if (v2) {
+      if (!e.boss && this.o.bars && e.hp < e.maxHp) { const bw = e.elite ? 18 : 12, by = e.ai === 'flyer' ? y + 3 : y + 2; R(cx, x - bw / 2 - 1, by - 1, bw + 2, 4, C.ink); R(cx, x - bw / 2, by, Math.max(1, bw * e.hp / e.maxHp), 2, e.elite ? C.gold : C.hp); }
+      return;
+    }
     // telegraph glint
     if (e.st === 'rear') drawText(cx, '!', x, y - fr.h - 9, { align: 'c', color: '#8fbf58', outline: C.ink });
     if (e.st === 'aim') {
@@ -382,6 +415,7 @@ export const RENDER = {
       x = Math.round(x - camX); y = Math.round(y - camY);
       if (x < -20 || x > this.w + 20 || y < -30 || y > this.h + 20) continue;
       if (z.kind === 'star') { this.drawStar(cx, x, y - 4); continue; }
+      if (z.kind === 'foe') { this.drawFoeHazard(cx, z, x, y, flying); continue; }
       if (z.kind === 'hand') continue; // the grave mark is the telegraph
       if (z.kind === 'glob') { R(cx, x - 2, y - 2, 5, 4, this.col.ink); R(cx, x - 1, y - 1, 3, 2, '#8fbf58'); R(cx, x - 1, y - 1, 1, 1, '#d8f0a8'); continue; }
       if (z.kind === 'coal') { R(cx, x - 2, y - 2, 5, 5, this.col.ink); R(cx, x - 1, y - 1, 3, 3, '#3a2a2a'); if (((this.t * 16) | 0) % 2) R(cx, x, y, 1, 1, this.col.fire); continue; }
@@ -402,7 +436,7 @@ export const RENDER = {
     const C = this.col;
     for (let i = 0; i < this.hazards.n; i++) {
       const z = this.hazards.items[i];
-      if (z.owner !== 'e') continue;
+      if (z.owner !== 'e' || z.noRing) continue;
       const left = z.flight + z.fuse - z.t, x = Math.round(z.x - camX), y = Math.round(z.y - camY);
       if (z.kind === 'bone') { const k = Math.min(1, z.t / z.flight), rx = Math.max(1, Math.round(z.r * k)); cx.globalAlpha = 0.25 + k * 0.35; ellipse(cx, x, y, rx, Math.max(1, Math.round(rx * 0.5)), C.shadow); cx.globalAlpha = 1; continue; }
       const rate = left < 0.4 ? 24 : left < 0.9 ? 12 : 6;
@@ -414,7 +448,9 @@ export const RENDER = {
   drawZones(cx, camX, camY) {
     for (let i = 0; i < this.zones.n; i++) {
       const z = this.zones.items[i], x = Math.round(z.x - camX), y = Math.round(z.y - camY);
-      const fire = z.kind === 'fire', a = Math.min(1, z.life / 0.4);
+      const a = Math.min(1, z.life / 0.4);
+      if (z.kind === 'pit') { cx.globalAlpha = a; ellipse(cx, x, y, z.r, Math.round(z.r * 0.6), '#1a1210'); ellipse(cx, x, y + 1, z.r - 2, Math.round(z.r * 0.6) - 2, '#0a0608'); R(cx, x - z.r, y - 1, 2, 2, '#5e4634'); R(cx, x + z.r - 2, y - 1, 2, 2, '#5e4634'); cx.globalAlpha = 1; continue; }
+      const fire = z.kind === 'fire';
       cx.globalAlpha = 0.55 * a; ellipse(cx, x, y, z.r, Math.round(z.r * 0.6), fire ? '#c8401a' : '#4f8a2a');
       cx.globalAlpha = 0.6 * a; ellipse(cx, x, y, Math.round(z.r * 0.6), Math.round(z.r * 0.35), fire ? '#ffb347' : '#8fbf58');
       cx.globalAlpha = 1;
@@ -444,7 +480,7 @@ export const RENDER = {
   /** Black Bart's quickdraw: a red line from his gun through where you stood. */
   drawQuickLine(cx, camX, camY) {
     const e = this.boss;
-    if (!e || e.type !== 'bart' || e.st !== 'quick' || e.hp <= 0) return;
+    if (!e || e.def.v2 || e.type !== 'bart' || e.st !== 'quick' || e.hp <= 0) return;
     const k = 1 - e.n / e.def.quick.windup;
     if (k < 0.75 && ((this.t * 14) | 0) % 2) return;
     const x0 = e.x + e.face * 14 - camX, y0 = e.y - 18 - camY, ca = Math.cos(e.ang2), sa = Math.sin(e.ang2);
@@ -455,7 +491,7 @@ export const RENDER = {
   /** Iron Horse lane telegraph. */
   drawLaneWarn(cx, camX, camY) {
     const e = this.boss;
-    if (!e || e.type !== 'ironhorse' || e.st !== 'warn' || e.hp <= 0) return;
+    if (!e || e.def.v2 || e.type !== 'ironhorse' || e.st !== 'warn' || e.hp <= 0) return;
     const C = this.col, y0 = Math.round(e.ty - 16 - camY), h = 26;
     const k = 1 - e.wt / e.def.charge.windup;
     cx.globalAlpha = 0.12 + k * 0.18; R(cx, 0, y0, this.w, h, C.warn); cx.globalAlpha = 1;
@@ -473,6 +509,7 @@ export const RENDER = {
     for (let i = 0; i < this.ebullets.n; i++) {
       const q = this.ebullets.items[i], x = Math.round(q.x - camX), y = Math.round(q.y - camY);
       if (x < -6 || x > this.w + 6 || y < -6 || y > this.h + 6) continue;
+      if (q.look && BULLET_LOOKS[q.look]) { BULLET_LOOKS[q.look](cx, x, y, q, C, this.t); continue; }
       if (q.big) { disc(cx, x, y, 3, C.ink); disc(cx, x, y, 2, C.ebullet); R(cx, x - 1, y - 1, 1, 1, C.ebulletHi); }
       else { R(cx, x - 2, y - 1, 4, 3, C.ink); R(cx, x - 1, y - 2, 2, 5, C.ink); R(cx, x - 1, y - 1, 2, 3, C.ebullet); R(cx, x - 1, y - 1, 1, 1, C.ebulletHi); }
     }
@@ -489,14 +526,17 @@ export const RENDER = {
     drawText(cx, 'LV ' + b.level, L + 80, T + 13, { font: 'small', color: C.xp, outline: ink });
     // centre: bounty / stage + timer or boss bar
     const mw = this.scale.mostWanted;
-    drawText(cx, `BOUNTY ${this.B} · STAGE ${this.o.index + 1}/5`, W / 2, T + 2, { align: 'c', font: 'small', color: mw ? C.gold : C.dim, outline: ink });
+    drawText(cx, this.o.hudLabel || `BOUNTY ${this.B} · STAGE ${this.o.index + 1}/5`, W / 2, T + 2, { align: 'c', font: 'small', color: mw ? C.gold : C.dim, outline: ink });
     if (this.isBoss && this.boss) {
       const e = this.boss, bw = Math.min(170, W - 200), bx = Math.round(W / 2 - bw / 2);
       drawText(cx, e.def.name, W / 2, T + 9, { align: 'c', font: 'small', color: C.txt, outline: ink });
       R(cx, bx - 2, T + 16, bw + 4, 7, ink); R(cx, bx - 1, T + 17, bw + 2, 5, C.bossBg);
       const k = Math.max(0, e.hp / e.maxHp);
       R(cx, bx, T + 18, Math.round(bw * k), 3, C.boss); R(cx, bx, T + 18, Math.round(bw * k), 1, C.white);
-      R(cx, bx + (bw >> 1), T + 17, 1, 5, ink); // half-HP rage marker
+      if (e.def.v2) { R(cx, bx + Math.round(bw * 0.66), T + 17, 1, 5, ink); R(cx, bx + Math.round(bw * 0.33), T + 17, 1, 5, ink); drawText(cx, 'PHASE ' + e.phase, bx + bw + 6, T + 16, { font: 'small', color: C.warn, outline: ink }); }
+      else R(cx, bx + (bw >> 1), T + 17, 1, 5, ink); // half-HP rage marker
+    } else if (this.o.lab) {
+      drawText(cx, this.o.labTimer ? this.o.labTimer() : 'TEST', W / 2, T + 9, { align: 'c', color: C.txt, outline: ink });
     } else {
       const sec = Math.max(0, Math.ceil(this.timeLeft));
       const low = sec <= 5 && this.phase === 'play';
@@ -529,7 +569,7 @@ export const RENDER = {
 
   drawControls(cx) {
     const C = this.col, L = this.layout, inp = this.input;
-    if (!inp) return;
+    if (!inp || this.o.lab) return;
     const touchUI = touchScreen() || inp.joy.active;
     if (touchUI) {
       const j = inp.joy;

@@ -1,7 +1,14 @@
 {
-  "version": "1.0.5",
-  "date": "2026-12-11",
+  "version": "1.0.6",
+  "date": "2026-12-12",
   "changelog": [
+    {
+      "version": "1.0.6",
+      "date": "2026-12-12",
+      "notes": [
+        "Behind the scenes: an Enemy Lab test page (lab.html) with the 18 new enemies and 6 new 3-phase bosses for the map update, plus new scaling built from the average player at each stop. The game itself plays the same as 1.0.5 until the map update ships."
+      ]
+    },
     {
       "version": "1.0.5",
       "date": "2026-12-11",

@@ -88,6 +88,7 @@ const SFX = {
   cock: () => { tone({ type: 'square', f0: 1800, dur: 0.03, vol: 0.07 }); tone({ type: 'square', f0: 1200, dur: 0.04, vol: 0.07, at: 0.07 }); },
   screech: () => { tone({ type: 'sawtooth', f0: 1800, f1: 900, dur: 0.22, vol: 0.09 }); noise({ dur: 0.2, vol: 0.1, f0: 3000, q: 4 }); },
   slam: () => { noise({ dur: 0.4, vol: 0.5, filter: 'lowpass', f0: 900, f1: 60 }); tone({ type: 'triangle', f0: 80, f1: 30, dur: 0.35, vol: 0.4 }); },
+  bell: () => { tone({ type: 'triangle', f0: 392, dur: 1.2, vol: 0.2 }); tone({ type: 'triangle', f0: 196, dur: 1.4, vol: 0.12 }); tone({ type: 'square', f0: 784, dur: 0.4, vol: 0.04 }); },
   summon: () => { tone({ type: 'triangle', f0: 120, f1: 240, dur: 0.8, vol: 0.18 }); tone({ type: 'sawtooth', f0: 127, f1: 254, dur: 0.8, vol: 0.06 }); },
   buy: () => { tone({ f0: 1319, dur: 0.05, vol: 0.12 }); tone({ f0: 1568, dur: 0.05, vol: 0.12, at: 0.05 }); tone({ f0: 2093, dur: 0.1, vol: 0.12, at: 0.1 }); },
   pick: () => { [784, 988, 1319].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.1, vol: 0.15, at: i * 0.05 })); },
