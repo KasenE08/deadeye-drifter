@@ -295,7 +295,7 @@ function renderHub() {
     ? el('div', { class: 'wm-where', id: 'wm-where' }, s.progress.won ? 'HOLLOW JACK IS DOWN · RIDE INTO LEGEND AT STOP 36' : `NEXT: STOP ${s.progress.bounty} · ${stopInfo(s.progress.bounty).area.name}`)
     : el('div', { class: 'wm-where', id: 'wm-where' }, 'DUSTY GULCH · WALK UP TO A SPOT');
   node.className = 'screen hub hub-scene hub-' + mode;
-  node.replaceChildren(top, where, bar, mode === 'map' && card ? stopCard(card) : null);
+  node.replaceChildren(...[top, where, bar, mode === 'map' && card ? stopCard(card) : null].filter(Boolean));
   if (panel) renderPanel();
 }
 
