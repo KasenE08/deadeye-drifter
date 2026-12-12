@@ -1505,6 +1505,7 @@ async function main() {
       ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'WAVES' && !window.__dd.bounty.canPause), 'first fight: WAVES tip (game paused)');
       if (shotsDir) await snap(page, { path: path.join(shotsDir, '86-tip-waves.png') });
       await page.click('#tip-ok'); await page.waitForTimeout(200);
+      await page.evaluate(async () => { (await import('/js/data/enemies.js')).GOLDEN.chance = 0; }); // he's spawned by hand below
       await page.evaluate(() => window.__dd.cheat({ god: true }));
       await page.evaluate(() => window.__dd.run.addXp(window.__dd.run.b.xpNext + 1)); await page.waitForTimeout(500);
       const lv0 = await page.evaluate(() => ({ tip: document.querySelector('#tip-pop .px-title')?.textContent, pick: !!document.getElementById('perk-pick'), pending: window.__dd.run.pendingLevels }));
