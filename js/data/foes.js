@@ -145,7 +145,7 @@ export const PHASE_INV = 1;
 export const BOSSES2 = {
   bart: { name: 'BLACK BART', title: 'FASTEST GUN IN THE WEST', area: 'desert', uptime: 1.05, dmgK: 0.32, hp: 1625, speed: [42, 50, 58], touch: 14, radius: 12,
     attack: { name: 'REVOLVER BURST', every: 2.2, dmg: 15, speed: 120, gap: 0.14, n: [3, 4, 5] },
-    ability: { name: 'QUICKDRAW', names: ['QUICKDRAW', 'DOUBLE QUICKDRAW', 'HIGH NOON'], every: [6, 5, 6], windup: 0.7, speed: 430, dmg: 22, noon: { n: 5, gap: 0.25 } },
+    ability: { name: 'QUICKDRAW', names: ['QUICKDRAW', 'DOUBLE QUICKDRAW', 'HIGH NOON'], every: [6, 5, 6], windup: 0.7, speed: 430, dmg: 50, noon: { n: 5, gap: 0.25 } },
     taunts: ['', "YOU'RE GOOD. I'M BETTER.", "IT'S HIGH NOON, DRIFTER."] },
   kate: { name: 'CANNONBALL KATE', title: 'QUEEN OF THE CANYON GUNS', area: 'canyon', uptime: 0.57, dmgK: 0.8, hp: 1820, speed: [20, 26, 32], touch: 16, radius: 14,
     attack: { name: 'CANNON SHOT', every: 2.5, dmg: 15, speed: 150, r: 4 },

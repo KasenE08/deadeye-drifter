@@ -1,7 +1,14 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.9.1",
+      "date": "2026-12-13",
+      "notes": [
+        "Black Bart's Quickdraw, Double Quickdraw and High Noon shots hit much harder (about 20 a shot at his first stop, was 9). Dodge the red line! His revolver bursts are unchanged."
+      ]
+    },
     {
       "version": "1.9.0",
       "date": "2026-12-13",
