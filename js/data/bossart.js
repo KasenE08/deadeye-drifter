@@ -314,92 +314,104 @@ const IRONHORSE = [1, 2, 3].map((ph) => ({ mats: IRON_MATS, sets: { walk: [iron(
 // heavy brow over a squinting eye. Moss grows along the ridges.
 // P1: lurking. P2: the back splits with swamp-green light, eyes glow.
 // P3: head raised, jaws gaping, vines and will-o'-wisps.
-const MOSS_MATS = { G: '#86bf4c', g: '#5a8f36', d: '#335e22', D: '#1f3d16', U: '#a6d860', l: '#d9b88c', L: '#b0905e', b: '#6e4e30', H: '#efe6cf', n: '#0c140a', k: '#0c140a', Y: '#e8d070', q: '#7a1e26', Q: '#3a0c10', T: '#3e5a2a', V: '#b0c060', C: '#8affc0', w: '#d8fff0', o: '#c0505a' };
+const MOSS_MATS = { G: '#86bf4c', g: '#5a8f36', d: '#335e22', D: '#1f3d16', U: '#a6d860', l: '#d9b88c', L: '#b0905e', b: '#6e4e30', H: '#efe6cf', n: '#0c140a', k: '#0c140a', Y: '#e8d070', q: '#7a1e26', Q: '#3a0c10', T: '#3e5a2a', V: '#b0c060', C: '#8affc0', w: '#d8fff0' };
 function croc(ph, fr = 0) {
   const W = 122, H = 48, g = new G(W, H), sw = fr ? 1 : 0;
   const sq = (v) => v * v, R = Math.round;
-  // contour (facing right): tail 3..34, body 34..88, head 88..118. Low-slung: belly a few px off the ground (y 45).
+  // contour (facing right): tail 2..34, body 34..86, neck 86..90, head 90..119. Feet rest on y 44.
   const top = (x) => {
-    if (x < 40) return 38 - (x - 3) * 0.3 - sq((x - 3) / 37) * 6 + Math.sin(x / 4 + fr) * 0.6 * (1 - x / 40);
-    if (x < 88) return 16 + sq((x - 62) / (x < 62 ? 22 : 26)) * 10;
-    if (x < 102) return 25 - Math.sin(Math.PI * (x - 88) / 14) * 5; // heavy brow
-    return 25 + (x - 102) * 0.18 - (x >= 112 && x <= 115 ? 1.5 : 0); // snout slopes down, nostril bump
+    if (x < 34) return 36 - (x - 2) * 0.34 + Math.sin(x / 4 + fr) * 0.7 * (1 - x / 34);
+    if (x < 86) return 16 + sq((x - 58) / (x < 58 ? 24 : 28)) * 8;
+    if (x < 102) return 22 - Math.sin(Math.PI * (x - 88) / 14) * 2.2; // brow
+    return 23 + (x - 102) * 0.08 - (x >= 112 && x <= 116 ? 1 : 0); // snout, nostril bump
   };
   const bot = (x) => {
-    if (x < 40) return 40 - (x - 3) * 0.08;
-    if (x < 88) return 37 + Math.sin(Math.PI * (x - 40) / 48) * 1.2;
-    return 37 - (x - 88) * 0.17;
+    if (x < 34) return top(x) + 1.5 + (x - 2) * 0.22;
+    if (x < 86) return 33 + Math.sin(Math.PI * (x - 34) / 52) * 1.6;
+    return 33 - (x - 86) * 0.08;
   };
-  const headUp = ph === 3, xEnd = headUp ? 94 : 118;
-  // far legs: short and dark, peeking out under the belly
-  g.r(55 + sw, 39, 4, 4, 'D').r(53 + sw, 42, 7, 2, 'D');
-  g.r(78 - sw, 39, 4, 4, 'D').r(77 - sw, 42, 7, 2, 'D');
-  g.r(42, 39, 44, 2, 'n'); // belly shadow on the ground
+  const headUp = ph === 3, xEnd = 119;
+  // far legs (behind the body, darker)
+  const farLeg = (sx, d, back) => {
+    g.line(sx, 30, sx + back * 3, 36, 'D', 4).line(sx + back * 3, 36, sx + d, 41, 'D', 3);
+    g.r(sx + d - 2, 42, 7, 2, 'D');
+  };
+  farLeg(50, sw, -1); farLeg(84, -sw, -1);
   // body columns: lit back, mid flank, dark lower flank, pale belly
-  for (let x = 3; x <= xEnd; x++) {
+  for (let x = 2; x <= xEnd; x++) {
     const t = R(top(x)), b = R(bot(x));
     for (let y = t; y <= b; y++) {
       const f = (y - t) / Math.max(1, b - t);
-      let c = f < 0.15 ? 'G' : f < 0.66 ? 'g' : 'd';
-      if (f >= 0.66 && f < 0.74 && (x + y) % 3 === 0) c = 'g';
-      if (y === b && x > 40 && x < 88) c = 'b';
+      let c = f < 0.18 ? 'G' : f < 0.55 ? 'g' : f < 0.8 ? 'd' : (x > 30 ? 'l' : 'd');
+      if (x > 90 && f > 0.62) c = 'l'; // pale under-jaw
       g.p(x, y, c);
     }
   }
-  g.r(2, 37, 2, 2, 'g').p(1, 36, 'g').p(1, 35, 'G'); // tail tip curls up
-  // scute bands: faint darker plate lines down the flank, light dapples on the back
-  for (let x = 40; x <= 84; x += 5) { const t = top(x); g.line(x, R(t + 4), x + 1, R(t + 12), 'd'); }
-  for (const [x, y] of [[44, 21], [51, 18], [58, 16], [66, 17], [73, 20], [48, 25], [62, 22], [70, 25], [79, 24], [26, 31], [17, 34], [55, 28]]) g.r(x, y, 3, 1, 'U').p(x + 1, y + 1, 'U');
-  // dorsal spikes: tall dark points along the back, shorter down the tail
-  for (let x = 6; x <= 88; x += 4) {
-    const t = R(top(x + 1)), h = x < 30 ? 1 : x < 38 || x > 82 ? 2 : 3;
-    g.r(x, t - h + 1, 3, h - 1 || 1, 'D').p(x + 1, t - h, 'D');
+  // scute rows: small dark plates in staggered rows along the back and flank
+  for (let x = 36; x <= 84; x += 4) {
+    const t = top(x), b = bot(x);
+    for (const [f, o] of [[0.22, 0], [0.4, 2], [0.58, 0]]) { const y = R(t + (b - t) * f); g.r(x + o, y, 2, 1, 'd'); }
   }
-  // moss: tufts snagged between the spikes, a few short strands
-  for (const [x, w] of [[44, 3], [56, 3], [68, 3], [27, 2]]) { const t = R(top(x + 1)); g.r(x, t - 1, w, 2, 'T').p(x + 1, t - 2, 'V').p(x, t, 'V'); }
-  for (const [x, len] of [[45, 4], [57, 5], [69, 3]]) { const t = R(top(x)); g.line(x, t + 1, x, t + 1 + len, 'T'); g.p(x, t + 2 + len, 'V'); }
-  if (ph === 2) { // the hide splits between the plates, swamp light leaking out
-    for (const x of [45, 55, 65, 75]) { const t = top(x); g.line(x, R(t + 3), x + 1, R(t + 10), 'n').line(x + 1, R(t + 3), x + 2, R(t + 9), 'C'); }
-    for (const x of [50, 70]) g.p(x, 40 + sw, 'C').p(x, 41 + sw, 'C');
+  for (let x = 8; x <= 32; x += 4) g.p(x, R(top(x) + 2), 'd');
+  // dapples
+  for (const [x, y] of [[44, 20], [53, 18], [62, 19], [70, 21], [48, 25], [66, 25], [76, 24], [24, 30], [16, 32]]) g.r(x, y, 2, 1, 'U');
+  g.r(36, 33, 48, 1, 'L'); for (let x = 38; x < 84; x += 5) g.p(x, 34, 'L'); // belly scales
+  // ridged spine: paired spikes, smaller down the tail
+  for (let x = 5; x <= 86; x += 3) {
+    const t = R(top(x)); const h = x < 34 ? 1 : 2;
+    g.r(x, t - h, 2, h, 'D'); if (x > 36 && x < 82) g.p(x, t - h - 1, 'D');
   }
-  // near legs: rounded lit shoulder/haunch, short bent limb, flat foot, pale claws
-  const leg = (sx, d, rx, ry) => {
-    g.ell(sx, 31, rx, ry, 'g').ell(sx - 1, 29, rx - 2, ry - 3, 'G').r(sx - 1, 28, 2, 2, 'U').p(sx, 31, 'U');
-    g.line(sx - 2, 34, sx + d, 40, 'g', 4).line(sx + 2 + d, 36, sx + 3 + d, 41, 'd', 1).line(sx - 2, 37, sx - 1 + d, 41, 'd', 1);
-    g.r(sx - 2 + d, 42, 8, 2, 'd').r(sx - 1 + d, 41, 6, 1, 'g');
-    for (let k = 0; k < 4; k++) g.p(sx - 2 + d + k * 2 + 1, 44, 'H');
-  };
-  leg(46, -sw, 7, 6); leg(86, sw, 5, 5);
-  if (!headUp) {
-    // heavy brow slanting over a squinting eye, nostril bump, long mouth, tan jaw with teeth
-    g.line(90, 21, 101, 25, 'D', 2).r(92, 20, 5, 1, 'd');
-    g.r(95, 25, 4, 2, ph === 2 ? 'C' : 'Y').r(96, 25, 1, 2, 'k').r(94, 24, 6, 1, 'D');
-    g.r(112, 25, 3, 1, 'G').p(113, 26, 'n');
-    g.r(102, 28, 8, 1, 'U');
-    for (let x = 90; x <= 118; x++) { const m = R(31 + (x - 90) * 0.02); for (let y = m + 1; y <= R(bot(x)); y++) g.p(x, y, y === R(bot(x)) ? 'L' : 'l'); g.p(x, m, 'n'); }
-    g.p(89, 30, 'n').p(88, 29, 'n'); // mouth curls up at the back
-    for (let x = 94; x <= 116; x += 3) g.p(x, 32, 'H').p(x + 1, 30, 'H');
-    g.p(118, 32, 'H').r(96, 34, 6, 1, 'L');
-  } else {
-    // raised head: upper jaw tipped up, lower jaw dropped, deep red mouth, burning eye
-    const px = 94, py = 31;
-    const upT = (i) => py - 11 - i * 0.42, upB = (i) => py - 3 - i * 0.3;
-    const loT = (i) => py + 1, loB = (i) => py + 5 - i * 0.12;
-    g.ell(px - 2, py - 6, 6, 7, 'g').ell(px - 3, py - 10, 4, 2, 'G'); // skull
-    for (let i = 0; i <= 24; i++) {
-      const x = px + i, a = R(upT(i)), b = R(upB(i));
-      for (let y = a; y <= b; y++) g.p(x, y, y - a < 2 ? 'G' : y === b ? 'd' : 'g');
-      const c = R(loT(i)), e = R(loB(i));
-      g.p(x, c, 'd'); for (let y = c + 1; y <= e; y++) g.p(x, y, y === e ? 'L' : 'l');
-      for (let y = b + 1; y < c; y++) g.p(x, y, i < 6 || y < b + 3 ? 'Q' : 'q'); // mouth
+  // moss: tufts caught on the ridge, a few short weed strands
+  for (const [x, w] of [[42, 4], [55, 5], [68, 4], [78, 3], [24, 3]]) { const t = R(top(x + 1)); g.r(x, t - 2, w, 2, 'T').p(x + 1, t - 3, 'V').p(x + w - 1, t - 2, 'V'); }
+  for (const [x, len] of [[44, 3], [57, 4], [70, 3]]) { const t = R(top(x)); g.line(x, t, x, t + len, 'T'); g.p(x, t + len + 1, 'V'); }
+  if (ph === 2) { // the back splits along the scutes, swamp light leaking out
+    for (const [x0, x1] of [[44, 50], [56, 62], [68, 74]]) { const y0 = R(top(x0)) + 2, y1 = R(top(x1)) + 5; g.line(x0, y0, x1, y1, 'n').line(x0 + 1, y0, x1, y1 - 1, 'C'); }
+    for (const x of [52, 72]) g.p(x, 35 + sw, 'C').p(x, 36 + sw, 'C');
+  }
+  // near legs: thick thigh, bent knee/elbow, foot flat with toes splayed
+  const nearLeg = (sx, d, front) => {
+    if (front) {
+      g.line(sx, 29, sx - 3, 35, 'g', 5); g.ell(sx - 2, 36, 2.5, 2, 'g'); // upper arm out to elbow
+      g.line(sx - 2, 37, sx + 1 + d, 41, 'd', 4); g.p(sx - 3, 33, 'G').p(sx - 2, 32, 'G');
+      g.r(sx - 2 + d, 42, 8, 2, 'd').r(sx - 2 + d, 42, 8, 1, 'g');
+      for (let k = 0; k < 4; k++) g.p(sx - 1 + d + k * 2, 44, 'H');
+    } else {
+      g.ell(sx, 30, 7, 5, 'g').ell(sx - 1, 28, 5, 2, 'G'); // haunch
+      g.line(sx - 4, 33, sx - 7 + d, 38, 'g', 4); // thigh back to knee
+      g.line(sx - 7 + d, 38, sx - 3 + d, 41, 'd', 4); // shin forward
+      g.r(sx - 7 + d, 42, 9, 2, 'd').r(sx - 7 + d, 42, 9, 1, 'g');
+      for (let k = 0; k < 4; k++) g.p(sx - 6 + d + k * 2, 44, 'H');
     }
-    for (let i = 3; i <= 20; i++) g.p(px + i, py, 'o').p(px + i, py - 1, i > 5 && i < 18 ? 'o' : 'q'); // tongue
-    for (let i = 3; i <= 23; i += 3) { g.p(px + i, R(upB(i)) + 1, 'H'); g.p(px + i + 1, py, 'H'); } // teeth
-    g.r(px + 21, R(upT(21)) - 1, 3, 1, 'G').p(px + 22, R(upT(21)) - 1, 'n'); // nostril
-    g.line(px - 6, py - 14, px + 3, py - 11, 'D', 2).r(px - 3, py - 12, 4, 2, 'C').p(px - 2, py - 12, 'k'); // brow + burning eye
+  };
+  nearLeg(46, -sw, false); nearLeg(80, sw, true);
+  // head: heavy brow ridge, squinting eye, nostril bump, mouth line with interlocking teeth
+  g.r(89, 19, 11, 2, 'D').r(91, 18, 6, 1, 'd');
+  g.r(92, 21, 5, 2, ph >= 2 ? 'C' : 'Y').r(94, 21, 1, 2, 'k').r(91, 21, 7, 1, 'D');
+  g.r(112, 22, 4, 1, 'G').p(114, 22, 'n');
+  g.r(100, 24, 10, 1, 'U');
+  if (!headUp) {
+    g.line(93, 29, 104, 28, 'n').line(104, 28, 119, 28, 'n'); g.p(93, 28, 'n').p(92, 27, 'n');
+    for (let x = 97; x <= 117; x += 3) g.p(x, 29, 'H').p(x + 1, 27, 'H');
+    g.p(119, 29, 'H').p(119, 30, 'H');
+  }
+  if (headUp) {
+    // jaws wide: the same snout swung up from the hinge; open mouth, thin red gum line, dark throat
+    // the whole green snout is the upper jaw; the tan underside stays down as the lower jaw
+    for (let x = 93; x <= 120; x++) {
+      let m = 31; for (let y = 24; y <= 34; y++) if (g.get(x, y) === 'l') { m = y; break; }
+      const sh = x < 99 ? 0 : R((x - 98) * 0.55) + 1;
+      if (sh) {
+        for (let y = 0; y < m; y++) g.p(x, y - sh, g.get(x, y));
+        g.p(x, m - sh, g.get(x, m - 1)); // keep the snout as thick as in phases 1-2
+        for (let y = m - sh + 1; y < m; y++) g.p(x, y, x <= 104 - (m - y) ? (y > m - 3 ? 'q' : 'Q') : '.');
+        if (x % 3 === 0 && x > 101 && x < 119) g.p(x, m - sh + 1, 'H'); // upper teeth
+      }
+      g.p(x, m, 'n'); if (x % 3 === 1 && x > 99 && x < 118) g.p(x, m - 1, 'H'); // lower jaw edge + teeth
+    }
+    g.p(92, 30, 'n').p(91, 29, 'n'); // corner of the mouth
     // vines lashed round the body, glowing wisps drifting off the back
-    for (const [x0, x1] of [[40, 46], [60, 66], [74, 80]]) g.line(x0, R(top(x0)), x1, 38, 'T', 2);
-    for (const [x, y] of [[32, 22 + sw], [62, 5 - sw], [84, 12 + sw]]) g.p(x, y, 'C').p(x, y - 1, 'w').p(x - 1, y, 'C').p(x + 1, y, 'C').p(x, y + 1, 'C');
+    for (const [x0, x1] of [[38, 44], [56, 62], [72, 78]]) g.line(x0, R(top(x0)), x1, 33, 'T', 2);
+    for (const [x, y] of [[30, 20 + sw], [60, 6 - sw], [84, 12 + sw]]) g.p(x, y, 'C').p(x, y - 1, 'w').p(x - 1, y, 'C').p(x + 1, y, 'C').p(x, y + 1, 'C');
   }
   return g.out();
 }
