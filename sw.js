@@ -1,7 +1,7 @@
 /* Deadeye Drifter service worker.
  * Cache-first for app assets, network-only for version.json.
  * VERSION and ASSETS are rewritten by tools/bump.mjs on every release. */
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const CACHE = 'deadeye-' + VERSION;
 const ASSETS = [
   /*ASSETS-START*/
@@ -22,6 +22,7 @@ const ASSETS = [
   './index.html',
   './js/data/art.js',
   './js/data/balance.js',
+  './js/data/bossart.js',
   './js/data/economy.js',
   './js/data/enemies.js',
   './js/data/foeart.js',
@@ -53,6 +54,7 @@ const ASSETS = [
   './js/meta/saveio.js',
   './js/run/abilities.js',
   './js/run/ai.js',
+  './js/run/bossfx.js',
   './js/run/bounty.js',
   './js/run/foes.js',
   './js/run/perkfx.js',

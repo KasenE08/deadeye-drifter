@@ -1,7 +1,17 @@
 {
-  "version": "1.5.1",
+  "version": "1.6.0",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.6.0",
+      "date": "2026-12-13",
+      "notes": [
+        "All 6 bosses redrawn at about twice your size, with a new look each phase",
+        "Each boss has its own phase-change animation",
+        "Boss hitboxes match their bodies",
+        "Fixed the trail screen in the bayou and badlands"
+      ]
+    },
     {
       "version": "1.5.1",
       "date": "2026-12-13",
