@@ -309,92 +309,101 @@ const IRONHORSE = [1, 2, 3].map((ph) => ({ mats: IRON_MATS, sets: { walk: [iron(
 
 
 /* ================= OLD MOSSBACK ================= */
-// A low, heavy, ancient gator; its "shell" is rows of armoured plates grown
-// over with moss and hanging weed. P1: lurking. P2: the plates split along the
-// spine and its eyes glow swamp-green. P3: rears up, jaws wide; the moss turns
-// to vines, with will-o'-wisps around it.
-const MOSS_MATS = { g: '#3a4a2a', G: '#4e6236', l: '#9a9068', L: '#b8ac80', D: '#2e3a24', d: '#1e271a', U: '#6a8a3a', V: '#4a6a2a', T: '#24321c', H: '#d8cfae', q: '#5a1c22', n: '#140f0c', C: '#8affc0', Y: '#e8c040', k: '#100c0a', m: '#7a8a5a' };
-/** Armoured back: staggered rows of raised scutes between x0..x1 along a top line top(x). */
-function scutes(g, x0, x1, top, ph, step = 5) {
-  for (let x = x0, i = 0; x <= x1; x += step, i++) {
-    const y = top(x);
-    if (ph === 2 && (i === 3 || i === 8)) continue; // plates torn away
-    g.r(x, y, 3, 3, 'D').p(x + 1, y - 1, 'D').p(x + 1, y, 'G'); // ridge scute
-    g.r(x + 2, y + 4, 3, 2, 'D').p(x + 3, y + 3, 'D'); // second row
-  }
-}
-function gatorHead(g, x, y, eye, open = 0) {
-  // heavy skull, brow ridge over a small eye, long snout with an overbite
-  g.trap(y, y + 9, x, x + 14, x, x + 30, 'g').r(x, y + 9, 31, 2, 'g'); // upper jaw
-  g.ell(x + 8, y - 1, 4, 2.5, 'g').r(x + 6, y - 3, 5, 2, 'd'); // brow / eye bump
-  g.r(x + 7, y, 3, 2, eye).p(x + 8, y, 'k').p(x + 8, y + 1, 'k');
-  g.r(x + 27, y + 3, 4, 2, 'G').p(x + 29, y + 3, 'n'); // nostril bump
-  const jy = y + 11 + open;
-  g.trap(jy, jy + 4, x + 2, x + 28, x + 4, x + 24, 'g').r(x + 4, jy + 3, 20, 2, 'l'); // lower jaw
-  if (open) g.r(x + 4, y + 11, 25, open, 'q').r(x + 8, y + 12, 18, Math.max(1, open - 2), 'n');
-  g.line(x + 3, y + 10 + (open ? 0 : 0), x + 30, y + 10, 'n');
-  for (let t = x + 5; t < x + 30; t += 3) { g.p(t, y + 11, 'H').p(t, y + 12, 'H'); g.p(t + 1, jy - 1, 'H'); } // teeth both ways
-  g.p(x + 29, y + 12, 'H').p(x + 29, y + 13, 'H'); // big front fang
-}
-function mossback(ph, fr = 0) {
-  if (ph < 3) {
-    const g = new G(114, 46), st = fr ? 1 : 0, eye = ph === 2 ? 'C' : 'Y';
-    const top = (x) => Math.round(17 - 3 * Math.sin(Math.PI * (x - 26) / 56));
-    // far-side legs (darker, behind)
-    for (const [x, d] of [[44, st], [78, -st]]) g.r(x + d, 32, 6, 8, 'd').r(x - 1 + d, 39, 9, 2, 'd');
-    // tail: long, heavy, ridged
-    for (let x = 0; x < 32; x++) { const h = 2 + Math.round(x / 3.2), yc = 30 + Math.round(Math.sin(x / 6 + fr) * 1.2); g.r(x, yc - (h >> 1), 1, h, 'g'); if (x % 4 === 1) g.p(x, yc - (h >> 1) - 1, 'D').p(x + 1, yc - (h >> 1) - 1, 'D'); }
-    // body: long and low
-    g.ell(54, 28, 29, 9, 'g').r(28, 22, 54, 12, 'g');
-    for (let x = 30; x < 80; x++) g.p(x, top(x) + 4, 'g').p(x, top(x) + 5, 'g');
-    g.r(30, 34, 50, 3, 'l'); for (let x = 32; x < 80; x += 4) g.p(x, 34, 'L'); // belly scales
-    // near-side legs: thick and bowed, claws splayed
-    for (const [x, d] of [[36, -st], [70, st]]) { g.ell(x + 3 + d, 32, 5, 4, 'g').r(x + d, 33, 7, 7, 'g').r(x - 2 + d, 39, 11, 3, 'g'); for (let k = 0; k < 4; k++) g.p(x - 2 + d + k * 3, 42, 'H'); }
-    // armoured, mossy back
-    scutes(g, 28, 80, top, ph);
-    for (const [x, w] of [[33, 7], [48, 9], [63, 6], [74, 5]]) { const y = top(x + (w >> 1)) - 1; g.r(x, y, w, 2, 'U').r(x + 1, y - 1, w - 2, 1, 'V'); }
-    for (const [x, len] of [[35, 6], [41, 4], [52, 7], [57, 4], [66, 5], [76, 3]]) g.line(x, top(x) + 3, x + 1, top(x) + 3 + len, 'T'); // hanging weed
-    // head
-    gatorHead(g, 80, 18, eye, 0);
-    if (ph === 2) { // split along the spine: glowing seams, drips
-      for (const [x0, x1] of [[38, 46], [58, 66], [70, 76]]) g.line(x0, top(x0) + 2, x1, top(x1) + 6, 'n', 2).line(x0, top(x0) + 2, x1, top(x1) + 5, 'C');
-      for (const [x, y] of [[44, 28], [62, 30], [75, 27]]) g.p(x, y + st, 'C');
+// A big, low crocodile seen side-on and a little from above: humped back with a
+// ridged spine, splayed bent legs, light-to-dark flank shading with dapples,
+// heavy brow over a squinting eye. Moss grows along the ridges.
+// P1: lurking. P2: the back splits with swamp-green light, eyes glow.
+// P3: head raised, jaws gaping, vines and will-o'-wisps.
+const MOSS_MATS = { G: '#86bf4c', g: '#5a8f36', d: '#335e22', D: '#1f3d16', U: '#a6d860', l: '#d9b88c', L: '#b0905e', b: '#6e4e30', H: '#efe6cf', n: '#0c140a', k: '#0c140a', Y: '#e8d070', q: '#7a1e26', Q: '#3a0c10', T: '#3e5a2a', V: '#b0c060', C: '#8affc0', w: '#d8fff0', o: '#c0505a' };
+function croc(ph, fr = 0) {
+  const W = 122, H = 48, g = new G(W, H), sw = fr ? 1 : 0;
+  const sq = (v) => v * v, R = Math.round;
+  // contour (facing right): tail 3..34, body 34..88, head 88..118. Low-slung: belly a few px off the ground (y 45).
+  const top = (x) => {
+    if (x < 40) return 38 - (x - 3) * 0.3 - sq((x - 3) / 37) * 6 + Math.sin(x / 4 + fr) * 0.6 * (1 - x / 40);
+    if (x < 88) return 16 + sq((x - 62) / (x < 62 ? 22 : 26)) * 10;
+    if (x < 102) return 25 - Math.sin(Math.PI * (x - 88) / 14) * 5; // heavy brow
+    return 25 + (x - 102) * 0.18 - (x >= 112 && x <= 115 ? 1.5 : 0); // snout slopes down, nostril bump
+  };
+  const bot = (x) => {
+    if (x < 40) return 40 - (x - 3) * 0.08;
+    if (x < 88) return 37 + Math.sin(Math.PI * (x - 40) / 48) * 1.2;
+    return 37 - (x - 88) * 0.17;
+  };
+  const headUp = ph === 3, xEnd = headUp ? 94 : 118;
+  // far legs: short and dark, peeking out under the belly
+  g.r(55 + sw, 39, 4, 4, 'D').r(53 + sw, 42, 7, 2, 'D');
+  g.r(78 - sw, 39, 4, 4, 'D').r(77 - sw, 42, 7, 2, 'D');
+  g.r(42, 39, 44, 2, 'n'); // belly shadow on the ground
+  // body columns: lit back, mid flank, dark lower flank, pale belly
+  for (let x = 3; x <= xEnd; x++) {
+    const t = R(top(x)), b = R(bot(x));
+    for (let y = t; y <= b; y++) {
+      const f = (y - t) / Math.max(1, b - t);
+      let c = f < 0.15 ? 'G' : f < 0.66 ? 'g' : 'd';
+      if (f >= 0.66 && f < 0.74 && (x + y) % 3 === 0) c = 'g';
+      if (y === b && x > 40 && x < 88) c = 'b';
+      g.p(x, y, c);
     }
-    return g.out();
   }
-  // P3: rearing up on its hind legs, jaws wide, vines and wisps
-  const g = new G(108, 80), sw = fr ? 1 : 0;
-  // tail along the ground, curling back
-  for (let x = 0; x < 36; x++) { const h = 2 + Math.round(x / 4), yc = 70 + Math.round(Math.sin(x / 5 + fr) * 1.2); g.r(x, yc - (h >> 1), 1, h, 'g'); if (x % 4 === 1) g.p(x, yc - (h >> 1) - 1, 'D'); }
-  // far hind leg, then the body as a thick diagonal trunk rising to the right
-  g.r(48, 62, 7, 10, 'd').r(46, 71, 11, 2, 'd');
-  const P = (t) => [34 + t * 40, 66 - t * 40, 11 - t * 3]; // x, y, radius along the spine
-  for (let t = 0; t <= 1.001; t += 0.04) { const [x, y, r] = P(t); g.ell(x, y, r, r, 'g'); }
-  for (let t = 0.05; t <= 0.95; t += 0.04) { const [x, y, r] = P(t); g.ell(x + r * 0.55, y + r * 0.55, r * 0.45, r * 0.45, 'l'); } // pale belly on the underside
-  for (let t = 0.08; t <= 0.9; t += 0.11) { const [x, y, r] = P(t); g.line(x + r * 0.2, y + r * 0.9, x + r * 0.9, y + r * 0.2, 'L'); } // belly scale lines
-  for (let t = 0.02; t <= 0.95; t += 0.09) { const [x, y, r] = P(t); const sx = Math.round(x - r * 0.62), sy = Math.round(y - r * 0.62); g.r(sx - 1, sy - 1, 3, 3, 'D').p(sx - 2, sy - 2, 'D').r(sx + 2, sy - 4, 2, 2, 'D'); } // armoured back ridge
-  // near hind leg, planted
-  g.ell(36, 64, 7, 6, 'g').r(30, 66, 9, 6, 'g').r(27, 71, 14, 3, 'g'); for (let k = 0; k < 4; k++) g.p(27 + k * 4, 74, 'H');
-  // forelimbs hanging forward off the chest, claws hooked
-  g.line(68, 38, 78, 48 + sw, 'g', 4).line(62, 44, 70, 54 - sw, 'd', 3);
-  for (let k = 0; k < 3; k++) { g.line(78 + k * 2, 50 + sw, 80 + k * 2, 54 + sw, 'H'); g.line(70 + k * 2, 55 - sw, 71 + k * 2, 58 - sw, 'H'); }
-  // head thrown up, jaws gaping (rotated: drawn as two angled jaws)
-  g.ell(76, 24, 8, 7, 'g'); // skull base
-  g.line(76, 18, 102, 4, 'g', 6).line(80, 15, 104, 3, 'g', 2); // upper jaw
-  g.line(80, 30, 104, 22, 'g', 5); // lower jaw
-  for (let i = 0; i < 20; i++) { const f = i / 20; g.line(Math.round(80 + 22 * f), Math.round(22 - 13 * f), Math.round(82 + 20 * f), Math.round(27 - 5 * f), 'q'); } // mouth
-  for (let i = 0; i < 7; i++) { const f = i / 7; g.p(Math.round(82 + 20 * f), Math.round(21 - 12 * f), 'H').p(Math.round(83 + 20 * f), Math.round(26 - 4 * f), 'H'); } // teeth
-  g.r(73, 14, 4, 3, 'C').p(74, 15, 'k').r(71, 12, 6, 2, 'd'); // glowing eye under the brow
-  g.p(103, 4, 'n');
-  // moss gone wild: vines hang off the back and wrap the trunk
-  for (const [x, y, len] of [[38, 52, 10], [44, 46, 12], [52, 38, 9], [60, 31, 11], [66, 26, 7]]) { g.line(x, y, x - 3, y + len, 'T').line(x - 3, y + len, x - 1, y + len + 3, 'V'); g.p(x - 2, y + (len >> 1), 'U'); }
-  for (const [x0, y0, x1, y1] of [[34, 58, 50, 62], [46, 46, 62, 52], [58, 36, 70, 42]]) g.line(x0, y0, x1, y1, 'T', 2);
-  for (const [x, y] of [[44, 60], [58, 49], [66, 40], [40, 48], [54, 40]]) g.ell(x, y, 2, 1.2, 'V').p(x + 1, y - 1, 'U');
-  // will-o'-wisps
-  for (const [x, y] of [[10, 44 + sw], [24, 30 - sw], [94, 44 + sw], [100, 62 - sw], [16, 58]]) g.ell(x, y, 1.5, 2, 'C').p(x, y - 3, 'H').p(x, y + 2, 'C');
+  g.r(2, 37, 2, 2, 'g').p(1, 36, 'g').p(1, 35, 'G'); // tail tip curls up
+  // scute bands: faint darker plate lines down the flank, light dapples on the back
+  for (let x = 40; x <= 84; x += 5) { const t = top(x); g.line(x, R(t + 4), x + 1, R(t + 12), 'd'); }
+  for (const [x, y] of [[44, 21], [51, 18], [58, 16], [66, 17], [73, 20], [48, 25], [62, 22], [70, 25], [79, 24], [26, 31], [17, 34], [55, 28]]) g.r(x, y, 3, 1, 'U').p(x + 1, y + 1, 'U');
+  // dorsal spikes: tall dark points along the back, shorter down the tail
+  for (let x = 6; x <= 88; x += 4) {
+    const t = R(top(x + 1)), h = x < 30 ? 1 : x < 38 || x > 82 ? 2 : 3;
+    g.r(x, t - h + 1, 3, h - 1 || 1, 'D').p(x + 1, t - h, 'D');
+  }
+  // moss: tufts snagged between the spikes, a few short strands
+  for (const [x, w] of [[44, 3], [56, 3], [68, 3], [27, 2]]) { const t = R(top(x + 1)); g.r(x, t - 1, w, 2, 'T').p(x + 1, t - 2, 'V').p(x, t, 'V'); }
+  for (const [x, len] of [[45, 4], [57, 5], [69, 3]]) { const t = R(top(x)); g.line(x, t + 1, x, t + 1 + len, 'T'); g.p(x, t + 2 + len, 'V'); }
+  if (ph === 2) { // the hide splits between the plates, swamp light leaking out
+    for (const x of [45, 55, 65, 75]) { const t = top(x); g.line(x, R(t + 3), x + 1, R(t + 10), 'n').line(x + 1, R(t + 3), x + 2, R(t + 9), 'C'); }
+    for (const x of [50, 70]) g.p(x, 40 + sw, 'C').p(x, 41 + sw, 'C');
+  }
+  // near legs: rounded lit shoulder/haunch, short bent limb, flat foot, pale claws
+  const leg = (sx, d, rx, ry) => {
+    g.ell(sx, 31, rx, ry, 'g').ell(sx - 1, 29, rx - 2, ry - 3, 'G').r(sx - 1, 28, 2, 2, 'U').p(sx, 31, 'U');
+    g.line(sx - 2, 34, sx + d, 40, 'g', 4).line(sx + 2 + d, 36, sx + 3 + d, 41, 'd', 1).line(sx - 2, 37, sx - 1 + d, 41, 'd', 1);
+    g.r(sx - 2 + d, 42, 8, 2, 'd').r(sx - 1 + d, 41, 6, 1, 'g');
+    for (let k = 0; k < 4; k++) g.p(sx - 2 + d + k * 2 + 1, 44, 'H');
+  };
+  leg(46, -sw, 7, 6); leg(86, sw, 5, 5);
+  if (!headUp) {
+    // heavy brow slanting over a squinting eye, nostril bump, long mouth, tan jaw with teeth
+    g.line(90, 21, 101, 25, 'D', 2).r(92, 20, 5, 1, 'd');
+    g.r(95, 25, 4, 2, ph === 2 ? 'C' : 'Y').r(96, 25, 1, 2, 'k').r(94, 24, 6, 1, 'D');
+    g.r(112, 25, 3, 1, 'G').p(113, 26, 'n');
+    g.r(102, 28, 8, 1, 'U');
+    for (let x = 90; x <= 118; x++) { const m = R(31 + (x - 90) * 0.02); for (let y = m + 1; y <= R(bot(x)); y++) g.p(x, y, y === R(bot(x)) ? 'L' : 'l'); g.p(x, m, 'n'); }
+    g.p(89, 30, 'n').p(88, 29, 'n'); // mouth curls up at the back
+    for (let x = 94; x <= 116; x += 3) g.p(x, 32, 'H').p(x + 1, 30, 'H');
+    g.p(118, 32, 'H').r(96, 34, 6, 1, 'L');
+  } else {
+    // raised head: upper jaw tipped up, lower jaw dropped, deep red mouth, burning eye
+    const px = 94, py = 31;
+    const upT = (i) => py - 11 - i * 0.42, upB = (i) => py - 3 - i * 0.3;
+    const loT = (i) => py + 1, loB = (i) => py + 5 - i * 0.12;
+    g.ell(px - 2, py - 6, 6, 7, 'g').ell(px - 3, py - 10, 4, 2, 'G'); // skull
+    for (let i = 0; i <= 24; i++) {
+      const x = px + i, a = R(upT(i)), b = R(upB(i));
+      for (let y = a; y <= b; y++) g.p(x, y, y - a < 2 ? 'G' : y === b ? 'd' : 'g');
+      const c = R(loT(i)), e = R(loB(i));
+      g.p(x, c, 'd'); for (let y = c + 1; y <= e; y++) g.p(x, y, y === e ? 'L' : 'l');
+      for (let y = b + 1; y < c; y++) g.p(x, y, i < 6 || y < b + 3 ? 'Q' : 'q'); // mouth
+    }
+    for (let i = 3; i <= 20; i++) g.p(px + i, py, 'o').p(px + i, py - 1, i > 5 && i < 18 ? 'o' : 'q'); // tongue
+    for (let i = 3; i <= 23; i += 3) { g.p(px + i, R(upB(i)) + 1, 'H'); g.p(px + i + 1, py, 'H'); } // teeth
+    g.r(px + 21, R(upT(21)) - 1, 3, 1, 'G').p(px + 22, R(upT(21)) - 1, 'n'); // nostril
+    g.line(px - 6, py - 14, px + 3, py - 11, 'D', 2).r(px - 3, py - 12, 4, 2, 'C').p(px - 2, py - 12, 'k'); // brow + burning eye
+    // vines lashed round the body, glowing wisps drifting off the back
+    for (const [x0, x1] of [[40, 46], [60, 66], [74, 80]]) g.line(x0, R(top(x0)), x1, 38, 'T', 2);
+    for (const [x, y] of [[32, 22 + sw], [62, 5 - sw], [84, 12 + sw]]) g.p(x, y, 'C').p(x, y - 1, 'w').p(x - 1, y, 'C').p(x + 1, y, 'C').p(x, y + 1, 'C');
+  }
   return g.out();
 }
-const MOSSBACK = [1, 2, 3].map((ph) => ({ mats: MOSS_MATS, sets: { walk: [mossback(ph, 0), mossback(ph, 1)] } }));
+const MOSSBACK = [1, 2, 3].map((ph) => ({ mats: MOSS_MATS, sets: { walk: [croc(ph, 0), croc(ph, 1)] } }));
 
 
 /* ================= HOLLOW JACK ================= */
