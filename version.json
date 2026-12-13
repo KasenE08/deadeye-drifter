@@ -1,7 +1,17 @@
 {
-  "version": "1.7.1",
+  "version": "1.8.0",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.8.0",
+      "date": "2026-12-13",
+      "notes": [
+        "Bosses last about 2 minutes now: more HP to match the perk build you bring, softer hits, and fewer adds at once",
+        "Armadillos roll slower and hit softer; Phantom shots home in much less and their fade-out fires 2 shots, not 3",
+        "Cannonball Kate and the Undertaker hit softer",
+        "The Old Mine, Black Water Bayou and the Badlands are tougher: bigger waves (+3, +5, +4) and harder-hitting enemies"
+      ]
+    },
     {
       "version": "1.7.1",
       "date": "2026-12-13",
