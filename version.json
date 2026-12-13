@@ -1,7 +1,18 @@
 {
-  "version": "1.8.1",
+  "version": "1.9.0",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.9.0",
+      "date": "2026-12-13",
+      "notes": [
+        "No more free perk for clearing a wave: perks only come from level-ups",
+        "Level up during a wave and you pick your perk in the break after it (15s a pick). No level-up, no break: the next wave rolls straight in.",
+        "Evolution cards now show up on your next level-up once you hold both partner perks",
+        "Leveling is faster (each level costs 3 + your level in XP), and every area's bounties give about the same XP",
+        "Bosses re-tuned to still last about 2 minutes with the new builds; their adds hit softer"
+      ]
+    },
     {
       "version": "1.8.1",
       "date": "2026-12-13",
