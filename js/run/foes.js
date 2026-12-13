@@ -2,7 +2,7 @@
 // Mixed into Stage.prototype (FOE_METHODS). Each enemy has a normal attack
 // (no warning) and one telegraphed ability; each boss has a normal attack and
 // one ability that evolves over 3 phases, with a new look each phase.
-import { FOES, BOSSES2, POISON, SLOW_CAP, PHASE_AT, PHASE_INV, levelScale } from '../data/foes.js';
+import { FOES, BOSSES2, POISON, SLOW_CAP, PHASE_AT, PHASE_INV, levelScale, AREA_BY_ID } from '../data/foes.js';
 import { FOE_ART, BOSS_ART, BOSS_ANCHORS } from '../data/foeart.js';
 import { resetPk } from './stage.js';
 import { foeHp, bossHp, avgPower } from '../data/balance.js';
@@ -606,7 +606,7 @@ export const FOE_METHODS = {
     e.type = id; e.def = d; e.ai = d.fly ? 'flyer' : 'v2'; e.x = clamp(x, 12, this.W - 12); e.y = clamp(y, 24, this.H - 8);
     const H = this.heat || HEAT0; // Legend heat
     e.hp = e.maxHp = Math.round(foeHp(d.tier, lvl, el) * H.hp); e.lvl = lvl;
-    e.k = sc.dmg * (el ? ELITE.dmg : 1) * H.dmg; e.dmg = D(e, d.touch);
+    e.k = sc.dmg * (AREA_BY_ID[d.area]?.dmg || 1) * (el ? ELITE.dmg : 1) * H.dmg; e.dmg = D(e, d.touch);
     e.speed = d.speed * (el ? ELITE.speed : 1) * (o.speed || 1) * H.speed;
     e.elite = el; e.announced = false; e.boss = false; e.stun = 0; e.alt = d.fly ? d.alt : 0;
     e.flash = 0; e.kx = 0; e.ky = 0; e.ph = this.r() * 9; e.face = 1; e.spawnT = 0;
@@ -628,7 +628,7 @@ export const FOE_METHODS = {
     e.type = id; e.def = def; e.ai = 'v2boss'; e.boss = true; e.elite = false;
     const H = this.heat || HEAT0;
     e.hp = e.maxHp = Math.round(bossHp(def, lvl) * H.hp); e.lvl = lvl;
-    e.k = sc.dmg * H.dmg; e.phase = 1; e.inv = 0;
+    e.k = sc.dmg * (def.dmgK || 1) * H.dmg; e.phase = 1; e.inv = 0; // dmgK: bosses fight ~2:00, so each hit is softer
     e.stun = 0; e.ropedUntil = 0; e.alt = 0; e.flash = 0; e.kx = 0; e.ky = 0; e.ph = 0; e.face = 1; e.spawnT = 1;
     e.st = ''; e.wt = 0; e.n = 0; e.ang = 0; e.side = 1; e.life = 0; e.tx = 0; e.ty = 0;
     e.cd = 1.6; e.at = 3; e.burst = 0; e.bt = 0; e.lines = null; e.shootT = 0; e.tele = false; e.hidden = false; e.untarget = false; e.armored = false; e.forceAb = false; e.forceAtk = false;

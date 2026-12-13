@@ -102,4 +102,7 @@ export function foeHp(tier, n, elite = false) {
   return elite ? Math.round(hpCache.get(key) * ELITE.hp) : hpCache.get(key);
 }
 /** Boss HP at stop n: average DPS x the time he's actually shootable (uptime is per boss). */
-export const bossHp = (def, n) => Math.round(avgPower(n, true).dps * BOSS_FIGHT * (def.uptime || 0.75));
+// The gun alone underrates you at a boss: the perk build you carry from the area's two bounties (level 7-9,
+// 6 slots, often an evolution) adds this much damage on top, measured with the area sim.
+export const BOSS_BUILD = 2.6;
+export const bossHp = (def, n) => Math.round(avgPower(n, true).dps * BOSS_FIGHT * (def.uptime || 0.75) * BOSS_BUILD);

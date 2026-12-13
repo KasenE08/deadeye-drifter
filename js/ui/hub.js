@@ -159,7 +159,7 @@ function stopCard(i) {
   const boss = info.boss ? BOSSES2[info.area.boss] : null;
   const side = mapScene && mapScene.screenX(i) < (mapScene.w / 2) ? 'r' : 'l';
   const reward = stopReward(i);
-  const kills = wavesFor(info.k).map((w) => w.kills).join('·');
+  const kills = wavesFor(info.k, info.areaIndex).map((w) => w.kills).join('·');
   const what = info.boss ? el('div', { class: 'tc-wanted' }, [el('span', {}, 'WANTED'), el('b', {}, boss.name)])
     : el('div', { class: 'tc-wanted' }, [el('b', {}, '5 WAVES · FREE PERK EACH BREAK')]);
   const ab = info.k > 1 && (s.areaBuilds || {})[info.areaIndex];

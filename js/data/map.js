@@ -11,18 +11,20 @@ export const STOP_COUNT = 18;
 export const BREAK_PICK = 15;  // seconds to choose a perk between waves (then one is picked for you)
 export const LEGEND_STARS = 10; // per Ride into Legend (after Hollow Jack)
 
-/** The 5 waves of bounty k (1 or 2): how many enemies (all on the board at once) and how fast they move. */
-export function wavesFor(k) {
-  const kills = k <= 1 ? [5, 6, 8, 10, 12] : [6, 8, 10, 12, 14];
-  return kills.map((n, w) => ({ kills: n, speed: 1 + 0.05 * w }));
+/** Extra enemies in every wave, per area: the later areas' enemies are easier to dodge, so there are more of them. */
+export const AREA_EXTRA = [0, 0, 0, 3, 5, 4];
+/** The 5 waves of bounty k (1 or 2) in area a: how many enemies (all on the board at once) and how fast they move. */
+export function wavesFor(k, a = 0) {
+  const kills = k <= 1 ? [5, 6, 8, 10, 12] : [6, 8, 10, 12, 14], x = AREA_EXTRA[a] || 0;
+  return kills.map((n, w) => ({ kills: n + x, speed: 1 + 0.05 * w }));
 }
 
 /** Stages for stop n: one fight, or the boss. */
 export function stagesFor(n) {
   const info = stopInfo(n), a = info.areaIndex;
-  if (info.boss) return [{ kind: 'boss', label: 'BOSS', adds: { alive: 3, interval: 3.2, tiers: ['normal', 'quick'] } }];
+  if (info.boss) return [{ kind: 'boss', label: 'BOSS', adds: { alive: 2, interval: 4.5, tiers: ['normal', 'quick'] } }];
   return [{
-    kind: 'fight', label: `BOUNTY ${info.k}`, waves: wavesFor(info.k), tiers: tiersAt(info.k),
+    kind: 'fight', label: `BOUNTY ${info.k}`, waves: wavesFor(info.k, a), tiers: tiersAt(info.k),
     eliteChance: 0.02 + 0.008 * a, // per enemy, any wave (counts toward the wave)
     eliteWave: 1 + ((n * 7) % 3),   // plus one announced elite in wave 2, 3 or 4
   }];

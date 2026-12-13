@@ -658,7 +658,7 @@ async function main() {
     ok(r.flask, 'perks set their level for the engine');
     ok(r.texts, 'every perk and evolution has card text at each level');
     ok(r.kinds.n === 18 && r.kinds.b1 === 'fight' && r.kinds.b2 === 'fight' && r.kinds.boss === 'boss', '18 stops: a bounty is one fight; a boss stop is the boss only', JSON.stringify(r.kinds));
-    ok(r.times === '' && r.waves === '5/6/8/10/12 | 6/8/10/12/14 | 6/8/10/12/14' && r.wavesRamp && r.breakPick === 15, 'every fight: 5 waves, no clock; waves get bigger and faster; 15s perk breaks', r.times + ' ' + r.waves);
+    ok(r.times === '' && r.waves === '5/6/8/10/12 | 6/8/10/12/14 | 10/12/14/16/18' && r.wavesRamp && r.breakPick === 15, 'every fight: 5 waves, no clock; waves get bigger and faster; 15s perk breaks', r.times + ' ' + r.waves);
     ok(r.elites.every((x) => x > 0) && r.elites[2] > r.elites[0] && r.eliteWave.every((w) => w >= 1 && w <= 3), 'elites can show up in any bounty (more often later) + one announced elite mid-fight', JSON.stringify([r.elites, r.eliteWave]));
     ok(r.tiers === 'normal+quick | normal+quick+slow | normal+quick | normal+quick+slow', 'enemy tiers: bounty 1 normal + quick, bounty 2 all three', r.tiers);
     ok(r.boss.n === 1 && r.boss.perks === 0 && r.boss.adds === 'normal+quick', 'boss stop: no free perks (the area build carries in), a trickle of adds', JSON.stringify(r.boss));

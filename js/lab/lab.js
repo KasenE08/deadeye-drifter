@@ -166,7 +166,7 @@ function drawCards() {
   const area = AREAS[L.area], sc = levelScale(L.elvl), el = L.elite;
   $('foes').innerHTML = ['normal', 'quick', 'slow'].map((t) => {
     const id = area[t], d = FOES[id], A = d.attack, B = d.ability;
-    const hp = foeHp(d.tier, L.elvl, el), k = sc.dmg * (el ? ELITE.dmg : 1);
+    const hp = foeHp(d.tier, L.elvl, el), k = sc.dmg * (area.dmg || 1) * (el ? ELITE.dmg : 1);
     const ad = Math.round(A.dmg * k), bd = B.dmg ? ` <span>${Math.round(B.dmg * k)}</span>` : '';
     return `<div class="card"><div class="hd"><span class="nm">${esc(cap(d.name))}</span><span class="tier ${t}">${cap(t)}</span></div>
       <div class="st">HP <span>${hp}</span> · speed <span>${Math.round(d.speed)}</span>${d.group ? ` · packs of <span>${d.group}</span>` : ''}<br>
@@ -175,10 +175,10 @@ function drawCards() {
       ${btn('Attack', 0, `data-f="${id}" data-w="forceAtk"`)}${btn('Ability', 0, `data-f="${id}" data-w="forceAb"`)}</div></div>`;
   }).join('');
   const bid = area.boss, D = BOSSES2[bid], bo = L.s && L.s.boss && L.s.boss.hp > 0 ? L.s.boss : null;
-  const td = Array.isArray(D.touch) ? D.touch[0] : D.touch;
+  const td = Array.isArray(D.touch) ? D.touch[0] : D.touch, bk = sc.dmg * (D.dmgK || 1);
   $('boss').innerHTML = `<div class="card"><div class="hd"><span class="nm">${esc(cap(D.name))}</span><span class="tier boss">Boss</span></div>
-    <div class="st">${esc(cap(D.title))}<br>HP <span>${bossHp(D, L.elvl)}</span> · touch <span>${Math.round(td * sc.dmg)}</span><br>
-    Normal: <i>${esc(cap(D.attack.name))}</i> <span>${Math.round(D.attack.dmg * sc.dmg)}</span><br>
+    <div class="st">${esc(cap(D.title))}<br>HP <span>${bossHp(D, L.elvl)}</span> · touch <span>${Math.round(td * bk)}</span><br>
+    Normal: <i>${esc(cap(D.attack.name))}</i> <span>${Math.round(D.attack.dmg * bk)}</span><br>
     Phase 1: <i>${esc(cap(D.ability.names[0]))}</i><br>Phase 2 at 66%: <i>${esc(cap(D.ability.names[1]))}</i><br>Phase 3 at 33%: <i>${esc(cap(D.ability.names[2]))}</i></div>
     <div class="row">${btn(bo ? 'Respawn' : 'Spawn', 0, 'data-boss="1"')}${[1, 2, 3].map((p) => btn('Phase ' + p, bo && bo.phase === p, `data-ph="${p}" ${bo ? '' : 'disabled'}`)).join('')}</div>
     <div class="row" style="margin-top:6px">${btn('Attack', 0, `data-bf="forceAtk" ${bo ? '' : 'disabled'}`)}${btn('Ability', 0, `data-bf="forceAb" ${bo ? '' : 'disabled'}`)}</div></div>`;
