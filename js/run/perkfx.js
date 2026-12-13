@@ -153,10 +153,13 @@ export const PERK_METHODS = {
       }
     }
     // Sentry Gun / Gatling Nest
-    if (pk.gatlingnest) {
-      let perm = F.turrets.filter((u) => u.perm).length;
-      while (perm < 2) { F.turrets.push({ x: p.x, y: p.y, life: 1e9, fireT: 0.3, perm: true, k: perm }); perm++; }
-      for (const u of F.turrets) if (u.perm) { const tx = p.x + (u.k ? 24 : -24), ty = p.y - 2; u.x += (tx - u.x) * Math.min(1, dt * 4); u.y += (ty - u.y) * Math.min(1, dt * 4); }
+    if (pk.gatlingnest) { // Sentry Gun x2, with Fan the Hammer: they stay put, and fire 3x as fast after you reload
+      p.sentryT -= dt;
+      if (p.sentryT <= 0) {
+        p.sentryT = at(V.gatlingnest.every, pk.gatlingnest);
+        for (const side of [-1, 1]) F.turrets.push({ x: p.x + side * 14, y: p.y + 2, life: V.gatlingnest.life, fireT: 0.2, perm: false, face: side });
+        sfx('slam');
+      }
     } else if (pk.sentry) {
       p.sentryT -= dt;
       if (p.sentryT <= 0) { p.sentryT = at(V.sentry.every, pk.sentry); F.turrets.push({ x: p.x + p.face * 10, y: p.y + 2, life: 6, fireT: 0.2, perm: false }); sfx('slam'); }
@@ -291,7 +294,7 @@ export const PERK_METHODS = {
       for (let k = 0; k < n; k++) this.fire(p.x, p.y - 10, a0 + k / n * TAU, RING_DMG * G, false);
       sfx('spin');
     }
-    if (pk.gatlingnest) p.nestFast = 2;
+    if (pk.gatlingnest) p.nestFast = V.gatlingnest.fast;
     if (pk.dustdevil && this.pkf.devils.length < 3) { this.pkf.devils.push({ x: p.x, y: p.y, life: 5, tk: 0 }); sfx('dash'); }
   },
   /** Reload done: Fan the Hammer. */

@@ -47,6 +47,7 @@ const V = {
   posse: { n: [1, 1, 2, 2, 3], every: [1.2, 1.05, 1, 0.9, 0.8] },
   trailblazer: { dur: [2, 2.75, 3.5, 4.25, 5] },
   sentry: { every: [12, 10.5, 9, 7.5, 6] },
+  gatlingnest: { every: [12, 11, 10, 9, 8.5], life: 6, fast: 2 }, // 2 turrets a drop; `fast`: seconds of 3x fire after a reload
   tumbleweeds: { every: [5, 4.25, 3.5, 2.75, 2] },
 };
 export const PERK_VALUES = V;
@@ -93,7 +94,7 @@ export const EVOS = [
   evo('bulletstorm', 'BULLET STORM', 'ricochet', 'pierce', () => 'Bullets pierce and bounce, and also bounce off the screen edges for 2s'),
   evo('whirlwind', 'WHIRLWIND', 'knives', 'afterimage', () => 'Twice the knives on a wider spin; dashing flings them out and they fly back'),
   evo('wildfire', 'WILDFIRE', 'burning', 'trailblazer', () => 'Burning enemies spread the fire when they die; your dash trail burns twice as long'),
-  evo('gatlingnest', 'GATLING NEST', 'sentry', 'fan', () => 'Two turrets that never run out and follow you; reloading makes them fire 3x as fast'),
+  evo('gatlingnest', 'GATLING NEST', 'sentry', 'fan', (l) => `Every ${sec(at(V.gatlingnest.every, l))}, drop 2 gatling turrets that fire for 6s; after you reload they fire 3x as fast`),
   evo('badge', "SHERIFF'S BADGE", 'tinstar', 'spiked', () => 'Your shield comes back twice as fast and blasts enemies away when it breaks'),
   evo('thunderhead', 'THUNDERHEAD', 'storm', 'headhunter', () => 'Every sure crit calls lightning too'),
   evo('deadoralive', 'DEAD OR ALIVE', 'wanted', 'vulture', () => 'Two WANTED marks at once; the vulture hunts them and drags their gold to you'),
