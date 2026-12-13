@@ -755,3 +755,18 @@ body:has(#hub-panel) .hub-top { visibility: hidden; } /* the panel has its own w
 .heat-read span { font-size: 13px; }
 .heat-read em { font-style: normal; font-size: 13px; color: #9a6a08; display: inline-flex; align-items: center; gap: 3px; }
 #btn-legend { font-size: 7px; white-space: nowrap; }
+
+/* ---- v1.7: quest board (WANTED posters) ---- */
+.quests.qb { background: #8a6038; box-shadow: inset 0 0 0 3px #4a2e18; padding: 12px 10px 10px; gap: 10px; width: min(620px, 100%); margin: auto; max-height: 100%; overflow: auto; }
+.qb-posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.qb-poster { position: relative; flex-direction: column; align-items: stretch; gap: 5px; background: #efe2c0; padding: 10px 8px 8px; box-shadow: 0 0 0 2px #2a1a10, 3px 3px 0 2px rgba(0,0,0,.35); text-align: center; }
+.qb-poster::before { content: ''; position: absolute; top: -3px; left: 50%; width: 6px; height: 6px; margin-left: -3px; background: #9aa3ad; box-shadow: 0 0 0 1px var(--ink); }
+.qb-poster.claimed { opacity: 1; background: #cbbd98; }
+.qb-wanted { font: 11px 'Press Start 2P', monospace; color: #8a1a14; border-bottom: 2px solid #5a3a22; padding-bottom: 5px; }
+.qb-poster .q-text { white-space: normal; font-size: 14px; min-height: 2.2em; display: flex; align-items: center; justify-content: center; }
+.qb-rw { font: 7px 'Press Start 2P', monospace; color: #6a4a2a; display: flex; gap: 4px; justify-content: center; align-items: center; }
+.qb-poster .q-claim { width: 100%; }
+.qb-paid { width: auto; font: 10px 'Press Start 2P', monospace; color: #a02a20; border: 2px solid #a02a20; padding: 4px 0 3px; transform: rotate(-6deg); }
+.qb .q-bonus { background: var(--paper-lo); padding: 4px 8px; box-shadow: 0 0 0 2px #2a1a10; }
+.qb .q-bonus small { font: 6px 'Press Start 2P', monospace; color: var(--wood-lo); }
+.rewards-tab { grid-template-columns: minmax(0, 420px); justify-content: center; }

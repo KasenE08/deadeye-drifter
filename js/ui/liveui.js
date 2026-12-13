@@ -93,30 +93,35 @@ export function rewardsTab(app, rerender) {
       gotToast(r.got, `DAY ${r.day}!`); app.persist(); rerender();
     } }, st.canClaim ? `CLAIM DAY ${st.idx + 1}` : 'COME BACK TOMORROW'),
   ]);
-  const q = s.quests;
-  const qrow = (x, i) => {
+  return el('div', { class: 'rewards-tab' }, [daily]);
+}
+
+/* ---------------- QUEST BOARD (in town): 3 WANTED posters + the bonus ---------------- */
+export function questsTab(app, rerender) {
+  const s = app.save, q = s.quests;
+  const poster = (x, i) => {
     const done = x.p >= x.n;
-    return el('div', { class: 'q-row' + (x.claimed ? ' claimed' : done ? ' done' : ''), id: 'q-' + i }, [
-      icon('scroll', 1),
-      el('div', { class: 'q-main' }, [el('div', { class: 'q-text' }, LO.questText(x)),
-        el('div', { class: 'q-bar' }, [el('i', { style: { width: Math.min(100, x.p / x.n * 100) + '%' } }), el('span', {}, `${x.p}/${x.n}`)])]),
-      x.claimed ? el('span', { class: 'q-ok' }, '✓')
+    return el('div', { class: 'q-row qb-poster' + (x.claimed ? ' claimed' : done ? ' done' : ''), id: 'q-' + i }, [
+      el('div', { class: 'qb-wanted' }, 'WANTED'),
+      el('div', { class: 'q-text' }, LO.questText(x)),
+      el('div', { class: 'q-bar' }, [el('i', { style: { width: Math.min(100, x.p / x.n * 100) + '%' } }), el('span', {}, `${x.p}/${x.n}`)]),
+      el('div', { class: 'qb-rw' }, ['REWARD ', goldShort(s, L.QUEST_REWARD)]),
+      x.claimed ? el('span', { class: 'q-ok qb-paid' }, 'PAID')
         : el('button', { class: 'px-btn small-btn q-claim' + (done ? ' primary' : ''), id: 'q-claim-' + i, disabled: !done || null, onClick: () => {
           const r = LO.claimQuest(s, i); if (!r.ok) { sfx('deny'); return; }
           gotToast(r.got); app.persist(); rerender();
-        } }, done ? 'CLAIM' : goldShort(s, L.QUEST_REWARD)),
+        } }, done ? 'CLAIM' : 'KEEP RIDING'),
     ]);
   };
   const allDone = q.daily.length === 3 && q.daily.every((x) => x.claimed);
-  const quests = el('div', { class: 'quests', id: 'quests' }, [
-    el('div', { class: 'q-head' }, [el('b', {}, 'DAILY QUESTS'), el('small', { id: 'q-timer' }, 'NEW IN ' + fmtLong(LO.questsResetIn()))]),
-    ...q.daily.map((x, i) => qrow(x, i)),
+  return el('div', { class: 'quests qb', id: 'quests' }, [
+    el('div', { class: 'qb-posters' }, q.daily.map((x, i) => poster(x, i))),
     el('div', { class: 'q-row q-bonus' + (q.bonus ? ' claimed' : allDone ? ' done' : '') }, [icon('coins', 1), el('div', { class: 'q-main' }, [el('div', { class: 'q-text' }, 'Finish all 3: bonus gold')]),
+      el('small', { id: 'q-timer' }, 'NEW IN ' + fmtLong(LO.questsResetIn())),
       q.bonus ? el('span', { class: 'q-ok' }, '✓') : el('button', { class: 'px-btn small-btn q-claim' + (allDone ? ' primary' : ''), id: 'q-claim-bonus', disabled: !allDone || null, onClick: () => {
         const r = LO.claimBonus(s); if (!r.ok) { sfx('deny'); return; } gotToast(r.got, 'BONUS!'); app.persist(); rerender();
       } }, allDone ? 'CLAIM' : goldShort(s, L.QUEST_BONUS))]),
   ]);
-  return el('div', { class: 'rewards-tab' }, [daily, quests]);
 }
 const goldShort = (s, rw) => el('span', { class: 'q-rw' }, '$' + fmtGold(Math.round(rw.gold * LO.goldScale(s))));
 

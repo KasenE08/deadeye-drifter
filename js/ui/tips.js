@@ -14,10 +14,13 @@ export const TIPS = {
   'hub-town': { icon: 'sheriff', title: 'DUSTY GULCH', lines: [
     'Walk into a building: the GOLD MINE earns gold, the GEAR SHOP is where you wear and scrap gear,',
     'the BLACKSMITH upgrades gear, the CASINO deals blackjack and the SHERIFF runs Ride Into Legend.',
-    'Walk off the right edge of the street to get back to the map.'] },
+    'Your 3 daily quests are on the QUEST BOARD in the square. The TRAIL sign at the west end goes back to the map.'] },
   'hub-rewards': { icon: 'scroll', title: 'REWARDS', lines: [
-    'Claim your daily login reward and finish 3 daily quests for gold.',
-    'Days 3 and 7 of the calendar also give a Streak Freeze.'] },
+    'Claim your daily login reward. Days 3 and 7 of the calendar also give a Streak Freeze.',
+    'Daily quests are on the QUEST BOARD in town.'] },
+  'hub-quests': { icon: 'scroll', title: 'QUEST BOARD', lines: [
+    'Three WANTED posters a day: finish them on your rides, then come back here to claim the gold.',
+    'Finish all 3 for a bonus. New quests every day.'] },
   'hub-mine': { icon: 'pick', title: 'GOLD MINE', lines: [
     'The mine digs gold all the time, even while you are away. COLLECT it here.',
     'It digs faster the further you get on the map. Hire a Foreman and buy Ore Carts to dig more and store more.'] },

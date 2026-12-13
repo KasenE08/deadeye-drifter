@@ -56,8 +56,8 @@ Beat Hollow Jack and you can **Ride Into Legend**: the map, gear (boss gear and 
 The old Legend shop boosts (Legendary Aim, Gold Fever, Iron Will, Fortune, Quick Study, Head Start, Mother Lode) are gone; their stars were refunded.
 
 ## Between runs (the map and town)
-- **Map:** tap a stop to ride there and see its card (enemies, level, reward), then RIDE OUT. REWARDS (daily login calendar and daily quests) sits on the map. Tap the town at the bottom to go to Dusty Gulch.
-- **Dusty Gulch:** a street you walk along, with five buildings to walk into. Walk off the right end to get back to the map.
+- **Map:** tap a stop to ride there and see its card (enemies, level, reward), then RIDE OUT. REWARDS (the daily login calendar) sits on the map. Tap the town at the bottom to go to Dusty Gulch.
+- **Dusty Gulch:** one long main street seen from above at an angle; the camera scrolls as you walk. Five buildings to walk into, a quest board in the square (your 3 daily quests as WANTED posters) and the gold mine dug into the hill at the east end. Townsfolk stroll, horses swish their tails, crows take off as you pass. The sky follows your phone's clock: day 6:00-17:59, sunset until 20:29, then night with lamps and lit windows. Walk to the TRAIL sign at the west end (or tap MAP) to get back to the map.
   - **Gold mine:** digs gold all the time, even while you're away. Collect it, and buy the Foreman (digs faster) and Ore Carts (holds more).
   - **Gear shop:** the only place to equip gear. A paper doll with 6 slots (gun, hat, duster, boots, charm, belt), a 60-slot saddlebag, rarities from Common to Mythic, Uniques with special effects, and a Codex. Drag gear onto the trash can to scrap it for gold, or tap the trash can to pick many at once. Favorites and boss gear can't be scrapped.
   - **Blacksmith:** put a piece on the anvil and pay gold for +1 to +10. Each + raises all the piece's stats by 10% and never fails; the price grows with each step and with the piece's level. Scrapping an upgraded piece gives back half the upgrade gold.

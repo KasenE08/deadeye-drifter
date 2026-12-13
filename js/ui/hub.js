@@ -1,8 +1,8 @@
 // The hub (after PLAY) is the world map: Town at the bottom, 18 stops above it.
 // Tap a stop and the rider gallops there, then its card opens (RIDE OUT /
 // RIDE AGAIN). Tap the Town stop to walk Dusty Gulch's street: the gold mine,
-// gear shop, blacksmith, casino and sheriff's office each open their panel. REWARDS (daily
-// rewards + daily quests) sits on the map. Also the Unique Codex screen.
+// gear shop, blacksmith, casino and sheriff's office each open their panel; the quest board
+// in the square holds the daily quests. REWARDS (daily login rewards) sits on the map. Also the Unique Codex screen.
 import { showTip } from './tips.js';
 import { showLoading } from './loading.js';
 import { el, toast } from './dom.js';
@@ -23,7 +23,7 @@ import { smithTab } from './smith.js';
 import { icon, starIcon } from './icons.js';
 import * as LO from '../meta/liveops.js';
 import { dayNum } from '../data/liveops.js';
-import { rewardsTab, streakChip, openStreakInfo, updateBadge, fmtLong } from './liveui.js';
+import { rewardsTab, questsTab, streakChip, openStreakInfo, updateBadge, fmtLong } from './liveui.js';
 import { MapScene } from './mapscene.js';
 import { TownScene, BUILDINGS } from './town.js';
 import { buildSprite, ctx2d } from '../engine/pixel.js';
@@ -44,7 +44,7 @@ let dragging = false;    // a bag tile is being dragged toward the trash
 
 export function initHub(a) { app = a; app.legendFlow = legendFlow; }
 
-export const PANELS = { gear: 'GEAR SHOP', smith: 'BLACKSMITH', legend: "SHERIFF'S OFFICE", mine: 'GOLD MINE', casino: 'CASINO', rewards: 'REWARDS' };
+export const PANELS = { gear: 'GEAR SHOP', smith: 'BLACKSMITH', legend: "SHERIFF'S OFFICE", mine: 'GOLD MINE', casino: 'CASINO', rewards: 'REWARDS', quests: 'QUEST BOARD' };
 const TOWN_PANELS = ['gear', 'smith', 'legend', 'mine', 'casino'];
 
 /**
@@ -111,9 +111,9 @@ function enterTown(inside = null) {
 /** Red dots: something to claim / look at. */
 function dots() {
   const s = app.save, C = LO.claimables(s);
-  return { gear: Gear.newCount(s), rewards: C.rewards, mine: Eco.mineFullIn(s) <= 0 ? 1 : 0 };
+  return { gear: Gear.newCount(s), rewards: C.login, quests: C.quests, mine: Eco.mineFullIn(s) <= 0 ? 1 : 0 };
 }
-function townDot(id) { const d = dots(); return id === 'gearshop' || id === 'gear' ? d.gear : id === 'mine' ? d.mine : 0; }
+function townDot(id) { const d = dots(); return id === 'gearshop' || id === 'gear' ? d.gear : id === 'mine' ? d.mine : id === 'quests' ? d.quests : 0; }
 
 /* ---------------- map ---------------- */
 function tapStop(i) {
@@ -213,6 +213,7 @@ export function openPanel(id) {
   if (!PANELS[id]) return;
   // building panels live inside their building: walk in first when opened from elsewhere
   if (TOWN_PANELS.includes(id) && document.getElementById('hub') && (!townScene || townScene.place !== BUILDING_OF[id])) { closePanelQuiet(); enterTown(BUILDING_OF[id]); }
+  if (id === 'quests' && document.getElementById('hub') && (!townScene || townScene.place !== 'street')) { closePanelQuiet(); enterTown(); townScene.p = { x: 627, y: 137 }; townScene.snapCam(); townScene.armed.quests = false; }
   panel = id; sel = null; scrapMode = false; scrapSel.clear();
   if (townScene) { townScene.overlay = true; }
   app.inputOff();
@@ -240,6 +241,7 @@ function panelBody(id) {
   if (id === 'mine') return mineTab(app, renderHub);
   if (id === 'casino') return casinoTab(app, renderHub);
   if (id === 'rewards') return rewardsTab(app, renderHub);
+  if (id === 'quests') return questsTab(app, renderHub);
   return null;
 }
 function renderPanel() {
@@ -270,7 +272,7 @@ function renderHub() {
   const node = document.getElementById('hub'); if (!node) return;
   const s = app.save, d = dots();
   updateBadge(s);
-  if (mapScene) { mapScene.sync(); mapScene.st.townDot = !!(d.gear || d.mine); }
+  if (mapScene) { mapScene.sync(); mapScene.st.townDot = !!(d.gear || d.mine || d.quests); }
   const top = el('div', { class: 'hub-top' }, [
     el('div', { class: 'hub-rank', id: 'hub-stop' }, [icon('sheriff', 2), el('div', {}, [
       el('div', { class: 'hr-t' }, (s.progress.won ? 'HOLLOW JACK IS DOWN' : `STOP ${s.progress.bounty}/${STOP_COUNT}`) + (s.legend.heat ? ` · HEAT ${s.legend.heat}` : '')),

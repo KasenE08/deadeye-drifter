@@ -7,7 +7,7 @@ import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
 import { buildSprite, drawSprite, makeCanvas, ctx2d, gradeCanvas, withRows } from '../engine/pixel.js';
 import { glow, rng } from '../engine/fx.js';
-import { drawText, textWidth } from '../engine/font.js';
+import { drawText } from '../engine/font.js';
 
 export const TOWN_W = 1040, TOWN_H = 200;
 export const Y = { nb: 104, walkFront: 116, st0: 119, st1: 166, sb: 174 }; // north base, boardwalk edge, street, south roofs
@@ -295,9 +295,9 @@ function paintBuildings(K, L) {
     // lanterns on the posts
     for (const lx of [px0 - 3, px1 + 1]) { P(lx, 70, 3, 5, '#3a2a1a'); P(lx + 1, 71, 1, 3, '#ffcf6a'); L.lamp.push({ x: lx + 1, y: 72, r: 14 }); }
     // rails out of the tunnel down into the yard
-    for (let y = 62; y < 146; y += 3) P(808, y, 20, 1, y < NB ? '#2a1a12' : '#6a4426');
-    for (const rx of [810, 824]) { P(rx, 62, 2, 84, '#8a8a92'); P(rx, 62, 1, 84, '#b0b0b8'); }
-    P(806, 144, 24, 4, '#6a4426'); P(806, 144, 24, 1, '#9a6a3a'); // buffer stop
+    for (let y = 62; y < 150; y += 3) P(808, y, 20, 1, y < NB ? '#2a1a12' : '#6a4426');
+    for (const rx of [810, 824]) { P(rx, 62, 2, 88, '#8a8a92'); P(rx, 62, 1, 88, '#b0b0b8'); }
+    P(806, 148, 24, 4, '#6a4426'); P(806, 148, 24, 1, '#9a6a3a'); // buffer stop
     // tailings pile + tools
     for (let i = 0; i < 26; i++) { const k = r(); P(744 + k * 34, 98 - Math.sin(k * Math.PI) * 10 + r() * 6, 3, 2, r() < 0.5 ? '#7a6858' : '#968272'); }
     P(856, 84, 1, 20, '#7a4e2a'); P(853, 83, 7, 2, '#8a8a92'); P(862, 86, 1, 18, '#7a4e2a'); P(860, 102, 5, 3, '#8a8a92');
@@ -364,7 +364,13 @@ const HORSE_COATS = [
   { coat: '#d8ccb8', dk: '#a89a88', lt: '#f0e8da', mane: '#6a5a4a', blanket: '#3a7a3a' },
 ];
 /** Standing horse, side-on, tied up. Anchor = bottom-centre (hooves). */
+const horseCache = new Map();
 function horseSprite(ci, swish = 0) {
+  const key = ci * 2 + swish;
+  if (!horseCache.has(key)) horseCache.set(key, paintHorse(ci, swish));
+  return horseCache.get(key);
+}
+function paintHorse(ci, swish) {
   const W = 40, H = 32, ox = 20, oy = H - 2, col = HORSE_COATS[ci];
   const c = makeCanvas(W, H), cx = ctx2d(c);
   const P = (x, y, w, h, cc) => { cx.fillStyle = cc; cx.fillRect(Math.round(ox + x), Math.round(oy + y), w, h); };
@@ -422,7 +428,7 @@ function makeProps(L) {
   add(112, (cx) => { const x = 352; R(cx, x, y0(112) - 8, 14, 3, '#4a4a52'); R(cx, x, y0(112) - 8, 14, 1, '#9a9aa2'); R(cx, x - 3, y0(112) - 7, 3, 2, '#4a4a52'); R(cx, x + 4, y0(112) - 5, 6, 5, '#3a3a42'); });
   add(113, (cx) => { const x = 386; R(cx, x, 103, 9, 10, '#5a3820'); R(cx, x + 1, 104, 7, 2, '#3a5a7a'); R(cx, x, 106, 9, 1, '#3a3a42'); });
   // ore carts on the rails + gold glints
-  add(118, (cx, t) => { const x = 808, y = 118; R(cx, x, y - 10, 20, 8, '#5a5a62'); R(cx, x, y - 10, 20, 1, '#8a8a92'); R(cx, x + 1, y - 9, 18, 3, '#6a4426'); for (const [dx, dy] of [[3, -13], [7, -14], [11, -13], [15, -12], [5, -12], [13, -14]]) R(cx, x + dx, y + dy, 3, 3, '#ffd23a'); if ((t * 2 | 0) % 3 === 0) R(cx, x + 8, y - 15, 1, 1, '#ffffff'); R(cx, x + 2, y - 2, 4, 3, '#2a2630'); R(cx, x + 14, y - 2, 4, 3, '#2a2630'); });
+  add(140, (cx, t) => { const x = 808, y = 140; R(cx, x, y - 10, 20, 8, '#5a5a62'); R(cx, x, y - 10, 20, 1, '#8a8a92'); R(cx, x + 1, y - 9, 18, 3, '#6a4426'); for (const [dx, dy] of [[3, -13], [7, -14], [11, -13], [15, -12], [5, -12], [13, -14]]) R(cx, x + dx, y + dy, 3, 3, '#ffd23a'); if ((t * 2 | 0) % 3 === 0) R(cx, x + 8, y - 15, 1, 1, '#ffffff'); R(cx, x + 2, y - 2, 4, 3, '#2a2630'); R(cx, x + 14, y - 2, 4, 3, '#2a2630'); });
   add(112, (cx) => { const x = 752, y = 112; for (const [dx, dy] of [[0, 0], [10, 0], [5, -8]]) { R(cx, x + dx, y + dy - 9, 10, 9, '#9a6a3a'); R(cx, x + dx, y + dy - 9, 10, 1, '#b8844e'); R(cx, x + dx + 1, y + dy - 6, 8, 1, '#6a4426'); }
     R(cx, x + 22, y - 6, 12, 6, '#8a2a1a'); R(cx, x + 22, y - 6, 12, 1, '#b04a2a'); drawText(cx, 'TNT', x + 28, y - 5, { align: 'c', font: 'small', color: ART.gc('#f0e0c0') }); });
   // the quest board: two posts, a shingle cap, posters (one marked ready to claim)
@@ -456,86 +462,111 @@ function makeProps(L) {
 }
 const y0 = (y) => y;
 
-/** Townsfolk standing about (the real game walks them; the mockup poses them). */
-function makeFolk() {
-  return [
-    { kind: 'deputy', x: 156, y: 112, flip: true },
-    { kind: 'townsman', x: 270, y: 146, flip: false },
-    { kind: 'smith', x: 344, y: 113, flip: false },
-    { kind: 'lady', x: 504, y: 112, flip: true },
-    { kind: 'dealer', x: 532, y: 111, flip: true },
-    { kind: 'prospector', x: 868, y: 126, flip: true },
-    { kind: 'townsman', x: 708, y: 158, flip: true, mats: 'b' },
-  ];
+/** Townsfolk: some stand about, some stroll back and forth (x0..x1). */
+export const FOLK = [
+  { kind: 'deputy', x: 156, y: 112, flip: true },
+  { kind: 'smith', x: 344, y: 113 },
+  { kind: 'dealer', x: 532, y: 111, flip: true },
+  { kind: 'prospector', x: 868, y: 126, flip: true },
+  { kind: 'lady', x: 500, y: 111, x0: 422, x1: 514, v: 7, flip: true },
+  { kind: 'townsman', x: 270, y: 147, x0: 196, x1: 556, v: 15 },
+  { kind: 'townsman', x: 740, y: 156, x0: 712, x1: 930, v: 12, flip: true },
+];
+/** Idle + walk frames for a townsfolk kind (the lady's skirt has no legs to walk with). */
+export function folkFrames(kind) {
+  const idle = [folkSprite(kind, 0), folkSprite(kind, 1)];
+  if (kind === 'lady') return { idle, walk: [idle[0], idle[0], idle[1], idle[1]] };
+  const walk = SP.COWBOY.walk.map((rows, i) => {
+    const r = kind !== 'deputy' && kind !== 'townsman' ? rows.map((row, j) => (j === 15 || j === 16) ? row.slice(0, 17) + '.' + row.slice(18) : row) : rows;
+    return buildSprite(r, ART, { key: 'twn-' + kind + 'w' + i, mats: FOLK_MATS[kind] });
+  });
+  return { idle, walk };
 }
 
-/* ------------------------------------------------------------------ */
-/* compose a whole street picture for a time of day                     */
-/* ------------------------------------------------------------------ */
+/** Feet boxes you can't walk through: [x0, y0, x1, y1]. */
+export const SOLIDS = [
+  [86, 124, 127, 139], // sheriff hitching rail + horse
+  [140, 123, 162, 130], [560, 119, 582, 126], // troughs
+  [290, 109, 310, 114], [548, 110, 556, 113], [640, 169, 648, 172], [694, 109, 702, 112], // barrels
+  [578, 150, 622, 156], // wagon
+  [349, 107, 366, 112], [386, 107, 395, 113], // anvil, quench barrel
+  [806, 134, 830, 141], [806, 146, 830, 151], // ore cart, buffer stop
+  [752, 103, 786, 112], // crates + TNT
+  [604, 128, 650, 134], // quest board
+  [664, 143, 688, 152], // well
+  [27, 141, 34, 146], // trail sign
+  [420, 158, 470, 163], [500, 158, 540, 163], [426, 166, 466, 173], [500, 166, 540, 173], // casino rails + horses
+  ...[[188, Y.walkFront], [300, Y.walkFront], [402, Y.walkFront], [596, Y.walkFront], [700, 124], [120, Y.sb], [444, Y.sb], [770, Y.sb]].map(([x, y]) => [x - 1, y - 2, x + 3, y]), // lamp posts
+];
+/** Roof perches for the crows: they fly off when you walk close. */
+export const PERCHES = [[96, 43], [150, 43], [446, 26], [512, 26], [326, 43], [566, 21], [880, 31], [930, 24]];
+
+const cache = new Map();
+/** Paint (once per time of day) the street, already tinted for the hour, with lit windows baked in. */
 export function paintTown(time = 'day') {
-  const W = TOWN_W, H = TOWN_H, L = makeLights();
+  if (cache.has(time)) return cache.get(time);
+  const W = TOWN_W, H = TOWN_H, L = makeLights(), T = TIMES[time];
   const scene = makeCanvas(W, H), cx = ctx2d(scene), K = kit(cx, 41);
   paintMesas(K, time);
   paintGround(K, L);
   paintBuildings(K, L);
   paintSouth(K, L);
   gradeCanvas(scene, ART);
-  return { scene, L, props: makeProps(L), folk: makeFolk(), time };
+  if (T.tint) tintCanvas(scene, T.tint);
+  if (T.lit > 0) for (const w of L.win) { // windows glow warm after dark
+    cx.globalAlpha = T.lit; cx.fillStyle = ART.gc(w.warm ? '#ffb85a' : '#ffcf6a'); cx.fillRect(w.x, w.y, w.w, w.h); cx.globalAlpha = 1;
+    if (w.cross) { cx.fillStyle = ART.gc(w.frame); cx.fillRect(w.x + (w.w >> 1), w.y, 1, w.h); cx.fillRect(w.x, w.y + (w.h >> 1), w.w, 1); }
+  }
+  const sky = makeCanvas(W, H); paintSky(ctx2d(sky), time, W, H);
+  const town = { time, scene, sky, skyTop: T.sky[0], L, props: makeProps(L), tint: T.tint, lit: T.lit };
+  cache.set(time, town);
+  return town;
+}
+/** Multiply a canvas by a colour, keeping its alpha. `keep` is a scratch canvas the same size (or made here). */
+export function tintCanvas(c, tint, keep = null) {
+  const k = keep || makeCanvas(c.width, c.height), kx = ctx2d(k), cx = ctx2d(c);
+  kx.clearRect(0, 0, k.width, k.height); kx.drawImage(c, 0, 0);
+  cx.globalCompositeOperation = 'multiply'; cx.fillStyle = tint; cx.fillRect(0, 0, c.width, c.height);
+  cx.globalCompositeOperation = 'destination-in'; cx.drawImage(k, 0, 0); cx.globalCompositeOperation = 'source-over';
 }
 
-/** Draw the town (world coords) with extra actors, e.g. the player: [{y, draw(cx)}]. */
-export function drawTown(out, town, { t = 0, actors = [], ox = 0, questReady = true } = {}) {
-  const { W, H } = { W: TOWN_W, H: TOWN_H }, T = TIMES[town.time], lit = T.lit;
-  const ocx = ctx2d(out);
-  // 1. everything in day colours on a layer
-  const layer = makeCanvas(W, H), lx = ctx2d(layer);
-  lx.drawImage(town.scene, 0, 0);
-  const items = [...town.props.map((p) => ({ y: p.y, f: () => p.draw(lx, t, lit > 0) })),
-    ...town.folk.map((f) => ({ y: f.y, f: () => { lx.globalAlpha = 0.3; lx.fillStyle = ART.ink; lx.fillRect(f.x - 5, f.y - 1, 11, 2); lx.globalAlpha = 1; drawSprite(lx, folkSprite(f.kind, Math.floor(t * 2 + f.x) % 2), f.x, f.y + 1, { flip: f.flip }); } })),
-    ...actors.map((a) => ({ y: a.y, f: () => a.draw(lx) }))];
-  items.sort((a, b) => a.y - b.y).forEach((it) => it.f());
-  // 2. tint for the hour (multiply, keeping the layer's alpha)
-  if (T.tint) {
-    const keep = makeCanvas(W, H); ctx2d(keep).drawImage(layer, 0, 0);
-    lx.globalCompositeOperation = 'multiply'; lx.fillStyle = T.tint; lx.fillRect(0, 0, W, H);
-    lx.globalCompositeOperation = 'destination-in'; lx.drawImage(keep, 0, 0); lx.globalCompositeOperation = 'source-over';
-  }
-  // 3. sky behind, layer on top
-  paintSky(ocx, town.time, W, H);
-  ocx.drawImage(layer, ox, 0);
-  // 4. lights: windows glow warm after dark, lamps, forge, casino bulbs
-  const L = town.L, C = (h) => ART.gc(h);
+/** The things that light up and move on their own, drawn over everything (world coords; x0..x1 = what's on screen). */
+export function drawTownLights(cx, town, t, x0, x1, questReady) {
+  const L = town.L, C = (h) => ART.gc(h), lit = town.lit, vis = (x, r = 40) => x > x0 - r && x < x1 + r;
   if (lit > 0) {
-    for (const w of L.win) {
-      ocx.fillStyle = C(w.warm ? '#ffb85a' : '#ffcf6a'); ocx.globalAlpha = lit; ocx.fillRect(w.x, w.y, w.w, w.h); ocx.globalAlpha = 1;
-      if (w.cross) { ocx.fillStyle = C(w.frame); ocx.fillRect(w.x + (w.w >> 1), w.y, 1, w.h); ocx.fillRect(w.x, w.y + (w.h >> 1), w.w, 1); }
-      glow(ocx, ART, w.x + (w.w >> 1), w.y + (w.h >> 1), Math.max(10, w.w), '#ffb347', 0.3 * lit);
-    }
-    for (const l of L.lamp) glow(ocx, ART, l.x, l.y, l.r, '#ffcf6a', 0.45 * lit + Math.sin(t * 9 + l.x) * 0.05);
+    for (const w of L.win) if (vis(w.x)) glow(cx, ART, w.x + (w.w >> 1), w.y + (w.h >> 1), Math.max(10, w.w), '#ffb347', 0.3 * lit);
+    for (const l of L.lamp) if (vis(l.x)) glow(cx, ART, l.x, l.y, l.r, '#ffcf6a', 0.45 * lit + Math.sin(t * 9 + l.x) * 0.05);
   }
-  for (const g of L.warm) if (g.always || lit > 0) glow(ocx, ART, g.x, g.y, g.r, g.c, g.a * (g.always ? 1 : lit) + Math.sin(t * 11 + g.x) * 0.04);
-  // casino bulbs chase (always on, brighter at night)
-  for (let i = 0, x = 432; x < 526; x += 4, i++) { const on = (i + Math.floor(t * 6)) % 3 === 0; ocx.fillStyle = C(on ? '#fff27a' : '#8a5a10'); ocx.fillRect(x, 34, 2, 1); ocx.fillRect(x, 47, 2, 1); }
-  if (lit > 0) { glow(ocx, ART, 479, 41, 40, '#ff5a8a', 0.3 * lit); drawText(ocx, 'CASINO', 479, 38, { align: 'c', font: 'small', color: C(Math.floor(t * 2) % 2 ? '#fff27a' : '#ffd23a'), outline: ART.ink }); }
-  if (lit > 0) { drawText(ocx, 'GOLD MINE', 818, 43, { align: 'c', font: 'small', color: C('#ffd23a'), outline: ART.ink }); glow(ocx, ART, 818, 46, 26, '#ffb347', 0.25 * lit); }
-  // "!" over the quest board when a quest is ready to claim
-  if (questReady) { const b = Math.round(Math.sin(t * 5) * 1.5), y = 82 + b; ocx.fillStyle = ART.ink; ocx.fillRect(625, y, 4, 8); ocx.fillRect(625, y + 9, 4, 3); ocx.fillStyle = C('#ffd23a'); ocx.fillRect(626, y + 1, 2, 6); ocx.fillRect(626, y + 10, 2, 1); }
-  // chimney smoke + forge sparks
-  for (const s of (L.smoke || []).concat([{ x: 372, y: 20 }])) for (let i = 0; i < 4; i++) {
-    const k = (t * 0.3 + i / 4 + s.x * 0.01) % 1; ocx.globalAlpha = 0.5 * (1 - k); ocx.fillStyle = C(lit > 0.8 ? '#5a5a6a' : '#b8b0a8');
-    ocx.fillRect(Math.round(s.x - 2 + Math.sin((t + i) * 1.3) * 2 * k + k * 8), Math.round(s.y - k * 22), Math.round(3 + k * 5), Math.round(2 + k * 3));
+  for (const g of L.warm) if ((g.always || lit > 0) && vis(g.x)) glow(cx, ART, g.x, g.y, g.r, g.c, g.a * (g.always ? 1 : lit) + Math.sin(t * 11 + g.x) * 0.04);
+  if (vis(479, 60)) { // casino bulbs chase
+    for (let i = 0, x = 432; x < 526; x += 4, i++) { const on = (i + Math.floor(t * 6)) % 3 === 0; cx.fillStyle = C(on ? '#fff27a' : '#8a5a10'); cx.fillRect(x, 34, 2, 1); cx.fillRect(x, 47, 2, 1); }
+    if (lit > 0) { glow(cx, ART, 479, 41, 40, '#ff5a8a', 0.3 * lit); drawText(cx, 'CASINO', 479, 38, { align: 'c', font: 'small', color: C(Math.floor(t * 2) % 2 ? '#fff27a' : '#ffd23a'), outline: ART.ink }); }
   }
-  ocx.globalAlpha = 1;
+  if (lit > 0 && vis(818)) { drawText(cx, 'GOLD MINE', 818, 43, { align: 'c', font: 'small', color: C('#ffd23a'), outline: ART.ink }); glow(cx, ART, 818, 46, 26, '#ffb347', 0.25 * lit); }
+  if (vis(363)) { // forge sparks
+    for (let i = 0; i < 3; i++) { const k = (t * 1.6 + i / 3) % 1; if (k > 0.7) continue; cx.fillStyle = C(i % 2 ? '#fff27a' : '#ffb347'); cx.fillRect(Math.round(362 + Math.sin(i * 7 + Math.floor(t * 1.6)) * 6 * k), Math.round(90 - k * 14), 1, 1); }
+  }
+  if (questReady && vis(627)) { const b = Math.round(Math.sin(t * 5) * 1.5), y = 82 + b; cx.fillStyle = ART.ink; cx.fillRect(625, y, 4, 8); cx.fillRect(625, y + 9, 4, 3); cx.fillStyle = C('#ffd23a'); cx.fillRect(626, y + 1, 2, 6); cx.fillRect(626, y + 10, 2, 1); }
+  // chimney smoke
+  for (const s of (L.smoke || []).concat([{ x: 372, y: 20 }])) if (vis(s.x)) for (let i = 0; i < 4; i++) {
+    const k = (t * 0.3 + i / 4 + s.x * 0.01) % 1; cx.globalAlpha = 0.5 * (1 - k); cx.fillStyle = C(lit > 0.8 ? '#5a5a6a' : '#b8b0a8');
+    cx.fillRect(Math.round(s.x - 2 + Math.sin((t + i) * 1.3) * 2 * k + k * 8), Math.round(s.y - k * 22), Math.round(3 + k * 5), Math.round(2 + k * 3));
+  }
+  cx.globalAlpha = 1;
 }
 
-/** Prompt over the player's head for the place you're next to, and a bouncing arrow at its door. */
-export function drawPrompt(cx, ox, near, px, py, t = 0) {
+/** Prompt over the player's head for the place you're next to, and a bouncing arrow at its door (world coords). */
+export function drawPrompt(cx, near, px, py, t = 0) {
   const p = PLACES.find((q) => q.id === near); if (!p) return;
   const C = (h) => ART.gc(h), ink = ART.ink, gold = C('#ffd23a');
-  const label = p.id === 'trail' ? 'MAP' : p.id === 'quests' ? 'QUEST BOARD' : p.name;
-  drawText(cx, label, px - ox, py - 34, { align: 'c', font: 'small', color: gold, outline: ink });
-  const ax = p.x - ox, ay = (p.id === 'quests' ? 80 : p.id === 'trail' ? 96 : p.id === 'mine' ? 50 : p.id === 'smith' ? 62 : 70) + Math.round(Math.sin(t * 6) * 2);
-  cx.fillStyle = ink; cx.fillRect(ax - 4, ay - 1, 9, 4); cx.fillRect(ax - 3, ay + 3, 7, 2); cx.fillRect(ax - 2, ay + 5, 5, 1); cx.fillRect(ax - 1, ay + 6, 3, 1);
+  const label = p.id === 'trail' ? 'MAP' : p.name;
+  drawText(cx, label, Math.round(px), Math.round(py) - 34, { align: 'c', font: 'small', color: gold, outline: ink });
+  const ay = doorMarkY(p.id) + Math.round(Math.sin(t * 6) * 2);
+  arrow(cx, p.x, ay, gold);
+}
+export const doorMarkY = (id) => id === 'quests' ? 80 : id === 'trail' ? 96 : id === 'mine' ? 50 : id === 'smith' ? 62 : 70;
+function arrow(cx, ax, ay, gold) {
+  cx.fillStyle = ART.ink; cx.fillRect(ax - 4, ay - 1, 9, 4); cx.fillRect(ax - 3, ay + 3, 7, 2); cx.fillRect(ax - 2, ay + 5, 5, 1); cx.fillRect(ax - 1, ay + 6, 3, 1);
   cx.fillStyle = gold; cx.fillRect(ax - 3, ay, 7, 2); cx.fillRect(ax - 2, ay + 2, 5, 2); cx.fillRect(ax - 1, ay + 4, 3, 1); cx.fillRect(ax, ay + 5, 1, 1);
 }
-export { folkSprite, horseSprite, textWidth };
+export { folkSprite, horseSprite };

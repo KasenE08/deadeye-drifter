@@ -1,11 +1,12 @@
-// Town (Dusty Gulch): a street you walk along, with five buildings you walk into.
+// Town (Dusty Gulch): a long street seen from above at an angle, which scrolls as you walk
+// (art in townart.js), with five buildings you walk into and a quest board in the square.
 //   GOLD MINE   - collect the mine's gold, buy mine upgrades (Foreman, Ore Carts)
 //   GEAR SHOP   - the only place to equip and scrap gear
 //   BLACKSMITH  - upgrade gear +1..+10 with gold at the anvil
 //   CASINO      - blackjack for gold
 //   SHERIFF     - Ride Into Legend and the Legend shop
 // Walk up to a door to go in; inside, walk up to the counter and its menu opens;
-// walk out the bottom door back to the street. The trail sign on the right is the map.
+// walk out the bottom door back to the street. The trail sign at the west end is the map.
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
 import { buildSprite, drawSprite, makeCanvas, ctx2d, gradeCanvas } from '../engine/pixel.js';
@@ -14,6 +15,7 @@ import { drawText, textWidth } from '../engine/font.js';
 import { drawJoystick, touchScreen } from '../run/render.js';
 import { controlsLayout, safeInsets } from '../run/stage.js';
 import { sfx } from '../engine/audio.js';
+import * as TA from './townart.js';
 
 const SPEED = 78;
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
@@ -37,15 +39,11 @@ const MATS = {
 /* ------------------------------------------------------------------ */
 /* geometry                                                             */
 /* ------------------------------------------------------------------ */
-function streetGeo(W, H, safe) {
-  const top = Math.round(H * 0.6), xMin = safe.l + 4, xMax = W - safe.r - 4;
-  const trailW = 34, IW = xMax - xMin - trailW, bw = IW / BUILDINGS.length;
-  const heights = { mine: 60, gearshop: 56, smith: 50, casino: 72, sheriff: 54 };
-  const b = BUILDINGS.map((B, i) => {
-    const x0 = Math.round(xMin + bw * i + 2), x1 = Math.round(xMin + bw * (i + 1) - 2);
-    return { ...B, x0, x1, door: Math.round((x0 + x1) / 2), top: top - 6 - Math.min(heights[B.id], top - 30) };
-  });
-  return { kind: 'street', W, H, top, walkTop: top + 3, floorBot: H - safe.b - 5, xMin, xMax, b, trail: { x: xMax - trailW / 2, x0: xMax - trailW } };
+// The street is a fixed world (TA.TOWN_W x TA.TOWN_H) the camera scrolls along; doors sit on the north side.
+const DOOR_W = { sheriff: 8, gearshop: 7, smith: 14, casino: 8, mine: 20 };
+function streetGeo(W, H) {
+  const b = BUILDINGS.map((B) => ({ ...B, door: TA.PLACES.find((p) => p.id === B.id).x }));
+  return { kind: 'street', W, H, b, walkTop: 107, floorBot: 172, xMin: 4, xMax: 958, oy: H - TA.TOWN_H };
 }
 function roomGeo(W, H, safe) {
   const wall = Math.round(H * 0.46), floorTop = wall + 12, xMin = safe.l + 6, xMax = W - safe.r - 6, IW = xMax - xMin;
@@ -69,9 +67,13 @@ export class TownScene {
     for (const [k, m] of Object.entries(MATS)) this.npc[k] = SP.COWBOY.idle.map((f, i) => buildSprite(f, ART, { key: 'town-' + k + i, mats: m }));
     this.tumble = buildSprite(SP.PROPS.tumble, ART, { key: 'p-tumble' });
     this.tw = { x: -40, y: 0, t: 6 };
+    this.cam = 0; this.dust = []; this.dustT = 0;
+    this.folk = TA.FOLK.map((f) => ({ ...f, fr: TA.folkFrames(f.kind), dir: f.flip ? -1 : 1, rest: 0 }));
+    this.birds = TA.PERCHES.map(([x, y], i) => ({ hx: x, hy: y, x, y, fly: 0, back: 0, i }));
     this.dress();
     this.geo();
-    this.p = { x: this.g.trail.x0 - 14, y: this.g.walkTop + 22 };
+    this.p = { x: 80, y: 152 };
+    this.snapCam();
   }
   get build() { return { gear: this.o.getSave().gear.equipped }; }
   resize(w, h, safe) {
@@ -93,20 +95,32 @@ export class TownScene {
     const key = this.place + ':' + this.w + 'x' + this.h + ':' + this.safe.l + ',' + this.safe.r + ',' + this.safe.b;
     if (key === this.geoKey) return this.g;
     this.geoKey = key;
-    this.g = this.place === 'street' ? streetGeo(this.w, this.h, this.safe) : roomGeo(this.w, this.h, this.safe);
-    this.bg = this.place === 'street' ? paintStreet(this.g) : PAINT[this.place](this.g);
+    this.g = this.place === 'street' ? streetGeo(this.w, this.h) : roomGeo(this.w, this.h, this.safe);
+    this.bg = this.place === 'street' ? null : PAINT[this.place](this.g);
+    if (this.place === 'street') { this.clock(); this.layer = null; }
     this.st = null;
     if (this.p) this.clamp();
     return this.g;
   }
+
+  /** The street's look follows the phone's clock (day / sunset / night). */
+  clock() {
+    const tod = (this.o.timeOfDay || TA.timeOfDay)();
+    if (!this.town || this.town.time !== tod) this.town = TA.paintTown(tod);
+    this.clockT = 0;
+  }
+  snapCam() { const g = this.g; if (g && g.kind === 'street') this.cam = this.camTarget(); }
+  camTarget() { const W = this.w; return W >= TA.TOWN_W ? (TA.TOWN_W - W) / 2 : Math.max(0, Math.min(TA.TOWN_W - W, this.p.x - W / 2)); }
 
   /** Spots: zone(p) = standing here opens it; (lx, ly) = label anchor. */
   stations() {
     if (this.st) return this.st;
     const g = this.g;
     if (this.place === 'street') {
-      this.st = g.b.map((b) => ({ id: b.id, label: b.name, lx: b.door, ly: b.top - 9, zone: (p) => Math.abs(p.x - b.door) < 9 && p.y < g.walkTop + 7 }))
-        .concat([{ id: 'trail', label: 'MAP', lx: g.trail.x, ly: g.top - 40, zone: (p) => p.x > g.trail.x0 + 6 }]);
+      const door = (id) => { const b = g.b.find((x) => x.id === id); return { id, label: b.name, lx: b.door, ly: TA.doorMarkY(id), zone: (p) => Math.abs(p.x - b.door) < DOOR_W[id] && p.y < g.walkTop + 3 }; };
+      this.st = ['sheriff', 'gearshop', 'smith', 'casino'].map(door)
+        .concat([{ id: 'quests', label: 'QUEST BOARD', lx: 627, ly: 80, zone: (p) => p.x > 606 && p.x < 648 && p.y > 133 && p.y < 142 }, door('mine'),
+          { id: 'trail', label: 'MAP', lx: 30, ly: 96, zone: (p) => p.x < 14 }]);
       return this.st;
     }
     const near = g.floorTop + 11, exit = { id: 'exit', label: 'STREET', lx: g.exit.x, ly: g.floorBot - 10, zone: (p) => p.y > g.floorBot - 3 && Math.abs(p.x - g.exit.x) < g.exit.w / 2 }, list = [];
@@ -125,8 +139,12 @@ export class TownScene {
 
   clamp() {
     const g = this.g, p = this.p;
+    if (g.kind === 'street') {
+      p.x = Math.max(g.xMin, Math.min(g.xMax, p.x));
+      p.y = Math.max(g.walkTop, Math.min(p.x > 702 ? 167 : g.floorBot, p.y));
+      return;
+    }
     p.x = Math.max(g.xMin + 6, Math.min(g.xMax - 6, p.x));
-    if (g.kind === 'street') { p.y = Math.max(g.walkTop, Math.min(g.floorBot, p.y)); return; }
     p.y = Math.max(g.floorTop + 3, Math.min(g.floorBot, p.y));
     if (this.place === 'casino') { // the table is solid
       const T = this.table(), ex = (p.x - T.x) / (T.rx + 6), ey = (p.y - (T.y - 4)) / (T.ry + 4), d = Math.hypot(ex, ey);
@@ -141,9 +159,10 @@ export class TownScene {
     const g = this.g;
     if (place === 'street') {
       const b = from && g.b.find((x) => x.id === from);
-      this.p = b ? { x: b.door, y: g.walkTop + 16 } : { x: g.trail.x0 - 14, y: g.walkTop + 22 };
+      this.p = b ? { x: b.door, y: g.walkTop + 8 } : { x: 80, y: 152 };
+      if (!b) this.facing = 1;
     } else this.p = { x: g.exit.x, y: g.floorBot - 12 };
-    this.clamp();
+    this.clamp(); this.snapCam();
     for (const st of this.stations()) this.armed[st.id] = !st.zone(this.p);
     if (this.o.onPlace) this.o.onPlace(place);
   }
@@ -159,18 +178,21 @@ export class TownScene {
       return;
     }
     if (this.fade < 0) this.fade = Math.min(0, this.fade + dt / 0.18);
-    if (this.place === 'street') this.tumbleweed(dt);
-    if (this.overlay) { this.moving = false; return; }
+    if (this.place === 'street') { this.tumbleweed(dt); this.clockT += dt; if (this.clockT > 60) this.clock(); }
+    if (this.overlay) { this.moving = false; if (this.place === 'street') this.streetLife(dt); return; }
     const inp = this.input;
     let ax = 0, ay = 0;
     if (inp && inp.enabled) { const a = inp.axis(); ax = a.x; ay = a.y; inp.takeDash(); }
     this.moving = Math.hypot(ax, ay) > 0.12;
     if (this.moving) {
-      this.p.x += ax * SPEED * dt; this.p.y += ay * SPEED * 0.8 * dt;
+      const ox = this.p.x, oy = this.p.y;
+      this.p.x += ax * SPEED * dt; this.clamp(); if (this.blocked()) this.p.x = ox;
+      this.p.y += ay * SPEED * 0.8 * dt; this.clamp(); if (this.blocked()) this.p.y = oy;
       if (Math.abs(ax) > 0.15) this.facing = ax < 0 ? -1 : 1;
       this.walkT += dt;
-      this.clamp();
+      if (this.place === 'street' && (this.p.y > TA.Y.walkFront + 2 || this.p.x < 70 || this.p.x > 690)) { this.dustT -= dt; if (this.dustT <= 0) { this.dustT = 0.22; this.dust.push({ x: this.p.x - this.facing * 4, y: this.p.y, t: 0 }); } }
     }
+    if (this.place === 'street') this.streetLife(dt);
     this.near = null;
     for (const st of this.stations()) {
       const inside = st.zone(this.p);
@@ -182,6 +204,7 @@ export class TownScene {
   trigger(id) {
     if (this.place === 'street') {
       if (id === 'trail') { this.o.toMap(); return; }
+      if (id === 'quests') { sfx('click'); this.o.open('quests'); return; }
       this.travel(id); return;
     }
     if (id === 'exit') { this.travel('street', this.place); return; }
@@ -191,11 +214,12 @@ export class TownScene {
   /** Tests / cheats: a building id (from the street) or a spot inside the current building. Opens next frame. */
   walkTo(id) {
     if (this.pending) { this.go(this.pending.place, this.pending.from); this.pending = null; this.fade = 0; }
-    if (BUILDINGS.some((b) => b.id === id) && this.place !== id) { this.go('street'); const b = this.g.b.find((x) => x.id === id); this.p = { x: b.door, y: this.g.walkTop + 2 }; this.armed[id] = true; return; }
-    if (id === 'trail' && this.place !== 'street') this.go('street');
+    if (BUILDINGS.some((b) => b.id === id) && this.place !== id) { this.go('street'); const b = this.g.b.find((x) => x.id === id); this.p = { x: b.door, y: this.g.walkTop }; this.snapCam(); this.armed[id] = true; return; }
+    if ((id === 'trail' || id === 'quests') && this.place !== 'street') this.go('street');
     const st = this.stations().find((x) => x.id === id); if (!st) return;
     const g = this.g;
-    if (id === 'trail') this.p = { x: g.xMax - 8, y: g.walkTop + 10 };
+    if (id === 'trail') this.p = { x: 8, y: 140 };
+    else if (id === 'quests') { this.p = { x: 627, y: 137 }; this.snapCam(); }
     else if (id === 'exit') this.p = { x: g.exit.x, y: g.floorBot };
     else if (id === 'casino') { const T = this.table(); this.p = { x: T.x, y: T.y + T.ry + 5 }; }
     else this.p = { x: st.lx, y: g.floorTop + 4 };
@@ -203,32 +227,58 @@ export class TownScene {
   }
 
   tumbleweed(dt) {
-    const w = this.tw, g = this.g;
+    const w = this.tw;
     w.t -= dt;
     if (w.t > 0) return;
-    if (w.x < -30 || w.x > g.W + 30) { if (w.t < -14) { w.x = -12; w.y = g.walkTop + 8 + Math.random() * (g.floorBot - g.walkTop - 12); w.t = 0; } else return; }
+    if (w.x < -30 || w.x > TA.TOWN_W) { w.x = -12; w.y = 126 + Math.random() * 34; }
     w.x += 34 * dt; w.ph = (w.ph || 0) + dt;
-    if (w.x > g.W + 20) { w.t = 8 + Math.random() * 10; w.x = g.W + 40; }
+    if (w.x > 990) { w.t = 8 + Math.random() * 10; w.x = -40; }
+  }
+  /** Is the player's feet box inside something solid on the street? */
+  blocked() {
+    if (this.place !== 'street') return false;
+    const { x, y } = this.p;
+    return TA.SOLIDS.some(([x0, y0, x1, y1]) => x > x0 - 4 && x < x1 + 4 && y > y0 - 1 && y < y1 + 2);
+  }
+  /** Townsfolk stroll, crows take off when you come close, dust settles, the camera follows. */
+  streetLife(dt) {
+    for (const f of this.folk) {
+      if (f.x0 == null) continue;
+      if (f.rest > 0) { f.rest -= dt; continue; }
+      f.x += f.dir * f.v * dt;
+      if (f.x < f.x0 || f.x > f.x1) { f.x = Math.max(f.x0, Math.min(f.x1, f.x)); f.dir = -f.dir; f.rest = 1.5 + Math.random() * 3; }
+      else if (Math.random() < dt * 0.08) f.rest = 1 + Math.random() * 2;
+    }
+    for (const b of this.birds) {
+      if (b.fly > 0) { b.fly += dt; b.x += (b.i % 2 ? 1 : -1) * 40 * dt; b.y -= 26 * dt; if (b.fly > 3) { b.fly = 0; b.back = 8 + Math.random() * 6; b.x = -99; } continue; }
+      if (b.back > 0) { b.back -= dt; if (b.back <= 0) { if (Math.abs(this.p.x - b.hx) > 90) { b.x = b.hx; b.y = b.hy; } else b.back = 2; } continue; }
+      if (Math.abs(this.p.x - b.hx) < 34) { b.fly = 0.001; }
+    }
+    for (const d of this.dust) d.t += dt;
+    this.dust = this.dust.filter((d) => d.t < 0.6);
+    const k = Math.min(1, dt * 8); this.cam += (this.camTarget() - this.cam) * k;
   }
 
   /* ---------------- drawing ---------------- */
   draw(cx) {
     const g = this.geo(), t = this.t, ink = ART.ink, C = (h) => ART.gc(h);
-    cx.drawImage(this.bg.back, 0, 0);
-    if (this.place === 'street') this.drawStreetLife(cx);
-    else this.drawRoomLife(cx);
-    // labels: the one you're next to glows gold with an arrow
-    for (const st of this.stations()) {
-      const on = this.near === st.id, y = Math.round(st.ly + (on ? Math.sin(t * 6) * 1.5 : 0));
-      const lbl = st.id === 'exit' ? 'EXIT' : st.label;
-      drawText(cx, lbl, Math.round(st.lx), y, { align: 'c', font: 'small', color: on ? C('#ffd23a') : C('#e8d8b8'), outline: ink });
-      if (on && st.id !== 'exit') { const ax = Math.round(st.lx); R(cx, ax - 2, y + 7, 5, 1, C('#ffd23a')); R(cx, ax - 1, y + 8, 3, 1, C('#ffd23a')); R(cx, ax, y + 9, 1, 1, C('#ffd23a')); }
-      if (this.o.dot && this.o.dot(st.id)) { const dx = Math.round(st.lx + textWidth(lbl, 'small') / 2 + 2); R(cx, dx, y - 1, 5, 5, ink); R(cx, dx + 1, y, 3, 3, C('#e8403a')); }
+    if (this.place === 'street') this.drawStreet(cx);
+    else {
+      cx.drawImage(this.bg.back, 0, 0);
+      this.drawRoomLife(cx);
+      // labels: the one you're next to glows gold with an arrow
+      for (const st of this.stations()) {
+        const on = this.near === st.id, y = Math.round(st.ly + (on ? Math.sin(t * 6) * 1.5 : 0));
+        const lbl = st.id === 'exit' ? 'EXIT' : st.label;
+        drawText(cx, lbl, Math.round(st.lx), y, { align: 'c', font: 'small', color: on ? C('#ffd23a') : C('#e8d8b8'), outline: ink });
+        if (on && st.id !== 'exit') { const ax = Math.round(st.lx); R(cx, ax - 2, y + 7, 5, 1, C('#ffd23a')); R(cx, ax - 1, y + 8, 3, 1, C('#ffd23a')); R(cx, ax, y + 9, 1, 1, C('#ffd23a')); }
+        if (this.o.dot && this.o.dot(st.id)) { const dx = Math.round(st.lx + textWidth(lbl, 'small') / 2 + 2); R(cx, dx, y - 1, 5, 5, ink); R(cx, dx + 1, y, 3, 3, C('#e8403a')); }
+      }
     }
     // name banner when you walk in
     if (this.placeT < 2.4) {
       cx.globalAlpha = Math.max(0, Math.min(1, (2.4 - this.placeT) / 0.5, this.placeT / 0.2));
-      const y = Math.round(g.H * (this.place === 'street' ? 0.08 : 0.62)) + 2;
+      const y = Math.round(g.H * (this.place === 'street' ? 0.16 : 0.62)) + 2;
       const name = this.place === 'street' ? 'DUSTY GULCH' : BUILDINGS.find((b) => b.id === this.place).name;
       const sub = this.place === 'street' ? 'WALK UP TO A DOOR TO GO IN · TRAIL SIGN FOR THE MAP' : this.place === 'smith' ? 'WALK UP TO THE ANVIL · BOTTOM DOOR TO LEAVE' : 'WALK UP TO THE COUNTER · BOTTOM DOOR TO LEAVE';
       R(cx, 0, y - 5, g.W, 25, ink);
@@ -240,35 +290,53 @@ export class TownScene {
     if (this.fade) { cx.globalAlpha = Math.min(1, Math.abs(this.fade)); R(cx, 0, 0, g.W, g.H, ink); cx.globalAlpha = 1; }
   }
 
+  /** The street: sky, the painted town, then everything that sorts by depth on a layer tinted for the hour, then lights. */
+  drawStreet(cx) {
+    const g = this.g, town = this.town, t = this.t, W = this.w, H = this.h, ink = ART.ink, C = (h) => ART.gc(h);
+    const ox = Math.round(this.cam), oy = g.oy;
+    // sky (slow parallax), filled above the world on tall screens
+    cx.fillStyle = town.skyTop; cx.fillRect(0, 0, W, H);
+    cx.drawImage(town.sky, -Math.round(Math.max(0, ox) * 0.4), oy);
+    cx.drawImage(town.scene, -ox, oy);
+    if (ox < 0) { R(cx, 0, oy + 100, -ox, H, '#d2a872'); R(cx, W + ox, oy + 100, -ox, H, '#d2a872'); }
+    // depth-sorted layer
+    if (!this.layer || this.layer.width !== W || this.layer.height !== H) { this.layer = makeCanvas(W, H); this.keep = makeCanvas(W, H); }
+    const L = this.layer, lx = ctx2d(L);
+    lx.clearRect(0, 0, W, H);
+    lx.save(); lx.translate(-ox, oy);
+    const items = [{ y: this.p.y, f: () => this.drawPlayer(lx) }];
+    const x0 = ox - 40, x1 = ox + W + 40, lit = town.lit > 0;
+    for (const p of town.props) items.push({ y: p.y, f: () => p.draw(lx, t, lit) });
+    for (const f of this.folk) if (f.x > x0 && f.x < x1) items.push({ y: f.y, f: () => {
+      const walking = f.x0 != null && f.rest <= 0, fr = walking ? f.fr.walk[Math.floor(t * 6) % 4] : f.fr.idle[Math.floor(t * 2 + f.x) % 2];
+      lx.globalAlpha = 0.3; lx.fillStyle = ink; lx.fillRect(Math.round(f.x) - 5, f.y - 1, 11, 2); lx.globalAlpha = 1;
+      drawSprite(lx, fr, Math.round(f.x), f.y + 1, { flip: (f.x0 != null ? f.dir : f.flip ? -1 : 1) < 0 });
+    } });
+    const w = this.tw;
+    if (w.x > x0 && w.x < x1) items.push({ y: w.y, f: () => drawSprite(lx, this.tumble, Math.round(w.x), Math.round(w.y - 2 - Math.abs(Math.sin((w.ph || 0) * 5)) * 4)) });
+    for (const d of this.dust) items.push({ y: d.y - 1, f: () => { const k = d.t / 0.6, r = 1 + Math.round(k * 2); lx.globalAlpha = 0.5 * (1 - k); lx.fillStyle = C('#e8cc98'); lx.fillRect(Math.round(d.x - r), Math.round(d.y - 2 - k * 3), r * 2, r); lx.globalAlpha = 1; } });
+    items.sort((a, b) => a.y - b.y).forEach((it) => it.f());
+    for (const b of this.birds) if (b.x > x0 && b.x < x1 && b.back <= 0) { // crows on the roofs
+      lx.fillStyle = ink;
+      if (b.fly > 0) { const up = Math.floor(t * 10 + b.i) % 2, bx = Math.round(b.x), by = Math.round(b.y); lx.fillRect(bx - 1, by, 3, 1); lx.fillRect(bx - 3, by - (up ? 1 : -1), 2, 1); lx.fillRect(bx + 2, by - (up ? 1 : -1), 2, 1); }
+      else { const bx = b.hx, by = b.hy, peck = Math.floor(t * 0.7 + b.i * 1.7) % 5 === 0; lx.fillRect(bx - 2, by - 2, 4, 2); lx.fillRect(bx + (peck ? 2 : 1), by - (peck ? 2 : 3), 2, 2); lx.fillRect(bx - 3, by - 2, 1, 1); lx.fillStyle = C('#ffcf3a'); lx.fillRect(bx + (peck ? 4 : 3), by - (peck ? 1 : 2), 1, 1); }
+    }
+    lx.restore();
+    if (town.tint) TA.tintCanvas(L, town.tint, this.keep);
+    cx.drawImage(L, 0, 0);
+    // lights, door marks, the prompt
+    cx.save(); cx.translate(-ox, oy);
+    TA.drawTownLights(cx, town, t, ox, ox + W, !!(this.o.dot && this.o.dot('quests')));
+    for (const st of this.stations()) if (st.id !== 'quests' && st.id !== this.near && this.o.dot && this.o.dot(st.id)) { const dx = st.lx + 6, dy = st.ly + 2; R(cx, dx, dy, 5, 5, ink); R(cx, dx + 1, dy + 1, 3, 3, C('#e8403a')); }
+    if (this.near && !this.pending && !this.overlay) TA.drawPrompt(cx, this.near, this.p.x, this.p.y, t);
+    cx.restore();
+  }
+
   drawPlayer(cx) {
     const p = this.p, ink = ART.ink;
     cx.globalAlpha = 0.35; ellipse(cx, Math.round(p.x), Math.round(p.y), 6, 2, ink); cx.globalAlpha = 1;
     const fr = this.moving ? this.spr.walk[Math.floor(this.walkT * 9) % 4] : this.spr.idle[Math.floor(this.t * 2) % 2];
     drawSprite(cx, fr, Math.round(p.x), Math.round(p.y) + 1, { flip: this.facing < 0 });
-  }
-
-  drawStreetLife(cx) {
-    const g = this.g, t = this.t, C = (h) => ART.gc(h);
-    for (const b of g.b) {
-      if (b.id === 'casino') { // marquee bulbs chase around the sign
-        const sy = b.top + 4, sx0 = b.x0 + 6, sx1 = b.x1 - 6, n = Math.floor((sx1 - sx0) / 4);
-        for (let i = 0; i <= n; i++) { const on = (i + Math.floor(t * 6)) % 3 === 0; R(cx, sx0 + i * 4, sy, 2, 2, on ? C('#fff27a') : C('#8a5a10')); R(cx, sx0 + i * 4, sy + 14, 2, 2, (i + Math.floor(t * 6)) % 3 === 1 ? C('#fff27a') : C('#8a5a10')); }
-        glow(cx, ART, b.door, b.top + 12, 30, '#ff5a8a', 0.35 + Math.sin(t * 3) * 0.08);
-        drawText(cx, 'CASINO', b.door, sy + 4, { align: 'c', color: Math.floor(t * 2) % 2 ? C('#fff27a') : C('#ffd23a'), outline: ART.ink });
-      }
-      if (b.id === 'mine') glow(cx, ART, b.door - 12, g.top - 26, 16, '#ffb347', 0.6 + Math.sin(t * 8) * 0.1);
-      if (b.id === 'sheriff') { const k = 0.6 + Math.sin(t * 2) * 0.25; glow(cx, ART, b.door, b.top + 10, 12, '#ffd23a', k); }
-      if (b.id === 'smith') { // forge glow, chimney smoke, the odd spark
-        glow(cx, ART, b.door, g.top - 14, 18, '#ff8a3a', 0.5 + Math.sin(t * 9) * 0.08 + Math.sin(t * 23) * 0.04);
-        for (let i = 0; i < 4; i++) { const k = (t * 0.35 + i / 4) % 1, sx = b.x1 - 10 + Math.sin((t + i) * 1.7) * 2 * k, sy = b.top - 18 - k * 26; cx.globalAlpha = 0.55 * (1 - k); R(cx, sx - 2 - k * 3, sy, 4 + k * 6, 3 + k * 3, '#8a8480'); }
-        cx.globalAlpha = 1;
-        if (((t * 2) | 0) % 3 === 0) { const k = (t * 2) % 1; R(cx, b.door - 3 + k * 8, g.top - 16 - k * 10, 1, 1, '#ffd23a'); R(cx, b.door + 2 - k * 7, g.top - 15 - k * 8, 1, 1, '#fff27a'); }
-      }
-    }
-    // tumbleweed + player, back to front
-    const w = this.tw, items = [{ y: this.p.y, f: () => this.drawPlayer(cx) }];
-    if (w.x > -20 && w.x < g.W + 20) items.push({ y: w.y, f: () => drawSprite(cx, this.tumble, Math.round(w.x), Math.round(w.y - 2 - Math.abs(Math.sin((w.ph || 0) * 5)) * 4)) });
-    items.sort((a, c) => a.y - c.y).forEach((it) => it.f());
   }
 
   drawRoomLife(cx) {
@@ -316,146 +384,6 @@ export class TownScene {
     }
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* painting: the street                                                 */
-/* ------------------------------------------------------------------ */
-function paintStreet(g) {
-  const { W, H, top } = g, r = rng(77);
-  const back = makeCanvas(W, H), cx = ctx2d(back);
-  const P = (x, y, w, h, col) => { cx.fillStyle = col; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
-  P(0, 0, W, H, '#c89a5a'); // opaque base
-  // sunset sky in bands
-  const sky = ['#3a2a5a', '#5a3a6a', '#8a4a6a', '#c0605a', '#e8844a', '#f6b060', '#f8d08a'];
-  const skyH = top - 4;
-  for (let i = 0; i < sky.length; i++) P(0, Math.floor(skyH * i / sky.length), W, Math.ceil(skyH / sky.length) + 1, sky[i]);
-  P(Math.round(W * 0.72), Math.round(skyH * 0.55), 18, 18, '#ffe8a0'); P(Math.round(W * 0.72) - 2, Math.round(skyH * 0.55) + 2, 22, 14, '#ffe8a0'); // sun
-  // far mesas
-  for (let x = 0; x < W; x += 2) {
-    const h1 = 14 + Math.round(8 * Math.sin(x * 0.03) + 5 * Math.sin(x * 0.011 + 1));
-    P(x, top - 8 - h1, 2, h1 + 8, '#8a4a3a');
-    const h2 = 6 + Math.round(5 * Math.sin(x * 0.05 + 2));
-    P(x, top - 8 - h2, 2, h2 + 8, '#6a3a30');
-  }
-  // the street (dirt) + wagon ruts + pebbles
-  for (let y = top; y < H; y += 3) P(0, y, W, 3, (y / 3) % 2 ? '#c89a62' : '#c29358');
-  for (const k of [0.45, 0.75]) { const y = Math.round(top + (H - top) * k); P(0, y, W, 1, '#a87a48'); P(0, y + 5, W, 1, '#a87a48'); }
-  for (let i = 0; i < 90; i++) P(r() * W, top + 4 + r() * (H - top), 1 + (r() < 0.3), 1, r() < 0.5 ? '#9a6a3a' : '#e0b880');
-  // boardwalk in front of the buildings
-  P(0, top - 6, g.trail.x0, 6, '#7a4a28'); for (let x = 0; x < g.trail.x0; x += 6) P(x, top - 6, 1, 6, '#4a2a14'); P(0, top - 1, g.trail.x0, 1, '#3a2012');
-  for (const b of g.b) FACADE[b.id](P, b, g, r);
-  // trail sign + cactus on the right
-  const tx = g.trail.x;
-  P(tx - 1, top - 34, 3, 40, '#5a3520');
-  P(tx - 14, top - 32, 28, 10, '#3a2012'); P(tx - 13, top - 31, 26, 8, '#9a6a3a'); P(tx + 14, top - 30, 3, 4, '#9a6a3a'); P(tx + 17, top - 29, 1, 2, '#9a6a3a');
-  P(tx - 13, top - 31, 26, 1, '#c08a4a');
-  const cac = (x, y) => { P(x, y, 4, 16, '#3e7a3a'); P(x + 1, y, 1, 16, '#5a9a4a'); P(x - 4, y + 5, 4, 3, '#3e7a3a'); P(x - 4, y + 1, 3, 5, '#3e7a3a'); P(x + 4, y + 7, 4, 3, '#3e7a3a'); P(x + 6, y + 3, 3, 5, '#3e7a3a'); };
-  cac(Math.min(W - 12, tx + 8), top - 14);
-  // hitching rail + water trough between buildings
-  const hb = g.b[1], hx = Math.round((hb.x1 + g.b[2].x0) / 2);
-  P(hx - 8, top - 2, 16, 2, '#5a3520'); P(hx - 7, top, 2, 6, '#3a2012'); P(hx + 5, top, 2, 6, '#3a2012');
-  gradeCanvas(back, ART);
-  return { back };
-}
-
-const FACADE = {
-  mine(P, b, g) {
-    const { x0, x1, top: bt } = b, top = g.top - 6, w = x1 - x0, cxm = b.door;
-    // rocky hill
-    for (let x = x0 - 4; x < x1 + 4; x++) {
-      const k = (x - x0) / w, h = Math.round((top - bt) * (0.55 + 0.45 * Math.sin(Math.PI * Math.max(0, Math.min(1, k)))));
-      P(x, top - h, 1, h, (x % 5 === 0) ? '#6a5040' : '#7a5a44');
-      if (x % 7 === 0) P(x, top - h + 3, 1, 2, '#9a8576');
-    }
-    for (let i = 0; i < 6; i++) P(x0 + 6 + i * (w - 12) / 6, top - 14 - (i % 3) * 7, 5, 3, '#9a8576');
-    // timber entrance
-    P(cxm - 13, top - 30, 26, 30, '#2a1810'); P(cxm - 10, top - 26, 20, 26, '#0f0a08');
-    P(cxm - 14, top - 32, 28, 4, '#8a5a32'); P(cxm - 14, top - 32, 4, 32, '#8a5a32'); P(cxm + 10, top - 32, 4, 32, '#8a5a32');
-    P(cxm - 14, top - 32, 28, 1, '#b07a40');
-    // sign
-    P(cxm - 18, top - 44, 36, 9, '#3a2012'); P(cxm - 17, top - 43, 34, 7, '#c9a64a');
-    // rails + cart
-    for (let y = top - 4; y < top + 1; y += 2) { P(cxm - 7, y, 2, 1, '#5a5a60'); P(cxm + 5, y, 2, 1, '#5a5a60'); }
-    P(x0 + 4, top - 11, 14, 8, '#5a5a60'); P(x0 + 5, top - 10, 12, 4, '#8a5a32'); for (const [dx, c] of [[6, '#ffd23a'], [9, '#f0c040'], [12, '#ffd23a']]) P(x0 + dx, top - 13, 3, 3, c);
-    P(x0 + 5, top - 3, 3, 3, '#2a2630'); P(x0 + 14, top - 3, 3, 3, '#2a2630');
-    // lantern on the frame
-    P(cxm - 13, top - 24, 3, 5, '#c9a64a'); P(cxm - 12, top - 23, 1, 3, '#ffcf6a');
-  },
-  gearshop(P, b, g) {
-    const { x0, x1, top: bt } = b, top = g.top - 6, w = x1 - x0, d = b.door;
-    P(x0, bt, w, top - bt, '#6a8a5a'); for (let x = x0; x < x1; x += 5) P(x, bt, 1, top - bt, '#557448');
-    P(x0 - 1, bt - 2, w + 2, 3, '#e8d8b8'); P(x0, bt + 1, w, 1, '#3a4a30');
-    // sign board
-    P(x0 + 4, bt + 3, w - 8, 11, '#2a1a10'); P(x0 + 5, bt + 4, w - 10, 9, '#e8d8b8');
-    // striped awning
-    for (let x = x0 - 2; x < x1 + 2; x += 6) { P(x, bt + 18, 3, 6, '#c63a2c'); P(x + 3, bt + 18, 3, 6, '#efe6d6'); }
-    P(x0 - 2, bt + 24, w + 4, 1, '#7a2a1a');
-    // window with a hat + a coat on show
-    const wy = bt + 28, wh = top - wy - 3;
-    for (const wx of [x0 + 4, d + 9]) {
-      const ww = Math.max(10, d - x0 - 14);
-      P(wx, wy, ww, wh, '#2a1a10'); P(wx + 1, wy + 1, ww - 2, wh - 2, '#9ac0d0'); P(wx + 2, wy + 2, 2, wh - 6, '#d8f0f8');
-      if (wx === x0 + 4) { P(wx + 3, wy + wh - 8, ww - 6, 3, '#7a4b2a'); P(wx + 5, wy + wh - 12, ww - 10, 4, '#7a4b2a'); P(wx + 5, wy + wh - 9, ww - 10, 1, '#c63a2c'); }
-      else { P(wx + ww / 2 - 4, wy + 3, 8, wh - 6, '#4a3a6a'); P(wx + ww / 2 - 1, wy + 3, 2, wh - 6, '#e8d8b8'); }
-    }
-    // door
-    P(d - 6, top - 22, 12, 22, '#2a1a10'); P(d - 5, top - 21, 10, 21, '#7a4a28'); P(d - 4, top - 19, 8, 8, '#9ac0d0'); P(d + 3, top - 10, 1, 2, '#c9a64a');
-  },
-  casino(P, b, g) {
-    const { x0, x1, top: bt } = b, top = g.top - 6, w = x1 - x0, d = b.door;
-    P(x0, bt, w, top - bt, '#6a1e2a'); for (let y = bt; y < top; y += 6) P(x0, y, w, 1, '#541622');
-    P(x0 - 2, bt - 3, w + 4, 4, '#c9a64a'); P(x0 - 2, bt - 3, w + 4, 1, '#ffe08a');
-    // sign panel (bulbs drawn live)
-    P(x0 + 4, bt + 2, w - 8, 18, '#2a0a12'); P(x0 + 5, bt + 6, w - 10, 10, '#1a0608');
-    // upper windows with curtains
-    const wy = bt + 24;
-    for (let i = 0; i < 3; i++) { const wx = x0 + 5 + i * (w - 10) / 3, ww = (w - 10) / 3 - 4; P(wx, wy, ww, 12, '#2a0a12'); P(wx + 1, wy + 1, ww - 2, 10, '#ffcf6a'); P(wx + 1, wy + 1, 3, 10, '#a0203a'); P(wx + ww - 4, wy + 1, 3, 10, '#a0203a'); }
-    // balcony
-    P(x0 - 1, wy + 14, w + 2, 2, '#c9a64a'); for (let x = x0; x < x1; x += 4) P(x, wy + 16, 1, 4, '#c9a64a');
-    // card suits
-    const sy = top - 24;
-    P(x0 + 4, sy, 3, 3, '#ffd23a'); P(x1 - 7, sy, 3, 3, '#ffd23a');
-    // double doors
-    P(d - 9, top - 22, 18, 22, '#1a0608'); P(d - 8, top - 21, 7, 21, '#8a2a3a'); P(d + 1, top - 21, 7, 21, '#8a2a3a');
-    P(d - 8, top - 21, 16, 1, '#c9a64a'); P(d - 2, top - 12, 1, 3, '#c9a64a'); P(d + 1, top - 12, 1, 3, '#c9a64a');
-    // red carpet onto the boardwalk
-    P(d - 7, top, 14, 6, '#a0203a');
-  },
-  smith(P, b, g) {
-    const { x0, x1, top: bt } = b, top = g.top - 6, w = x1 - x0, d = b.door;
-    // stone walls, a tin roof and a chimney
-    for (let y = bt; y < top; y += 4) for (let x = x0 + ((y / 4) % 2) * 4 - 4; x < x1; x += 8) { const xa = Math.max(x0, x); P(xa, y, Math.min(7, x1 - xa, x + 7 - xa), 3, (x * 7 + y) % 3 ? '#6a6460' : '#5e5854'); P(xa, y + 3, Math.min(8, x1 - xa), 1, '#3a3430'); }
-    P(x0 - 2, bt - 3, w + 4, 4, '#4a4048'); P(x0 - 2, bt - 3, w + 4, 1, '#8a8090');
-    P(x1 - 14, bt - 16, 8, 14, '#5a5450'); P(x1 - 15, bt - 18, 10, 3, '#3a3430');
-    // sign board with an anvil on it
-    P(x0 + 4, bt + 3, w - 8, 10, '#2a1a10'); P(x0 + 5, bt + 4, w - 10, 8, '#e8d8b8');
-    const sx = Math.round((x0 + x1) / 2); P(sx - 5, bt + 6, 10, 2, '#3a3a42'); P(sx - 7, bt + 6, 2, 1, '#3a3a42'); P(sx - 2, bt + 8, 4, 2, '#3a3a42'); P(sx - 4, bt + 10, 8, 1, '#3a3a42');
-    // the open forge front, glowing
-    P(d - 14, top - 28, 28, 3, '#5a3520'); P(d - 14, top - 25, 3, 25, '#5a3520'); P(d + 11, top - 25, 3, 25, '#5a3520');
-    P(d - 11, top - 25, 22, 25, '#1a0e0a'); P(d - 9, top - 21, 18, 21, '#2a140c');
-    P(d - 8, top - 10, 16, 8, '#6a2a14'); P(d - 6, top - 9, 12, 5, '#ff8a3a'); P(d - 4, top - 8, 8, 3, '#ffd23a');
-    // an anvil and a quench barrel out front
-    P(x0 + 4, top - 8, 12, 3, '#4a4a52'); P(x0 + 4, top - 8, 12, 1, '#8a8a92'); P(x0 + 1, top - 7, 3, 2, '#4a4a52'); P(x0 + 7, top - 5, 6, 5, '#3a3a42');
-    P(x1 - 12, top - 10, 9, 10, '#3a2012'); P(x1 - 11, top - 9, 7, 9, '#7a4a28'); P(x1 - 11, top - 9, 7, 1, '#5fa0c8'); P(x1 - 11, top - 6, 7, 1, '#8a8a92');
-  },
-  sheriff(P, b, g) {
-    const { x0, x1, top: bt } = b, top = g.top - 6, w = x1 - x0, d = b.door;
-    for (let y = bt; y < top; y += 4) for (let x = x0 + ((y / 4) % 2) * 3; x < x1; x += 7) { P(x, y, 6, 3, '#c8a878'); P(x, y + 3, 7, 1, '#9a7a50'); }
-    P(x0, bt, w, 1, '#7a5a38');
-    P(x0 - 1, bt - 3, w + 2, 3, '#7a5a38');
-    // star badge sign
-    P(x0 + 4, bt + 3, w - 8, 10, '#3a2012'); P(x0 + 5, bt + 4, w - 10, 8, '#e8d8b8');
-    const sx = d, sy = bt + 16;
-    P(sx - 1, sy, 3, 9, '#ffd23a'); P(sx - 5, sy + 3, 11, 3, '#ffd23a'); P(sx - 3, sy + 2, 7, 6, '#ffd23a'); P(sx, sy + 4, 1, 1, '#9a6a08');
-    // barred window
-    const wy = top - 22, wx = x0 + 4, ww = Math.max(10, d - x0 - 14);
-    P(wx, wy, ww, 12, '#2a1a10'); P(wx + 1, wy + 1, ww - 2, 10, '#4a3a30'); for (let x = wx + 2; x < wx + ww - 1; x += 3) P(x, wy + 1, 1, 10, '#a3acb6');
-    // wanted poster
-    P(x1 - 13, wy, 9, 12, '#d8c8a0'); P(x1 - 12, wy + 2, 7, 1, '#5a3520'); P(x1 - 11, wy + 4, 5, 4, '#8a6a4a');
-    // door
-    P(d - 6, top - 22, 12, 22, '#2a1a10'); P(d - 5, top - 21, 10, 21, '#5a3520'); P(d - 5, top - 14, 10, 1, '#3a2012'); P(d + 3, top - 11, 1, 2, '#c9a64a');
-  },
-};
 
 /* ------------------------------------------------------------------ */
 /* painting: the interiors                                              */

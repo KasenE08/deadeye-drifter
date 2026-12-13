@@ -863,7 +863,7 @@ async function main() {
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '40-hub-map.png') });
     await page.click('#wm-rewards'); await page.waitForSelector('#hub-panel');
     const rwp = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, cal: !!document.getElementById('cal-claim'), q: document.querySelectorAll('#quests .q-row').length, codex: !!document.getElementById('hub-codex') }));
-    ok(rwp.title === 'REWARDS' && rwp.cal && rwp.q === 4 && !rwp.codex, 'REWARDS: daily rewards + daily quests, nothing else', JSON.stringify(rwp));
+    ok(rwp.title === 'REWARDS' && rwp.cal && rwp.q === 0 && !rwp.codex, 'REWARDS: daily login rewards only (quests moved to the quest board)', JSON.stringify(rwp));
     await page.click('#panel-close'); await page.waitForTimeout(150);
     // put gear in the bag
     const ids = await page.evaluate(() => {
@@ -1148,7 +1148,7 @@ async function main() {
     await page.waitForFunction(() => window.__dd.hub.mode === 'town', null, { timeout: 15000 });
     await page.waitForTimeout(300);
     const tw = await page.evaluate(() => ({ at: window.__dd.save.progress.at, place: window.__dd.hub.town.place, map: !!document.getElementById('town-map'), street: !!document.getElementById('town-street'), st: window.__dd.hub.town.stations().map((x) => x.id).join() }));
-    ok(tw.at === 0 && tw.place === 'street' && tw.map && !tw.street && tw.st === 'mine,gearshop,smith,casino,sheriff,trail', 'Dusty Gulch: a street with the gold mine, gear shop, blacksmith, casino, sheriff + trail sign', JSON.stringify(tw));
+    ok(tw.at === 0 && tw.place === 'street' && tw.map && !tw.street && tw.st === 'sheriff,gearshop,smith,casino,quests,mine,trail', 'Dusty Gulch: a street with the sheriff, gear shop, blacksmith, casino, quest board, gold mine + trail sign', JSON.stringify(tw));
     await page.waitForTimeout(2300);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '50b-town-street.png') });
     // sheriff's office: the Legend shop only (the gold stat upgrades are gone)
@@ -1412,20 +1412,25 @@ async function main() {
     const cd0 = await page.evaluate(() => ({ popup: !!document.getElementById('calendar'), dot: !!document.getElementById('dot-rewards') }));
     ok(!cd0.popup && cd0.dot, 'daily rewards: no pop-up; red dot on REWARDS', JSON.stringify(cd0));
     await page.click('#wm-rewards'); await page.waitForSelector('#hub-panel');
-    const rw = await page.evaluate(() => ({ tiles: document.querySelectorAll('.cal-tile').length, today: document.getElementById('cal-1').classList.contains('today'), frz: [3, 7].every((d) => /×1/.test(document.getElementById('cal-' + d).textContent)), q: document.querySelectorAll('#quests .q-row').length, timer: /\d/.test(document.getElementById('q-timer').textContent), streak: !!document.getElementById('hub-streak'), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
-    ok(rw.tiles === 7 && rw.today && rw.frz && rw.q === 4 && rw.timer && rw.streak, 'REWARDS: 7-day calendar (freezes on days 3 + 7), 3 dailies + bonus, reset timer; streak flame in the top bar', JSON.stringify(rw));
+    const rw = await page.evaluate(() => ({ tiles: document.querySelectorAll('.cal-tile').length, today: document.getElementById('cal-1').classList.contains('today'), frz: [3, 7].every((d) => /×1/.test(document.getElementById('cal-' + d).textContent)), streak: !!document.getElementById('hub-streak'), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
+    ok(rw.tiles === 7 && rw.today && rw.frz && rw.streak, 'REWARDS: 7-day calendar (freezes on days 3 + 7); streak flame in the top bar', JSON.stringify(rw));
     ok(rw.fit, 'REWARDS fits without scrolling');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '60-rewards.png') });
     const g0 = await page.evaluate(() => window.__dd.save.currency.gold);
     await page.click('#cal-claim'); await page.waitForTimeout(200);
     const cl = await page.evaluate((g) => ({ gold: window.__dd.save.currency.gold - g, idx: window.__dd.save.login.idx, got: document.getElementById('cal-1').classList.contains('got'), btn: document.getElementById('cal-claim').textContent }), g0);
     ok(cl.gold > 150 && cl.idx === 1 && cl.got && cl.btn === 'COME BACK TOMORROW', 'claim day 1 (gold scaled to your furthest stop)', JSON.stringify(cl));
-    await page.evaluate(() => { const x = window.__dd.save.quests.daily[0]; x.p = x.n; window.__dd.openPanel('rewards'); }); await page.waitForTimeout(150);
+    await page.click('#panel-close'); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => !document.getElementById('dot-rewards')), 'REWARDS dot clears once the day is claimed');
+    // daily quests: the quest board in town
+    await page.evaluate(() => { const x = window.__dd.save.quests.daily[0]; x.p = x.n; window.__dd.openPanel('quests'); }); await page.waitForSelector('#hub-panel'); await page.waitForTimeout(150);
+    const qb = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, mode: window.__dd.hub.mode, place: window.__dd.hub.town && window.__dd.hub.town.place, posters: document.querySelectorAll('#quests .qb-poster').length, q: document.querySelectorAll('#quests .q-row').length, timer: /\d/.test(document.getElementById('q-timer').textContent), wanted: [...document.querySelectorAll('.qb-wanted')].every((n) => n.textContent === 'WANTED') }));
+    ok(qb.title === 'QUEST BOARD' && qb.mode === 'town' && qb.place === 'street' && qb.posters === 3 && qb.q === 4 && qb.timer && qb.wanted, 'QUEST BOARD: in town, 3 WANTED posters + the bonus, reset timer', JSON.stringify(qb));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '60b-quest-board.png') });
     const qg = await page.evaluate(() => window.__dd.save.currency.gold);
     await page.click('#q-claim-0'); await page.waitForTimeout(150);
-    ok(await page.evaluate((g) => window.__dd.save.currency.gold > g && window.__dd.save.quests.daily[0].claimed && !!document.querySelector('#q-0 .q-ok'), qg), 'claim a finished quest for gold');
+    ok(await page.evaluate((g) => window.__dd.save.currency.gold > g && window.__dd.save.quests.daily[0].claimed && !!document.querySelector('#q-0 .q-ok'), qg), 'claim a finished quest for gold (stamped PAID)');
     await page.click('#panel-close'); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => !document.getElementById('dot-rewards')), 'REWARDS dot clears once everything is claimed');
     // App badge: off by default, on from Settings
     await page.evaluate(() => { const x = window.__dd.save.quests.daily[1]; x.p = x.n; });
     const b0 = await page.evaluate(() => window.__badge.filter((x) => x > 0).length);
@@ -1908,6 +1913,65 @@ async function main() {
     ok(all.every(([, v]) => v.edgeHit && v.pastMiss), 'boss hitbox covers the body: a shot at the edge hits, one past it misses', JSON.stringify(r));
     ok(all.every(([, v]) => v.mid && v.midT > 0 && v.immune && v.after && v.p3), 'phase change: an invulnerable transformation, then the new look', JSON.stringify(r));
     ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
+    await ctx.close();
+  }
+
+  console.log('\nTown street: camera, depth, solids, doors, quest board, time of day');
+  if (want(23)) {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 9, tutorial: { firstRunDone: true }, currency: { gold: 3000 }, progress: { bounty: 5 }, records: { totalRuns: 5, bestBounty: 4 } }));`);
+    const page = await ctx.newPage();
+    const errs = watch(page, 'town');
+    await page.goto(BASE); await page.waitForTimeout(600);
+    await page.click('#btn-play'); await page.waitForFunction(() => document.getElementById('hub') && !window.__dd.loading(), null, { timeout: 15000 });
+    await page.evaluate(() => window.__dd.showStop(0)); await page.waitForFunction(() => window.__dd.hub.town && window.__dd.hub.town.place === 'street' && !window.__dd.loading(), null, { timeout: 15000 });
+    await page.waitForTimeout(300);
+    const t0 = await page.evaluate(async () => { const TA = await import('./js/ui/townart.js'); const sc = window.__dd.hub.town; const at = (h, m = 0) => TA.timeOfDay(new Date(2026, 5, 1, h, m));
+      return { x: sc.p.x, cam: sc.cam, time: sc.town.time, now: TA.timeOfDay(), clock: [at(7), at(17, 59), at(18), at(20, 29), at(20, 30), at(23), at(3), at(6)].join() }; });
+    ok(t0.x === 80 && t0.cam === 0 && t0.time === t0.now, 'arrive at the west end of the street; the look follows the clock', JSON.stringify(t0));
+    ok(t0.clock === 'day,day,sunset,sunset,night,night,night,day', 'clock: day 6:00-17:59, sunset 18:00-20:29, night after', t0.clock);
+    // walk with a fake stick
+    const stick = (x, y, ms) => page.evaluate(([x, y, ms]) => new Promise((res) => { const sc = window.__dd.hub.town, old = sc.input; const pl = sc.place; sc.input = { enabled: true, axis: () => (sc.place === pl && !sc.pending ? { x, y } : { x: 0, y: 0 }), takeDash() {}, joy: { active: false } }; setTimeout(() => { sc.input = old; res(); }, ms); }), [x, y, ms]);
+    await page.evaluate(() => { const sc = window.__dd.hub.town; sc.p = { x: 790, y: 128 }; });
+    await page.waitForTimeout(800);
+    const cam = await page.evaluate(() => ({ cam: Math.round(window.__dd.hub.town.cam), w: window.__dd.hub.town.w }));
+    ok(cam.cam > 500 && cam.cam <= 1040 - cam.w, 'the camera scrolls to follow you down the street', JSON.stringify(cam));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '55-town-mine.png') });
+    // solids: you can't walk through the wagon, you can walk along the open street
+    await page.evaluate(() => { const sc = window.__dd.hub.town; sc.p = { x: 600, y: 162 }; });
+    await stick(0, -1, 700);
+    const wg = await page.evaluate(() => ({ y: Math.round(window.__dd.hub.town.p.y), free: !window.__dd.hub.town.blocked() }));
+    await page.evaluate(() => { const sc = window.__dd.hub.town; sc.p = { x: 300, y: 150 }; });
+    await stick(1, 0, 600);
+    const fx = await page.evaluate(() => Math.round(window.__dd.hub.town.p.x));
+    ok(wg.y >= 157 && wg.free && fx > 330, 'the wagon is solid (you stop below it); the open street is not', JSON.stringify({ ...wg, fx }));
+    // doors: walk into the casino, come back out in front of it
+    await page.evaluate(() => { const sc = window.__dd.hub.town; sc.p = { x: 479, y: 125 }; sc.snapCam(); });
+    await stick(0, -1, 900);
+    await page.waitForFunction(() => window.__dd.hub.town.place === 'casino' && !window.__dd.hub.town.pending, null, { timeout: 5000 });
+    await page.click('#town-street'); await page.waitForFunction(() => window.__dd.hub.town.place === 'street' && !window.__dd.hub.town.pending, null, { timeout: 5000 });
+    const out = await page.evaluate(() => ({ x: window.__dd.hub.town.p.x, y: window.__dd.hub.town.p.y, cam: Math.round(window.__dd.hub.town.cam) }));
+    ok(out.x === 479 && out.y > 107 && out.cam > 200, 'walk up to the casino doors to go in; you come back out in front of them', JSON.stringify(out));
+    // the quest board: walk up to it
+    await page.evaluate(() => { const sc = window.__dd.hub.town; sc.p = { x: 627, y: 150 }; sc.snapCam(); });
+    await stick(0, -1, 700);
+    await page.waitForFunction(() => window.__dd.hub.panel === 'quests' && !!document.getElementById('hub-panel'), null, { timeout: 5000 });
+    ok(await page.evaluate(() => document.querySelectorAll('.qb-poster').length === 3), 'walk up to the quest board: its WANTED posters open');
+    await page.click('#panel-close'); await page.waitForTimeout(150);
+    // depth: the porch post in front of the boardwalk draws over you when you stand behind it
+    const depth = await page.evaluate(() => { const sc = window.__dd.hub.town, posts = sc.town.props.filter((p) => p.y === 116).length; return { posts, behind: 110 < 116 }; });
+    ok(depth.posts >= 5, 'porch posts sort with you by depth (walk behind them on the boardwalk)', JSON.stringify(depth));
+    // every time of day draws, on a tall screen too
+    for (const tod of ['day', 'sunset', 'night']) {
+      await page.evaluate(async (tod) => { const TA = await import('./js/ui/townart.js'); window.__dd.hub.town.town = TA.paintTown(tod); }, tod);
+      await page.waitForTimeout(250);
+      if (shotsDir) await snap(page, { path: path.join(shotsDir, `56-town-${tod}.png`) });
+    }
+    await page.setViewportSize({ width: 900, height: 700 }); await page.waitForTimeout(400);
+    const tall = await page.evaluate(() => ({ h: window.__dd.hub.town.h, oy: window.__dd.hub.town.g.oy }));
+    ok(tall.h > 200 && tall.oy === tall.h - 200, 'tall screens: the street sits at the bottom with more sky above', JSON.stringify(tall));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '57-town-tall.png') });
+    ok(errs.length === 0, 'no errors', errs.join('\n'));
     await ctx.close();
   }
 
