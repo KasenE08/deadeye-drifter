@@ -1,7 +1,17 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.7.0",
+      "date": "2026-12-13",
+      "notes": [
+        "New town: one long main street seen from above, scrolling as you walk",
+        "Day, sunset and night follow your phone's clock",
+        "Daily quests moved to the quest board in town",
+        "Townsfolk, horses, crows and tumbleweeds bring the street to life"
+      ]
+    },
     {
       "version": "1.6.0",
       "date": "2026-12-13",
