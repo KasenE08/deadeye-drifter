@@ -37,20 +37,20 @@ export function sanitizeEconomy(s, now = Date.now()) {
 /* ---------------- upgrades ---------------- */
 export const upLevel = (s, id) => s.upgrades[id] || 0;
 export const legLevel = (s, id) => s.legend.levels[id] || 0;
-export const bagCap = (s) => INVENTORY_CAP + upLevel(s, 'saddlebag') * UPGRADE_BY_ID.saddlebag.per;
+export const bagCap = () => INVENTORY_CAP;
 
 export function upgradeInfo(s, id) {
   const u = UPGRADE_BY_ID[id], lvl = upLevel(s, id), maxed = lvl >= u.max;
   return { u, lvl, maxed, cost: maxed ? 0 : upgradeCost(u, lvl), now: u.per * lvl, next: u.per * (lvl + 1) };
 }
 export function buyUpgrade(s, id, now = Date.now()) {
+  if (!UPGRADE_BY_ID[id]) return { ok: false, why: 'missing' };
   const i = upgradeInfo(s, id);
   if (i.maxed) return { ok: false, why: 'maxed' };
   if (s.currency.gold < i.cost) return { ok: false, why: 'gold' };
   if (UPGRADE_BY_ID[id].mine) settleMine(s, now); // new rate/cap applies from now on
   s.currency.gold -= i.cost;
   s.upgrades[id] = i.lvl + 1;
-  if (id === 'saddlebag') s.gear.cap = bagCap(s);
   return { ok: true, cost: i.cost, lvl: i.lvl + 1 };
 }
 
@@ -71,7 +71,7 @@ export function legendPreview(s) {
     items: s.gear.bag.length + Object.values(s.gear.equipped).filter(Boolean).length,
     upgrades: UPGRADES.filter((u) => !u.keepOnLegend).reduce((a, u) => a + upLevel(s, u.id), 0) };
 }
-/** Prestige: the map, gear, upgrades and gold reset; +10 Legend Stars (kept forever). */
+/** Prestige: the map, gear (boss gear too), the mine's upgrades and gold reset; +10 Legend Stars (kept forever). */
 export function rideIntoLegend(s, now = Date.now()) {
   if (!canRideIntoLegend(s)) return { ok: false };
   const stars = LEGEND_STARS;
@@ -81,6 +81,8 @@ export function rideIntoLegend(s, now = Date.now()) {
   s.currency.gold = 0;
   s.progress = { bounty: 1, won: false };
   s.gear = defaultGearState();
+  s.bossGear = {}; // boss items drop again next trip
+  s.areaBuilds = {};
   s.mine = { last: now, pending: 0 };
   s.legend.stars += stars; s.legend.earned += stars; s.legend.rides++;
   s.gear.cap = bagCap(s);

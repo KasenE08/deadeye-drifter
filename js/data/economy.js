@@ -1,20 +1,11 @@
-// Economy tuning (gold is the only currency): permanent upgrades (Sheriff's office),
-// the gold mine's idle income + its upgrades, the casino's table limits and the Legend shop.
+// Economy tuning (gold is the only currency): the gold mine's idle income + its upgrades,
+// the casino's table limits and the Legend shop. Gold's big sink is the Blacksmith (loot.js).
+// The old Sheriff's Office stat upgrades are gone: raw stats come from gear.
 // Pure data + tiny formulas; the save-side logic lives in meta/economy.js.
 
-/* ---------------- permanent upgrades (gold) ---------------- */
-// cost(level) = base * growth^level. `stat` lines feed computeStats via loot.STATS.
+/* ---------------- the mine's upgrades (gold) ---------------- */
+// cost(level) = base * growth^level.
 export const UPGRADES = [
-  { id: 'grit', name: 'GRIT', icon: 'thickhide', base: 60, growth: 1.22, max: 40, per: 6, stat: 'hp', text: (v) => `+${v} Max HP` },
-  { id: 'steady', name: 'STEADY HAND', icon: 'hollow', base: 80, growth: 1.24, max: 40, per: 0.05, stat: 'dmg', text: (v) => `+${pc(v)} damage` },
-  { id: 'quickdraw', name: 'QUICKDRAW', icon: 'quickdraw', base: 90, growth: 1.25, max: 30, per: 0.03, stat: 'rate', text: (v) => `+${pc(v)} fire rate` },
-  { id: 'loader', name: 'SPEED LOADER', icon: 'fasthands', base: 70, growth: 1.24, max: 20, per: 0.05, stat: 'reload', text: (v) => `+${pc(v)} reload speed` },
-  { id: 'eagle', name: 'EAGLE EYE', icon: 'deadeye', base: 100, growth: 1.26, max: 25, per: 0.01, stat: 'crit', text: (v) => `+${pc(v)} crit chance` },
-  { id: 'fasthorse', name: 'FAST HORSE', icon: 'spurs', base: 70, growth: 1.25, max: 15, per: 0.02, stat: 'speed', text: (v) => `+${pc(v)} move speed` },
-  { id: 'horseshoe', name: 'HORSESHOE', icon: 'horseshoe', base: 120, growth: 1.28, max: 20, per: 0.25, stat: 'luck', text: (v) => `+${r1(v)} luck` },
-  { id: 'prospector', name: 'PROSPECTOR', icon: 'bountyhunter', base: 100, growth: 1.25, max: 30, per: 0.06, stat: 'gold', text: (v) => `+${pc(v)} gold` },
-  { id: 'lassoreach', name: 'LASSO REACH', icon: 'lasso', base: 50, growth: 1.22, max: 15, per: 0.08, stat: 'pickup', text: (v) => `+${pc(v)} pickup radius` },
-  { id: 'saddlebag', name: 'SADDLEBAG', icon: 'bag', base: 250, growth: 1.6, max: 6, per: 5, text: (v) => `+${v} bag slots`, keepOnLegend: true },
   // the gold mine's own upgrades (bought at the mine)
   { id: 'foreman', name: 'MINE FOREMAN', icon: 'pick', base: 150, growth: 1.3, max: 25, per: 0.2, text: (v) => `+${pc(v)} mine income`, mine: true },
   { id: 'carts', name: 'ORE CARTS', icon: 'vault', base: 200, growth: 1.45, max: 12, per: 1, text: (v) => `+${v}h mine storage`, mine: true },

@@ -643,7 +643,21 @@ export const GEAR_ICONS = {
   rabbit: ['......yy........', '.....y..y.......', '......yy........', '......LL........', '.....LLLL.......', '.....LLLL.......', '....LLLLLL......', '....LLLLLL......', '....LLLLLLL.....', '...LLLLLLLLL....', '...LLLLLLLLL....', '....LiLiLiL.....', _, _, _, _],
   arrowhead: ['...aa......aa...', '.....aa..aa.....', '.......aa.......', '.....DDDDDD.....', '....DDDDDDDD....', '.....DDDDDD.....', '.....DDDDDD.....', '......DDDD......', '......DDDD......', '.......DD.......', '.......DD.......', _, _, _, _, _],
   cards: [_, '..LLLLL.........', '..LkLLLLLLL.....', '..LLLLrLLLLLLL..', '..LLLLLLLrLLLL..', '..LLLLLLLLLLkL..', '..LLLkLLLLLLLL..', '..LLLLLLrLLLLL..', '..LLLLLLLLLLLL..', '..LLLLLLLLLrLL..', '...LLLLLLLLLLL..', '.....LLLLLLLLL..', '........LLLLLL..', _, _, _],
+  gunbelt: [_, _, _, _, '........m.m.m...', 'xxxxxxyyyyxmxmxx', 'xxxxxxykkyxmxmxx', 'xxxxxxykkyxmxmxx', 'xxxxxxyyyyxxxxxx', '.........xx.....', '.........xx.....', '........xxxx....', _, _, _, _],
+  bandolier: ['..xx............', '..xxx...........', '...xmx..........', '....xmx.........', '.....xmx........', '......xmx.......', '.......xmx......', '........xmx.....', '.........xmx....', '..........xmx...', '...........xxx..', '............xx..', _, _, _, _],
+  sash: [_, _, _, _, 'rrrrrrrrrrrrrrrr', 'RRRRRRRRRRRRRRRR', 'rrrrrrrrrrrrrrrr', 'rrrrrrrrrrrrrrrr', 'RRRRRRRRRRRrrRRR', '..........rr.r..', '.........rr...r.', '.........r......', _, _, _, _],
+  lantern: [_, _, '......mmmm......', '.....m....m.....', '......kkkk......', '.....kFFFFk.....', '.....kFYYFk.....', '.....kFYYFk.....', 'xxxxxkFFFFkxxxxx', 'xxxxxkkkkkkxxxxx', 'xxxxxxyyyyxxxxxx', '......y..y......', _, _, _, _],
+  shell: [_, _, _, '.....GGGGGG.....', '....GgGGGGgG....', '...GGGgGGgGGG...', '..GgGGGggGGGgG..', '..GGGgGGGGgGGG..', '..GGgGGGGGGgGG..', '...GGGGGGGGGG...', '....kkkkkkkk....', _, _, _, _, _],
   feather: ['............CC..', '..........CCCC..', '.........CCCCC..', '........CCCCC...', '.......CCyCC....', '......CCyCC.....', '.....CCyCC......', '....CCyCC.......', '...CCyCC........', '...CyCC.........', '..m.............', '.m..............', _, _, _, _],
+};
+/** Boss gear colour overrides (icons and the cowboy). */
+export const BOSS_MATS = {
+  bart: { h: '#1a1618', j: '#b02a2a' },
+  kate: { m: '#4a4650', x: '#2a1a10', y: '#ff3b30' },
+  undertaker: { c: '#2a2630', w: '#7a7088' },
+  ironhorse: { b: '#5a5a64', B: '#2a2a32' },
+  mossback: { G: '#5a8a3a', g: '#2e5a24' },
+  jack: { x: '#3a2a3a', F: '#7aff6a', Y: '#d8ffb0' },
 };
 /** Star sprinkles drawn over the Stetson of Stars. */
 export const STAR_SPRINKLE = { 3: '.....z..........', 5: '..........z.....', 9: '...........z....' };
@@ -672,6 +686,7 @@ export function itemIcon(it, rarityCols) {
   if (it.slot === 'duster') mats.c = COAT_COLORS[it.rarity];
   if (it.slot === 'boots') { mats.b = BOOT_COLORS[it.rarity]; mats.B = shadeHex(BOOT_COLORS[it.rarity], -0.3); }
   if (it.uniq) Object.assign(mats, UNIQUE_MATS[it.uniq] || {});
+  if (it.boss) Object.assign(mats, BOSS_MATS[it.boss] || {});
   if (it.uniq === 'stetson') rows = withRows(rows, STAR_SPRINKLE);
   return { rows, mats };
 }
@@ -754,7 +769,10 @@ export function gearCowboy(gear, rarityCols) {
   if (coat) mats.c = COAT_COLORS[coat.rarity];
   if (boots) { mats.b = BOOT_COLORS[boots.rarity]; mats.B = shadeHex(BOOT_COLORS[boots.rarity], -0.3); }
   for (const it of [hat, coat, boots]) if (it && it.uniq) Object.assign(mats, UNIQUE_MATS[it.uniq] || {});
+  for (const it of [hat, coat, boots]) if (it && it.boss) Object.assign(mats, BOSS_MATS[it.boss] || {});
   if (gun && gun.uniq && UNIQUE_MATS[gun.uniq]) mats.m = UNIQUE_MATS[gun.uniq].m;
-  const key = ['g', hat ? hat.base + (hat.uniq || '') + hat.rarity : '-', coat ? coat.base + (coat.uniq || '') + coat.rarity : '-', boots ? boots.base + (boots.uniq || '') + boots.rarity : '-', gun ? gun.base + (gun.uniq || '') : '-'].join('.');
+  if (gun && gun.boss && BOSS_MATS[gun.boss]) mats.m = BOSS_MATS[gun.boss].m;
+  const id = (it) => it.base + (it.uniq || '') + (it.boss || '') + it.rarity;
+  const key = ['g', hat ? id(hat) : '-', coat ? id(coat) : '-', boots ? id(boots) : '-', gun ? gun.base + (gun.uniq || '') + (gun.boss || '') : '-'].join('.');
   return { frames, mats, key };
 }

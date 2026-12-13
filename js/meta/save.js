@@ -6,7 +6,7 @@ import { defaultGearState, sanitizeGear } from './gear.js';
 import { defaultEconomy, sanitizeEconomy } from './economy.js';
 import { defaultLive, sanitizeLive } from './liveops.js';
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -39,6 +39,7 @@ export function defaultSave(now = Date.now()) {
     tutorial: { firstRunDone: false, tips: {} }, // tips: onboarding pop-ups already seen
     run: null, // in-progress run snapshot: resume restarts the stage it was on
     areaBuilds: {}, // areaIndex -> the build carried to that area's next stop (perks, level, XP)
+    bossGear: {},   // boss id -> dropped this trip (each boss drops its item once a trip)
     gear: defaultGearState(), // equipped set + saddlebag (inventory)
     codex: { found: {} },     // Unique id -> first found (ms)
     ...defaultEconomy(now),   // upgrades, legend, gold mine, casino
@@ -76,6 +77,9 @@ const MIGRATIONS = {
   // 9: v1.2: 18 stops, gold only, the town street. A fresh start: only settings (and the
   //    version popup's memory) carry over; nuggets, crates, pass, rank and trophies are gone.
   9: (d) => ({ ...defaultSave(d.createdAt || Date.now()), settings: { ...defaultSettings(), ...(d.settings || {}) }, lastSeenVersion: d.lastSeenVersion ?? null, tutorial: { firstRunDone: false, tips: {} } }),
+  // 10 (v1.4): gear update. The Sheriff's Office stat upgrades are gone (no refund; the mine's stay,
+  //    sanitizeEconomy drops the rest), every bag holds 60, a 6th slot (belt) and boss gear arrive.
+  10: (d) => ({ ...d, bossGear: {}, gear: d.gear && typeof d.gear === 'object' ? { ...d.gear, cap: 60 } : d.gear }),
 };
 
 function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }

@@ -1,7 +1,7 @@
 // The hub (after PLAY) is the world map: Town at the bottom, 18 stops above it.
 // Tap a stop and the rider gallops there, then its card opens (RIDE OUT /
 // RIDE AGAIN). Tap the Town stop to walk Dusty Gulch's street: the gold mine,
-// gear shop, casino and sheriff's office each open their panel. REWARDS (daily
+// gear shop, blacksmith, casino and sheriff's office each open their panel. REWARDS (daily
 // rewards + daily quests) sits on the map. Also the Unique Codex screen.
 import { showTip } from './tips.js';
 import { showLoading } from './loading.js';
@@ -12,13 +12,14 @@ import { stopInfo, BOSSES2, FOES } from '../data/foes.js';
 import { FOE_ART, BOSS_ART } from '../data/foeart.js';
 import { STOP_COUNT, stopReward, LEGEND_STARS, wavesFor } from '../data/map.js';
 import { computeStats } from '../data/perks.js';
-import { SLOTS, SLOT_NAMES, UNIQUES, scrapValue } from '../data/loot.js';
+import { SLOTS, SLOT_NAMES, UNIQUES, scrapValue, BOSS_GEAR, BOSS_RARITY, BOSS_COLOR } from '../data/loot.js';
 import { RARITY } from '../data/rarity.js';
 import * as Gear from '../meta/gear.js';
-import { tile, emptyTile, detail, cowboyCanvas, iconCanvas, silhouetteCanvas, RCOL } from './gearui.js';
+import { tile, emptyTile, detail, cowboyCanvas, iconCanvas, silhouetteCanvas, RCOL, ICOL } from './gearui.js';
 import * as Eco from '../meta/economy.js';
-import { upgradesTab, mineTab, walletBar, tickHubTimers, fmtGold } from './ecoui.js';
+import { legendTab, mineTab, walletBar, tickHubTimers, fmtGold } from './ecoui.js';
 import { casinoTab, casinoLeave } from './casino.js';
+import { smithTab } from './smith.js';
 import { icon, starIcon } from './icons.js';
 import * as LO from '../meta/liveops.js';
 import { dayNum } from '../data/liveops.js';
@@ -30,7 +31,7 @@ import { ART } from '../data/art.js';
 
 let app = null;
 let mode = 'map';        // map | town
-let panel = null;        // open panel id (gear, upgrades, legend, mine, casino, rewards) or null
+let panel = null;        // open panel id (gear, smith, legend, mine, casino, rewards) or null
 let card = null;         // stop whose card is open
 let mapScene = null, townScene = null;
 let sel = null;          // {from:'bag', id} | {from:'eq', slot}
@@ -43,8 +44,8 @@ let dragging = false;    // a bag tile is being dragged toward the trash
 
 export function initHub(a) { app = a; app.legendFlow = legendFlow; }
 
-export const PANELS = { gear: 'GEAR SHOP', upgrades: "SHERIFF'S OFFICE", legend: 'LEGEND', mine: 'GOLD MINE', casino: 'CASINO', rewards: 'REWARDS' };
-const TOWN_PANELS = ['gear', 'upgrades', 'legend', 'mine', 'casino'];
+export const PANELS = { gear: 'GEAR SHOP', smith: 'BLACKSMITH', legend: "SHERIFF'S OFFICE", mine: 'GOLD MINE', casino: 'CASINO', rewards: 'REWARDS' };
+const TOWN_PANELS = ['gear', 'smith', 'legend', 'mine', 'casino'];
 
 /**
  * Open the hub. which: 'map' (default), 'town', or a panel id (opens over the map).
@@ -91,7 +92,7 @@ function enterMap() {
   renderHub();
   showTip('hub-map');
 }
-const BUILDING_OF = { gear: 'gearshop', upgrades: 'sheriff', legend: 'sheriff', mine: 'mine', casino: 'casino' };
+const BUILDING_OF = { gear: 'gearshop', smith: 'smith', legend: 'sheriff', mine: 'mine', casino: 'casino' };
 /** Walk the town; `inside` = start inside that building. */
 function enterTown(inside = null) {
   if (mapScene) mapScene.detach();
@@ -187,7 +188,7 @@ function stopCard(i) {
 
 async function legendFlow() {
   const s = app.save, pv = Eco.legendPreview(s);
-  const ok = await confirmBox({ id: 'legend-confirm', title: 'RIDE INTO LEGEND?', text: `You get ${pv.stars} Legend Stars. The map, ${pv.items} items, $${fmtGold(pv.gold)} and ${pv.upgrades} upgrade levels reset.`, ok: 'RIDE', danger: true });
+  const ok = await confirmBox({ id: 'legend-confirm', title: 'RIDE INTO LEGEND?', text: `You get ${pv.stars} Legend Stars. The map, ${pv.items} items, $${fmtGold(pv.gold)} and ${pv.upgrades} mine upgrade levels reset.`, ok: 'RIDE', danger: true });
   if (!ok) return;
   const ok2 = await confirmBox({ id: 'legend-confirm2', title: 'SURE, PARTNER?', text: 'No take-backs. Back to stop 1 with a Common Revolver.', ok: 'INTO LEGEND', danger: true });
   if (!ok2) return;
@@ -203,11 +204,11 @@ function station(id) { if (PANELS[id]) openPanel(id); }
 
 /* ---------------- panels ---------------- */
 export function openPanel(id) {
+  if (id === 'upgrades') id = 'legend'; // the old Sheriff's Office spot
   if (!PANELS[id]) return;
   // building panels live inside their building: walk in first when opened from elsewhere
   if (TOWN_PANELS.includes(id) && document.getElementById('hub') && (!townScene || townScene.place !== BUILDING_OF[id])) { closePanelQuiet(); enterTown(BUILDING_OF[id]); }
   panel = id; sel = null; scrapMode = false; scrapSel.clear();
-  panelView = id === 'legend' ? 'legend' : id === 'upgrades' ? 'upgrades' : null;
   if (townScene) { townScene.overlay = true; }
   app.inputOff();
   renderPanel();
@@ -229,13 +230,13 @@ if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
 });
 function panelBody(id) {
   if (id === 'gear') return gearTab();
-  if (id === 'upgrades' || id === 'legend') { const v = panelView; panelView = null; return upgradesTab(app, renderHub, v); }
+  if (id === 'legend') return legendTab(app, renderHub);
+  if (id === 'smith') return smithTab(app, renderHub);
   if (id === 'mine') return mineTab(app, renderHub);
   if (id === 'casino') return casinoTab(app, renderHub);
   if (id === 'rewards') return rewardsTab(app, renderHub);
   return null;
 }
-let panelView = null; // the Sheriff's two spots open the same tab on its UPGRADES / LEGEND side (first render only)
 function renderPanel() {
   if (!panel) return;
   let node = document.getElementById('hub-panel');
@@ -326,7 +327,7 @@ function gearTab() {
   const doll = el('div', { class: 'doll' }, [
     el('div', { class: 'doll-col' }, ['hat', 'duster', 'boots'].map((k) => el('div', { class: 'doll-slot' }, [slotTile(k)]))),
     el('div', { class: 'doll-fig' }, [cowboyCanvas(eq, 4)]),
-    el('div', { class: 'doll-col' }, ['gun', 'charm'].map((k) => el('div', { class: 'doll-slot' }, [slotTile(k)]))),
+    el('div', { class: 'doll-col' }, ['gun', 'charm', 'belt'].map((k) => el('div', { class: 'doll-slot' }, [slotTile(k)]))),
   ]);
   const left = el('div', { class: 'gear-left' }, [doll, el('div', { class: 'kv small-kv' }, statKV(S))]);
 
@@ -339,6 +340,7 @@ function gearTab() {
       if (dragging) return;
       if (scrapMode) {
         if (it.fav) { sfx('deny'); toast("FAVORITES CAN'T BE SCRAPPED"); return; }
+        if (it.boss) { sfx('deny'); toast("BOSS GEAR CAN'T BE SCRAPPED"); return; }
         sfx('click'); if (scrapSel.has(it.id)) scrapSel.delete(it.id); else scrapSel.add(it.id); renderHub(); return;
       }
       sfx('click'); sel = { from: 'bag', id: it.id };
@@ -346,7 +348,7 @@ function gearTab() {
       renderHub();
     } });
     if (picked) { t.classList.add('scrap-pick'); t.appendChild(el('i', { class: 'scrap-x' }, 'X')); }
-    if (!locked && !scrapMode && !it.fav) dragScrap(t, it);
+    if (!locked && !scrapMode && !it.fav && !it.boss) dragScrap(t, it);
     cells.push(t);
   }
   for (let i = bag.length; i < s.gear.cap; i++) cells.push(el('div', { class: 'item-tile blank small' }));
@@ -388,11 +390,11 @@ function gearTab() {
     })]);
   } else {
     right = el('div', { class: 'gear-right' }, [detail(cur, eq[cur.slot] || null, {
-      note: locked ? 'RUN IN PROGRESS: gear is locked.' : cur.fav ? 'FAVORITE: safe from scrapping. Un-star it to scrap.' : null,
+      note: locked ? 'RUN IN PROGRESS: gear is locked.' : cur.boss ? "BOSS GEAR: it grows with you and can't be scrapped." : cur.fav ? 'FAVORITE: safe from scrapping. Un-star it to scrap.' : cur.spent ? `Scrapping gives back half the $${fmtGold(cur.spent)} spent at the Blacksmith.` : null,
       actions: [
         favBtn(cur),
         el('button', { class: 'px-btn primary', id: 'gear-equip', disabled: locked || null, onClick: () => { if (Gear.equip(s, cur.id)) { sfx('equip'); app.persist(); sel = { from: 'eq', slot: cur.slot }; if (townScene) townScene.dress(); renderHub(); } } }, 'EQUIP'),
-        el('button', { class: 'px-btn small-btn danger', id: 'gear-scrap', disabled: locked || cur.fav || null, onClick: () => scrapOne(cur) }, `SCRAP $${scrapValue(cur)}`),
+        cur.boss ? null : el('button', { class: 'px-btn small-btn danger', id: 'gear-scrap', disabled: locked || cur.fav || null, onClick: () => scrapOne(cur) }, `SCRAP $${fmtGold(scrapValue(cur))}`),
       ],
     })]);
   }
@@ -414,7 +416,7 @@ function dragScrap(node, it) {
     const over = (ev) => { const t = trash(); if (!t) return false; const r = t.getBoundingClientRect(); return ev.clientX >= r.left - 8 && ev.clientX <= r.right + 8 && ev.clientY >= r.top - 8 && ev.clientY <= r.bottom + 8; };
     const lift = (ev) => {
       ghost = el('div', { class: 'drag-ghost' }, [iconCanvas(it, 3)]);
-      ghost.style.setProperty('--rc', RCOL(it.rarity));
+      ghost.style.setProperty('--rc', ICOL(it));
       document.body.appendChild(ghost); node.classList.add('dragging'); dragging = true;
       const t = trash(); if (t) t.classList.add('armed');
       place(ev); sfx('click');
@@ -445,11 +447,11 @@ function dragScrap(node, it) {
 }
 
 async function scrapPicked() {
-  const s = app.save, ids = [...scrapSel].filter((id) => { const it = s.gear.bag.find((x) => x.id === id); return it && !it.fav; });
+  const s = app.save, ids = [...scrapSel].filter((id) => { const it = s.gear.bag.find((x) => x.id === id); return it && !it.fav && !it.boss; });
   if (!ids.length) { sfx('deny'); return; }
   const items = ids.map((id) => s.gear.bag.find((x) => x.id === id)), gold = items.reduce((a, it) => a + scrapValue(it), 0);
-  const big = items.filter((it) => it.rarity >= 3 || it.uniq).length;
-  const ok = await confirmBox({ id: 'scrapall-confirm', title: `SCRAP ${ids.length}?`, text: `Scrap ${ids.length} item${ids.length === 1 ? '' : 's'} for $${fmtGold(gold)}?` + (big ? ` ${big} of them ${big === 1 ? 'is' : 'are'} Epic or better!` : ''), ok: 'SCRAP', danger: true });
+  const big = items.filter((it) => it.rarity >= 3 || it.uniq || it.plus).length;
+  const ok = await confirmBox({ id: 'scrapall-confirm', title: `SCRAP ${ids.length}?`, text: `Scrap ${ids.length} item${ids.length === 1 ? '' : 's'} for $${fmtGold(gold)}?` + (big ? ` ${big} of them ${big === 1 ? 'is' : 'are'} Epic, Unique or upgraded!` : ''), ok: 'SCRAP', danger: true });
   if (!ok) return;
   const r = Gear.scrapMany(s, ids);
   sfx('scrap'); toast(`+$${fmtGold(r.gold)}`); app.persist();
@@ -464,10 +466,10 @@ function favBtn(it) {
 }
 
 async function scrapOne(it) {
-  if (it.fav) { sfx('deny'); return; }
+  if (it.fav || it.boss) { sfx('deny'); return; }
   const s = app.save;
-  if (it.rarity >= 3 || it.uniq) {
-    const ok = await confirmBox({ id: 'scrap-confirm', title: 'SCRAP IT?', text: `${it.uniq ? 'A Unique! ' : ''}Scrap for $${scrapValue(it)}?`, ok: 'SCRAP', danger: true });
+  if (it.rarity >= 3 || it.uniq || it.plus) {
+    const ok = await confirmBox({ id: 'scrap-confirm', title: 'SCRAP IT?', text: `${it.uniq ? 'A Unique! ' : it.plus ? `It's +${it.plus}! ` : ''}Scrap for $${fmtGold(scrapValue(it))}?`, ok: 'SCRAP', danger: true });
     if (!ok) return;
   }
   const g = Gear.scrap(s, it.id);
@@ -489,6 +491,19 @@ export function openCodex() {
     c.style.setProperty('--rc', RCOL(U.rarity));
     return c;
   });
-  return screen('codex', `CODEX · UNIQUES ${Gear.codexCount(s)}/${UNIQUES.length}`, el('div', { class: 'codex-grid' }, cards));
+  const bossCards = BOSS_GEAR.map((B) => {
+    const found = !!s.codex.found['boss-' + B.id];
+    const it = { slot: B.slot, base: B.base, rarity: BOSS_RARITY, boss: B.id, affixes: [], ilvl: 1 };
+    const c = el('div', { class: 'codex-card boss' + (found ? ' found' : ''), id: 'codex-boss-' + B.id }, [
+      found ? iconCanvas(it, 3) : silhouetteCanvas(it, 3),
+      el('div', { class: 'cx-name', style: found ? { color: BOSS_COLOR } : {} }, found ? B.name : '???'),
+      el('div', { class: 'cx-sub' }, `BOSS ${SLOT_NAMES[B.slot]}`),
+      el('div', { class: 'cx-text' }, found ? B.text : 'Beat the boss who carries it'),
+    ]);
+    c.style.setProperty('--rc', BOSS_COLOR);
+    return c;
+  });
+  const nBoss = BOSS_GEAR.filter((B) => s.codex.found['boss-' + B.id]).length;
+  return screen('codex', `CODEX · UNIQUES ${Gear.codexCount(s)}/${UNIQUES.length} · BOSS GEAR ${nBoss}/${BOSS_GEAR.length}`, el('div', { class: 'codex-grid' }, [...bossCards, ...cards]));
 }
 

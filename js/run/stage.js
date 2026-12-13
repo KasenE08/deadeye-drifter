@@ -472,8 +472,9 @@ export class Stage {
     const tx = best.x, ty = best.y - best.hy - best.alt;
     const a = Math.atan2(ty - sy, tx - sx);
     const M = this.perkShot();
-    const crit = M.sure || this.r() < S.crit;
-    let base = S.damage * S.dmgMult * (crit ? S.critMult : 1) * M.mult, big = M.mult > 1;
+    const crit = M.sure || M.crit || this.r() < S.crit;
+    let base = S.damage * S.dmgMult * (crit ? S.critMult : 1) * M.mult, big = M.mult > 1 || !!M.cannon;
+    if (M.cannon) { sfx('explosion'); this.shakeBy(1.2); }
     if (S.fx.gavel && ++p.gavelN >= 6) { p.gavelN = 0; base *= 5; big = true; sfx('gavel'); this.shakeBy(1.6); } // Judge's Gavel
     const n = S.pellets, first = this.bullets.n;
     if (M.buck) { // Buckshot: the last round is a wide shotgun blast
@@ -907,6 +908,7 @@ export class Stage {
       return;
     }
     if (this.perkBlock()) return; // Tin Star
+    if (this.S.fx.shell && p.stillT > 0.4) dmg *= 0.6; // Mossback Shell
     const d = Math.max(1, Math.round(dmg * (1 - this.S.armor)));
     if (this.onHurt) this.onHurt(src || '?', d);
     if (!this.cheatGod) b.hp -= d;
@@ -918,7 +920,13 @@ export class Stage {
     const dx = p.x - fx, dy = p.y - fy, l = Math.hypot(dx, dy) || 1;
     if (!soft) { p.vx += dx / l * 120; p.vy += dy / l * 120; }
     this.num(p.x, p.y - 28, d, false, false, true);
-    if (b.hp <= 0) { b.hp = 0; this.die(); } else this.perkHurt();
+    if (b.hp <= 0) { b.hp = 0; this.die(); return; }
+    if (this.S.fx.shroud && !p.shroudUsed && b.hp < this.S.maxHp * 0.25) { // Undertaker's Shroud
+      p.shroudUsed = true; p.inv = 2.5;
+      this.num(p.x, p.y - 40, 0, false, false, false, 'SHROUD');
+      for (let i = 0; i < 14; i++) this.part(p.x + (this.r() - 0.5) * 16, p.y - 4 - this.r() * 20, (this.r() - 0.5) * 50, -10 - this.r() * 30, 0.8, i % 2 ? '#3a3a4a' : '#6a6a80', 2);
+    }
+    this.perkHurt();
   }
 
   die() {

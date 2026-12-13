@@ -1,5 +1,5 @@
 // The "average player" at each map stop (1-36) and the enemy / boss HP built from it.
-// Targets (average gear + permanent upgrades + perks, revolver-equivalent hits):
+// Targets (average gear + Blacksmith upgrades + boss gear + perks, revolver-equivalent hits):
 //   Normal 4 hits, Quick 2 hits, Slow 6 hits; a boss fight lasts about 2:00 (1:30-2:30).
 // Enemy HP is never a guess: it's the average player's damage per hit x the target hits.
 import { computeStats } from './perks.js';
@@ -11,19 +11,22 @@ export const HITS = { normal: 4, quick: 2, slow: 6 };
 export const BOSS_FIGHT = 120; // seconds, whole fight (phase changes and dodging included)
 
 /*
- * Anchor rows (approved): gear rarity per slot [gun, hat, duster, boots, charm] (0 Common .. 5 Mythic),
- * permanent upgrade levels (Steady Hand dmg / Quickdraw rate / Eagle Eye crit), perks reached during the bounty.
+ * Anchor rows: gear rarity per slot [gun, hat, duster, boots, charm, belt] (0 Common .. 5 Mythic),
+ * Blacksmith + levels (the gun, every other piece), perks reached during the bounty.
+ * The + levels spend about what the old Sheriff's Office upgrades cost at the same point.
  */
 const ANCHORS = [
-  { n: 1, gear: [0, 0, 0, 0, 0], up: [0, 0, 0], perks: 2 },
-  { n: 6, gear: [1, 0, 1, 0, 0], up: [2, 1, 0], perks: 4 },
-  { n: 12, gear: [1, 1, 1, 1, 1], up: [5, 3, 2], perks: 4 },
-  { n: 18, gear: [2, 1, 2, 1, 2], up: [9, 6, 4], perks: 4 },
-  { n: 24, gear: [2, 2, 2, 2, 2], up: [13, 9, 6], perks: 5 },
-  { n: 30, gear: [3, 2, 3, 2, 2], up: [17, 12, 8], perks: 5 },
-  { n: 36, gear: [3, 3, 3, 3, 2], up: [20, 15, 10], perks: 5 },
+  { n: 1, gear: [0, 0, 0, 0, 0, 0], plus: [0, 0], perks: 2 },
+  { n: 6, gear: [1, 0, 1, 0, 0, 0], plus: [2, 0], perks: 4 },
+  { n: 12, gear: [1, 1, 1, 1, 1, 1], plus: [3, 1], perks: 4 },
+  { n: 18, gear: [2, 1, 2, 1, 2, 2], plus: [4, 2], perks: 4 },
+  { n: 24, gear: [2, 2, 2, 2, 2, 2], plus: [5, 2], perks: 5 },
+  { n: 30, gear: [3, 2, 3, 2, 2, 2], plus: [6, 3], perks: 5 },
+  { n: 36, gear: [3, 3, 3, 3, 2, 2], plus: [8, 3], perks: 5 },
 ];
-const SLOTS = ['gun', 'hat', 'duster', 'boots', 'charm'];
+const SLOTS = ['gun', 'hat', 'duster', 'boots', 'charm', 'belt'];
+// boss gear: area k's boss (level 6k) drops the piece for this slot; the average player wears it once beaten
+const BOSS_SLOT = { hat: ['bart', 6], gun: ['kate', 12], duster: ['undertaker', 18], boots: ['ironhorse', 24], charm: ['mossback', 30], belt: ['jack', 36] };
 // A mix of run perks. They're effects, not stats, so they don't move the gun's damage per hit.
 const PERK_MIX = ['explosive', 'tinstar', 'knives', 'headhunter', 'burning', 'spiked', 'fan', 'snakeoil'];
 
@@ -33,7 +36,7 @@ function anchorAt(n) {
   const k = b.n === a.n ? 0 : (n - a.n) / (b.n - a.n), lerp = (x, y) => x + (y - x) * k;
   // rarity steps up at the next anchor's area (no half-rarities)
   const gear = (k >= 0.5 ? b : a).gear;
-  return { gear, up: a.up.map((v, i) => Math.round(lerp(v, b.up[i]))), perks: Math.round(lerp(a.perks, b.perks)) };
+  return { gear, plus: a.plus.map((v, i) => Math.round(lerp(v, b.plus[i]))), perks: Math.round(lerp(a.perks, b.perks)) };
 }
 
 /** The average loadout at stop n. boss: perks at the end of the bounty; else the bounty's middle. */
@@ -41,13 +44,15 @@ export function avgLoadout(n, { boss = false, gun = 'revolver', seed = 0 } = {})
   const A = anchorAt(n), ilvl = Math.max(1, n - 2), r = rng(9001 + n * 31 + seed * 7);
   const gear = {};
   SLOTS.forEach((slot, i) => {
-    const rarity = slot === 'gun' && gun === 'gatling' ? Math.max(3, A.gear[i]) : A.gear[i];
-    gear[slot] = makeItem(r, { ilvl, rarity, slot, base: slot === 'gun' ? gun : undefined, unique: false });
+    // counted as Epic, not its full Legendary: boss gear keeps you a step ahead of the curve
+    const beat = n > BOSS_SLOT[slot][1] || (slot === 'gun' && gun === 'gatling');
+    const it = makeItem(r, { ilvl, rarity: beat ? Math.max(3, A.gear[i]) : A.gear[i], slot, base: slot === 'gun' ? gun : undefined, unique: false });
+    it.plus = A.plus[slot === 'gun' ? 0 : 1];
+    gear[slot] = it;
   });
-  const meta = [{ k: 'dmg', v: 0.05 * A.up[0] }, { k: 'rate', v: 0.03 * A.up[1] }, { k: 'crit', v: 0.01 * A.up[2] }].filter((l) => l.v > 0);
   const np = boss ? A.perks : Math.round(A.perks / 2);
   const perks = PERK_MIX.slice(0, np).map((id, i) => ({ id, lv: 1 + (i % 2) }));
-  return { gear, meta, perks, ilvl, rarities: A.gear, up: A.up };
+  return { gear, meta: [], perks, ilvl, rarities: A.gear, plus: A.plus };
 }
 
 /** Expected damage per hit (crits averaged) and sustained DPS for a stat block. */

@@ -1,5 +1,5 @@
-// Economy UI (gold only): the Sheriff's office (upgrades + Ride Into Legend + the
-// Legend shop), the gold mine (collect + mine upgrades) and the "while you were away" pop-up.
+// Economy UI (gold only): the Sheriff's office (Ride Into Legend + the Legend shop),
+// the gold mine (collect + mine upgrades) and the "while you were away" pop-up.
 import { el, modal, toast } from './dom.js';
 import { sfx } from '../engine/audio.js';
 import { UPGRADES, LEGEND, LEGEND_STARS } from '../data/economy.js';
@@ -13,18 +13,13 @@ export function fmtTime(ms) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 }
 
-/* ---------------- SHERIFF'S OFFICE: upgrades (+ LEGEND) ---------------- */
-let upView = 'upgrades';
-export function upgradesTab(app, rerender, view) {
-  const s = app.save;
-  if (view) upView = view;
-  const legendOpen = s.legend.rides > 0 || s.progress.won;
-  const toggle = el('div', { class: 'up-toggle' }, [
-    el('button', { class: 'px-btn small-btn' + (upView === 'upgrades' ? ' on' : ''), id: 'up-view-upgrades', onClick: () => { sfx('click'); upView = 'upgrades'; rerender(); } }, 'UPGRADES'),
-    el('button', { class: 'px-btn small-btn' + (upView === 'legend' ? ' on' : ''), id: 'up-view-legend', onClick: () => { sfx('click'); upView = 'legend'; rerender(); } }, [starIcon(1), ` LEGEND ${s.legend.stars}`]),
-    el('span', { class: 'up-note' }, upView === 'upgrades' ? 'Permanent. Bought with gold.' : legendOpen ? 'Stars are forever.' : 'Beat Hollow Jack to unlock.'),
+/* ---------------- SHERIFF'S OFFICE: Ride Into Legend + the Legend shop ---------------- */
+export function legendTab(app, rerender) {
+  const s = app.save, legendOpen = s.legend.rides > 0 || s.progress.won;
+  return el('div', { class: 'up-tab' }, [
+    el('div', { class: 'up-toggle' }, [el('span', { class: 'up-note' }, [starIcon(1), ` LEGEND ${s.legend.stars} · ` + (legendOpen ? 'Stars are forever.' : 'Beat Hollow Jack to unlock.')])]),
+    legendView(app, rerender),
   ]);
-  return el('div', { class: 'up-tab' }, [toggle, upView === 'legend' ? legendView(app, rerender) : upgradeGrid(app, rerender, (u) => !u.mine)]);
 }
 
 function upgradeGrid(app, rerender, which = () => true) {
@@ -49,7 +44,7 @@ function legendView(app, rerender) {
   const left = el('div', { class: 'leg-ride' }, [
     el('div', { class: 'leg-stars' }, [starIcon(3), el('b', { id: 'leg-stars' }, String(s.legend.stars)), el('span', {}, 'LEGEND STARS')]),
     el('div', { class: 'leg-txt' }, s.progress.won
-      ? `Hollow Jack is down. Ride into legend for ${LEGEND_STARS} stars: the map, your gear, upgrades (not Saddlebag) and gold reset. Stars, the Legend shop and the Codex stay.`
+      ? `Hollow Jack is down. Ride into legend for ${LEGEND_STARS} stars: the map, your gear (boss gear too), the mine's upgrades and gold reset. Stars, the Legend shop and the Codex stay.`
       : `Beat Hollow Jack at the end of the Badlands to ride into legend for ${LEGEND_STARS} stars (you're on stop ${s.progress.bounty} of ${STOP_COUNT}).`),
     s.run ? el('div', { class: 'det-note' }, 'Finish or abandon your saved run first.') : null,
     el('button', { class: 'px-btn danger', id: 'btn-legend', disabled: can ? null : true, onClick: () => app.legendFlow() }, [`RIDE INTO LEGEND · ${pv.stars} `, starIcon(1)]),

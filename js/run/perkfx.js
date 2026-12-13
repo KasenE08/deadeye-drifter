@@ -26,6 +26,7 @@ export const PERK_METHODS = {
     const p = this.p;
     p.shield = false; p.shieldT = 99; p.fanN = 0; p.hhN = 0; p.stN = 0; p.wantT = 3; p.sentryT = 1.5; p.weedT = 1.2;
     p.dashId = 0; p.dashBack = false; p.trailX = 0; p.trailY = 0; p.nestFast = 0; p.flaskN = FLASK_MAX(this.S.pk); p.flaskT = 0; p.medT = 0;
+    p.hatCrit = true; p.cannonN = 0; p.lanternT = 2; p.stillT = 0; p.shroudUsed = false; // boss gear
     this.pkf = { knA: 0, knR: 24, vults: [], deps: [], turrets: [], weeds: [], devils: [], fire: [] };
     const st = this.st;
     this.pkSpr = {
@@ -60,7 +61,9 @@ export const PERK_METHODS = {
         if (e.burnTk <= 0) { e.burnTk = 0.5; this.quietHit(e, Math.max(1, Math.round(e.burnD * 0.5))); }
       }
     }
+    if (Math.hypot(p.vx, p.vy) < 8 && p.rollT <= 0) p.stillT += dt; else p.stillT = 0;
     if (!play) { this.perkMoveOnly(dt); return; }
+    this.bossGearTick(dt);
     // Spiked Vest: what touches you gets hurt and shoved
     if (pk.spiked) {
       const dmg = Math.round(at(V.spiked.dmg, pk.spiked) * G);
@@ -215,6 +218,37 @@ export const PERK_METHODS = {
     return best;
   },
   /** Damage over time (no sound, no knockback). */
+  /** Boss gear powers that tick: Iron Horse Boots (dash ram), Jack's Lantern (ghost fire). */
+  bossGearTick(dt) {
+    const p = this.p, fx = this.S.fx, E = this.enemies, G = this.gD();
+    if (fx.ironhorse && p.rollT > 0) {
+      const dmg = Math.max(1, Math.round(1.5 * G));
+      for (let i = 0; i < E.n; i++) {
+        const e = E.items[i]; if (!live(e) || e.ramHit === p.dashId) continue;
+        const r = e.rad + 10;
+        if (d2(e.x, e.y - e.hy * 0.5, p.x, p.y - 8) < r * r) {
+          e.ramHit = p.dashId; this.damageEnemy(e, dmg, false, p.rdx, p.rdy, 340);
+          if (!e.boss) e.stun = Math.max(e.stun, 0.35);
+          this.shakeBy(1.2);
+          for (let k = 0; k < 5; k++) this.part(e.x, e.y - e.hy, (this.r() - 0.5) * 80, -this.r() * 50, 0.3, '#c8ccd4', 1);
+        }
+      }
+    }
+    if (fx.lantern) {
+      p.lanternT -= dt;
+      if (p.lanternT <= 0) {
+        const e = this.nearest(160);
+        if (!e) { p.lanternT = 0.4; return; }
+        p.lanternT = 3;
+        const sx = p.x, sy = p.y - 14, ex = e.x, ey = e.y - e.hy;
+        for (let k = 0; k <= 10; k++) { const f = k / 10; this.part(sx + (ex - sx) * f, sy + (ey - sy) * f - Math.sin(f * 3.14) * 10, (this.r() - 0.5) * 12, -10 - this.r() * 10, 0.35 + f * 0.2, k % 2 ? '#6cf0a0' : '#3fd8c4', 1); }
+        for (let k = 0; k < 8; k++) this.part(ex, ey, (this.r() - 0.5) * 70, -this.r() * 50, 0.4, this.r() < 0.5 ? '#6cf0a0' : '#ffb347', 1);
+        this.damageEnemy(e, Math.max(1, Math.round(2 * G)), false, ex - sx, ey - sy, 60);
+        if (e.hp > 0) { const d = V.burning.dps[0] * G; if (!(e.burnT > 0) || e.burnD < d) e.burnD = d; e.burnT = BURN_TIME; if (!(e.burnTk > 0)) e.burnTk = 0.5; }
+        sfx('star');
+      }
+    }
+  },
   quietHit(e, dmg) { this._quiet = true; this.damageEnemy(e, dmg, false, 0, 0, 0); this._quiet = false; },
   ignite(e) { const pk = this.S.pk; if (!pk.burning) return; e.burnT = BURN_TIME; e.burnD = at(V.burning.dps, pk.burning) * this.gD(); if (!(e.burnTk > 0)) e.burnTk = 0.5; },
 
@@ -234,7 +268,7 @@ export const PERK_METHODS = {
     if (pk.dustdevil && this.pkf.devils.length < 3) { this.pkf.devils.push({ x: p.x, y: p.y, life: 5, tk: 0 }); sfx('dash'); }
   },
   /** Reload done: Fan the Hammer. */
-  perkReloaded() { const pk = this.S.pk; if (pk.fan) this.p.fanN = at(V.fan.n, pk.fan); },
+  perkReloaded() { const pk = this.S.pk; if (pk.fan) this.p.fanN = at(V.fan.n, pk.fan); this.p.hatCrit = true; },
 
   /**
    * About to fire a shot: returns this shot's modifiers. Headhunter (sure crits), Storm Rounds (every 6th),
@@ -249,6 +283,9 @@ export const PERK_METHODS = {
       if (pk.buckshot) o.buck = 8; else o.boom = 26;
     }
     if (p.fanN > 0) { p.fanN--; o.fan = true; }
+    const fx = this.S.fx;
+    if (fx.blackhat && p.hatCrit) { p.hatCrit = false; o.crit = true; }          // Bart's Black Hat
+    if (fx.cannon && ++p.cannonN >= 5) { p.cannonN = 0; o.cannon = true; if (!o.boom) o.boom = 30; } // Kate's Hand Cannon
     return o;
   },
 

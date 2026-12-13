@@ -130,10 +130,10 @@ async function main() {
     });
     ok(JSON.stringify(r.cmp) === JSON.stringify([1, 0, 1, 1, -1]), 'compareVersions', JSON.stringify(r.cmp));
     ok(JSON.stringify(r.notes) === '["0.1.2","0.1.1"]', 'notesSince returns only newer entries');
-    ok(r.mig.schema === 9 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
+    ok(r.mig.schema === 10 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
     ok(r.joyMig.joyMode === 'fixed' && r.joyMig.sfx === 0.4, 'schema 3: existing saves switch to the fixed stick, keep other settings');
     ok(r.newer === 'threw', 'migrate rejects newer schema');
-    ok(r.p4mig.gun === 'revolver' && r.p4mig.rar === 0 && r.p4mig.bag === 0 && r.p4mig.cap === 30 && r.p4mig.codex === 0 && r.p4mig.gold === 0 && r.p4mig.bounty === 1, 'old saves: Common Revolver equipped, empty 30-slot bag, Codex; schema 9 resets gold and the map', JSON.stringify(r.p4mig));
+    ok(r.p4mig.gun === 'revolver' && r.p4mig.rar === 0 && r.p4mig.bag === 0 && r.p4mig.cap === 60 && r.p4mig.codex === 0 && r.p4mig.gold === 0 && r.p4mig.bounty === 1, 'old saves: Common Revolver equipped, empty 60-slot bag, Codex; schema 9 resets gold and the map', JSON.stringify(r.p4mig));
     ok(r.badGear.gun === 'revolver' && r.badGear.hat === null && r.badGear.bag === 0 && r.badGear.ids && r.badGear.codex === 'object', 'broken gear in a save gets repaired, not crashed on', JSON.stringify(r.badGear));
     ok(r.p3mig.bounty === 1 && r.p3mig.run === null && r.p3mig.gold === 0, 'old saves: back to stop 1, stale run slot cleared, schema 9 resets gold', JSON.stringify(r.p3mig));
     ok(r.garbage === 'threw', 'migrate rejects non-object');
@@ -211,7 +211,7 @@ async function main() {
     ok(f.shots > 5, 'revolver auto-fires', String(f.shots));
     ok(await page.waitForFunction(() => window.__dd.debug().kills >= 1, null, { timeout: 10000 }).then(() => true, () => false), 'enemies get killed', String(f.kills));
     ok(f.enemies > 0 || f.kills >= 5, 'the wave comes onto the board', JSON.stringify({ n: f.enemies, k: f.kills }));
-    const reloads = await page.evaluate(async () => { let seen = false; for (let i = 0; i < 40; i++) { if (window.__dd.run.p.reloadT > 0) seen = true; await new Promise((r) => setTimeout(r, 50)); } return seen; });
+    const reloads = await page.evaluate(async () => { let seen = false; for (let i = 0; i < 120 && !seen; i++) { if (window.__dd.run.p.reloadT > 0) seen = true; await new Promise((r) => setTimeout(r, 50)); } return seen; });
     ok(reloads, 'cylinder empties and reloads');
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '12-fight.png') });
     // a cleared wave opens the perk break: pick through it so the fight is running
@@ -288,7 +288,7 @@ async function main() {
     for (let i = 0; i < 20 && (await page.evaluate(() => !!document.getElementById('perk-pick') || window.__dd.run.waveSt !== 'fight')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); } // saved level-ups, if any
     const w2 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0), st: window.__dd.run.waveSt, wave: window.__dd.run.wave, left: window.__dd.run.waveLeft, banner: window.__dd.run.banner && window.__dd.run.banner.text, t: window.__dd.run.t }));
     ok(waited > 3000 && waited < 6500 && w2.perks > perks0, 'time runs out: a perk is picked for you', `${waited}ms ${perks0}->${w2.perks}`);
-    ok(w2.st === 'fight' && w2.wave === 1 && w2.left === 6 && w2.banner === 'WAVE 2' && Math.abs(w2.t - bk.t) < 0.5, 'then WAVE 2 rolls in (6 to take down); the game was paused during the break', JSON.stringify(w2));
+    ok(w2.st === 'fight' && w2.wave === 1 && w2.left === 6 && (w2.banner === 'WAVE 2' || w2.banner === 'GOLDEN BANDIT!') && Math.abs(w2.t - bk.t) < 0.5, 'then WAVE 2 rolls in (6 to take down); the game was paused during the break', JSON.stringify(w2));
     await page.waitForTimeout(900);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '14-wave-2.png') });
     for (let w = 2; w <= 5; w++) {
@@ -485,7 +485,7 @@ async function main() {
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     ok(fname === `deadeye-save-${today}.json`, 'export file named deadeye-save-YYYY-MM-DD.json (local date)', fname);
     const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 9 && exp.exportedAt, 'export contains the save + metadata');
+    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 10 && exp.exportedAt, 'export contains the save + metadata');
     // change state, then import the exported file
     await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 5; window.__dd.Save.save(s); });
     const tmpf = path.join(os.tmpdir(), 'dd-import-' + Date.now() + '.json');
@@ -745,7 +745,7 @@ async function main() {
       { const ids = fs.gear.bag.slice(0, 2).map((x) => x.id), want = fs.gear.bag.slice(0, 2).reduce((a, x) => a + L.scrapValue(x), 0), g1 = fs.currency.gold, sm = G.scrapMany(fs, ids);
         o.scrapMany = { n: sm.n, left: fs.gear.bag.map((x) => x.uniq || x.rarity).join(','), gold: sm.gold === want && fs.currency.gold === g1 + want, gone: G.scrapBelow === undefined }; }
       // bank a run: loot in, codex, overflow auto-scraps the worst (never a Unique)
-      fs.gear.bag = []; for (let i = 0; i < 29; i++) fs.gear.bag.push(L.makeItem(rng(30 + i), { rarity: 1 + (i % 3) }));
+      fs.gear.bag = []; for (let i = 0; i < 59; i++) fs.gear.bag.push(L.makeItem(rng(30 + i), { rarity: 1 + (i % 3) }));
       const loot = [L.makeItem(rng(90), { rarity: 0 }), U('thunderbird'), L.makeItem(rng(91), { rarity: 4, unique: false })];
       const goldB = fs.currency.gold;
       const bank = G.bankRun(fs, gearWith(b2), loot);
@@ -759,9 +759,9 @@ async function main() {
         const on = G.toggleFav(f, c0.id);
         const single = G.scrap(f, c0.id) === 0 && f.gear.bag.includes(c0);
         const all = G.scrapMany(f, [c0.id, c1.id]).n === 1 && f.gear.bag.length === 1 && f.gear.bag[0] === c0;
-        for (let i = 0; i < 29; i++) f.gear.bag.push(L.makeItem(rng(300 + i), { rarity: 2, unique: false }));
+        for (let i = 0; i < 59; i++) f.gear.bag.push(L.makeItem(rng(300 + i), { rarity: 2, unique: false }));
         G.bankRun(f, null, [L.makeItem(rng(400), { rarity: 3, unique: false })]);
-        const over = f.gear.bag.includes(c0) && f.gear.bag.length === 30;
+        const over = f.gear.bag.includes(c0) && f.gear.bag.length === 60;
         const eqFav = G.toggleFav(f, 'starter') && f.gear.equipped.gun.fav === true;
         const off = G.toggleFav(f, c0.id) === false && G.scrap(f, c0.id) > 0;
         const kept = G.sanitizeGear(JSON.parse(JSON.stringify({ ...f.gear, bag: [{ ...f.gear.bag[0], fav: true }] }))).bag[0].fav === true;
@@ -807,7 +807,7 @@ async function main() {
     });
     const pct = r.dist.map((x) => (x * 100).toFixed(1));
     ok(r.dist[0] > 0.55 && r.dist[0] < 0.65 && r.dist[5] < 0.004 && r.dist[1] > r.dist[2] && r.dist[2] > r.dist[3] && r.dist[3] > r.dist[4], 'item rarity odds: 6 tiers, ~60% common, mythic very rare', pct.join('/'));
-    ok(r.slots === 'boots,charm,duster,gun,hat' && r.gunTypes, 'all 5 slots + 5 gun types drop', r.slots);
+    ok(r.slots === 'belt,boots,charm,duster,gun,hat' && r.gunTypes, 'all 6 slots (belt too) + 5 gun types drop', r.slots);
     ok(r.gatLow === 0 && r.gatlingEpic > 0, 'Gatling only at Epic+', `${r.gatLow} low, ${r.gatlingEpic} at epic`);
     ok(r.affOk, 'affix count by rarity: 0,1,1,2,3,4');
     ok(r.uniq > 0 && r.uniqLow === 0, 'Uniques only roll at Legendary/Mythic', String(r.uniq));
@@ -826,7 +826,7 @@ async function main() {
     ok(r.unequip, 'unequip hat (gun can only be swapped)');
     ok(r.scrapOne, 'scrap one item for gold');
     ok(r.scrapMany.n === 2 && r.scrapMany.left === '2,peacemaker' && r.scrapMany.gold && r.scrapMany.gone, 'scrap a hand-picked set (scrap-below-rarity is gone)', JSON.stringify(r.scrapMany));
-    ok(r.bank.added === 3 && r.bank.len === 30 && r.bank.over === 2 && r.bank.gold && r.bank.kept, 'bank a run: full bag auto-scraps the worst, never a Unique', JSON.stringify(r.bank));
+    ok(r.bank.added === 3 && r.bank.len === 60 && r.bank.over === 2 && r.bank.gold && r.bank.kept, 'bank a run: full bag auto-scraps the worst, never a Unique', JSON.stringify(r.bank));
     ok(r.bank.nu === 'thunderbird' && r.bank.codex >= 1 && r.bank2 && r.bank.gun === 'rifle', 'new Unique goes in the Codex once; end-of-run gear stays on', JSON.stringify(r.bank));
     ok(r.bank.newN >= 1 && r.seen, 'new-item dots clear when seen');
     ok(Object.values(r.fav).every(Boolean), 'favorites: never scrapped (one, scrap-all, full bag); un-star to scrap; saved', JSON.stringify(r.fav));
@@ -877,7 +877,7 @@ async function main() {
     await page.evaluate(() => window.__dd.openPanel('gear')); await page.waitForTimeout(200);
     ok(await page.evaluate(() => window.__dd.hub.mode === 'town' && window.__dd.hub.town.place === 'gearshop' && document.getElementById('panel-title').textContent === 'GEAR SHOP'), 'gear opens inside the Gear Shop');
     const g1 = await page.evaluate((dt) => ({ count: document.getElementById('bag-count').textContent, eqGun: !!document.querySelector('#eq-gun .item-icon'), dot: dt, fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }), dotTown);
-    ok(g1.count === 'SADDLEBAG 6/30' && g1.eqGun && g1.dot, 'Gear Shop: paper doll + saddlebag (new-item dot on the town stop)', JSON.stringify(g1));
+    ok(g1.count === 'SADDLEBAG 6/60' && g1.eqGun && g1.dot, 'Gear Shop: paper doll + saddlebag (new-item dot on the town stop)', JSON.stringify(g1));
     ok(g1.fit, 'Gear panel fits the phone screen without scrolling');
     await page.click('#bag-' + ids.hat); await page.waitForTimeout(150);
     const d1 = await page.evaluate(() => ({ name: document.querySelector('.det-name').textContent, up: document.querySelectorAll('.cmp-row.up').length, down: document.querySelectorAll('.cmp-row.down').length }));
@@ -924,7 +924,7 @@ async function main() {
     // codex (title screen / debug)
     await page.click('#panel-close'); await page.evaluate(() => window.__dd.openCodex()); await page.waitForTimeout(200);
     const cx = await page.evaluate(() => ({ found: [...document.querySelectorAll('.codex-card.found')].map((c) => c.id).join(','), n: document.querySelectorAll('.codex-card').length, hidden: document.querySelector('#codex-ghost .cx-name').textContent }));
-    ok(cx.n === 10 && cx.found === 'codex-deadmans' && cx.hidden === '???', 'Codex: found Uniques shown, the rest are silhouettes', JSON.stringify(cx));
+    ok(cx.n === 16 && cx.found === 'codex-deadmans' && cx.hidden === '???', 'Codex: 10 Uniques + 6 boss pieces; found ones shown, the rest are silhouettes', JSON.stringify(cx));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '43-codex.png') });
     await page.click('#codex-back'); await page.waitForTimeout(150);
     await page.evaluate(() => window.__dd.showStop(1)); await page.waitForTimeout(200);
@@ -952,8 +952,8 @@ async function main() {
     const rs = await page.evaluate(() => ({ slots: document.querySelectorAll('#res-loot .loot-slot').length, hidden: document.querySelectorAll('#res-loot .loot-slot.hidden').length }));
     await page.waitForTimeout(2500);
     const rs2 = await page.evaluate(() => ({ shown: document.querySelectorAll('#res-loot .loot-slot.shown').length, bag: window.__dd.save.gear.bag.length }));
-    ok(rs.slots === 2 && rs2.shown === 2, 'results: loot revealed one by one', JSON.stringify([rs, rs2]));
-    ok(rs2.bag === bag0 + 2, 'death keeps the loot', JSON.stringify({ bag0, ...rs2 }));
+    ok(rs.slots >= 2 && rs.hidden > 0 && rs2.shown === rs.slots, 'results: loot revealed one by one', JSON.stringify([rs, rs2]));
+    ok(rs2.bag === bag0 + rs.slots, 'death keeps the loot', JSON.stringify({ bag0, ...rs2 }));
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '46-results-loot.png') });
     // snapshot v1 (Phase 3 save closed mid-run) still resumes
     await page.click('#res-menu'); await page.waitForTimeout(300);
@@ -987,19 +987,40 @@ async function main() {
       const o = {};
       const T = Date.UTC(2026, 11, 10, 23, 30); // 30 min before midnight UTC
       const fresh = (extra = {}) => { const s = S.migrate({ schema: 9, ...extra }); s.mine.last = T; if (extra.progress) s.progress = { ...s.progress, ...extra.progress }; return s; };
-      // ---- upgrades ----
-      const g = D.UPGRADE_BY_ID.grit;
+      // ---- upgrades: only the mine's are left ----
+      const g = D.UPGRADE_BY_ID.foreman;
       o.expo = [0, 1, 5, 10].every((l) => Math.abs(D.upgradeCost(g, l + 1) / D.upgradeCost(g, l) - g.growth) < 0.02) && D.upgradeCost(g, 0) === g.base;
       o.nUp = D.UPGRADES.length; o.mineUps = D.UPGRADES.filter((u) => u.mine).map((u) => u.id).join(',');
       const s1 = fresh({ currency: { gold: 1000 } });
-      const b1 = E.buyUpgrade(s1, 'grit'), b2 = E.buyUpgrade(s1, 'grit');
-      o.buy = b1.ok && b2.ok && s1.currency.gold === 1000 - D.upgradeCost(g, 0) - D.upgradeCost(g, 1) && s1.upgrades.grit === 2;
-      s1.currency.gold = 5; o.poor = E.buyUpgrade(s1, 'grit').why === 'gold' && s1.upgrades.grit === 2;
-      s1.upgrades.fasthorse = D.UPGRADE_BY_ID.fasthorse.max; s1.currency.gold = 1e9; o.maxed = E.buyUpgrade(s1, 'fasthorse').why === 'maxed';
-      s1.upgrades.steady = 4;
-      const st = P.computeStats([], s1.gear.equipped, E.metaStats(s1)), st0 = P.computeStats([], s1.gear.equipped);
-      o.metaHp = st.maxHp - st0.maxHp; o.metaDmg = Math.round((st.dmgMult - st0.dmgMult) * 100) / 100;
-      E.buyUpgrade(s1, 'saddlebag'); o.cap = s1.gear.cap;
+      const b1 = E.buyUpgrade(s1, 'foreman'), b2 = E.buyUpgrade(s1, 'foreman');
+      o.buy = b1.ok && b2.ok && s1.currency.gold === 1000 - D.upgradeCost(g, 0) - D.upgradeCost(g, 1) && s1.upgrades.foreman === 2;
+      s1.currency.gold = 5; o.poor = E.buyUpgrade(s1, 'foreman').why === 'gold' && s1.upgrades.foreman === 2;
+      s1.upgrades.carts = D.UPGRADE_BY_ID.carts.max; s1.currency.gold = 1e9; o.maxed = E.buyUpgrade(s1, 'carts').why === 'maxed';
+      o.noGrit = ['grit', 'steady', 'quickdraw', 'speedloader', 'eagle', 'fasthorse', 'horseshoe', 'prospector', 'lasso', 'saddlebag'].filter((id) => D.UPGRADE_BY_ID[id]).join(',') + '|' + E.buyUpgrade(s1, 'grit').ok;
+      { const st = P.computeStats([], s1.gear.equipped, E.metaStats(s1)), st0 = P.computeStats([], s1.gear.equipped); o.metaNone = st.maxHp === st0.maxHp && st.dmgMult === st0.dmgMult; }
+      o.cap = s1.gear.cap + '/' + E.bagCap(s1) + '/' + L.INVENTORY_CAP;
+      // ---- Blacksmith ----
+      { const G = await import('/js/meta/gear.js'); const t = fresh({ currency: { gold: 100000 } });
+        const gun = t.gear.equipped.gun, before = L.statLines(gun);
+        const costs = []; for (let i = 0; i < 3; i++) costs.push(G.smithUpgrade(t, gun.id).cost);
+        const after = L.statLines(gun);
+        o.smith = { costs: costs.join(','), plus: gun.plus, spent: gun.spent, gold: t.currency.gold, name: L.itemName(gun),
+          up: before.every((l, i) => l.k === 'pierce' || Math.abs(after[i].v / l.v - 1.3) < 0.06) };
+        o.smithL36 = L.upgradeCost({ plus: 0, ilvl: 36 }) + ',' + L.upgradeCost({ plus: 9, ilvl: 1 }) + ',' + L.upgradeCost({ plus: 10, ilvl: 1 });
+        gun.plus = 9; o.smith10 = G.smithUpgrade(t, gun.id).plus === 10 && G.smithUpgrade(t, gun.id).why === 'maxed';
+        t.currency.gold = 0; const hat = L.makeItem(rng(5), { slot: 'hat', rarity: 1, ilvl: 5 }); t.gear.bag.push(hat); o.smithPoor = G.smithUpgrade(t, hat.id).why === 'gold';
+        // scrapping hands back half the upgrade gold
+        const base = L.scrapValue(hat); hat.plus = 2; hat.spent = 151; o.scrapRefund = L.scrapValue(hat) - base;
+        // boss gear: once per boss per trip, can't be scrapped, grows with you
+        const b1 = G.bossDrop(t, 'bart', 6), b2 = G.bossDrop(t, 'bart', 6), k1 = G.bossDrop(t, 'kate', 12);
+        t.gear.bag.push(b1, k1);
+        const bLines = L.statLines(b1).map((l) => l.k).join(',');
+        o.boss = { b1: b1 && b1.slot + b1.rarity + b1.boss, again: b2, kate: k1 && k1.slot, name: L.itemName(b1), rar: L.rarityName(b1), power: !!L.powerText(b1), scrapV: L.scrapValue(b1), scrap: G.scrap(t, b1.id), codex: !!t.codex.found['boss-bart'], lines: bLines };
+        const v6 = L.statLines(b1).find((l) => l.k === 'crit').v; G.growBossGear(t, 30); o.boss.grows = b1.ilvl === 30 && L.statLines(b1).find((l) => l.k === 'crit').v > v6;
+        const st = P.computeStats([], { ...t.gear.equipped, hat: b1 }); o.boss.fx = !!st.fx.blackhat;
+        o.boss.all = L.BOSS_GEAR.map((x) => x.id + ':' + x.slot).join(',');
+        o.bossIlvl = [G.bossIlvl({ progress: { bounty: 1 } }, (n) => n * 2), G.bossIlvl({ progress: { bounty: 7 } }, (n) => n * 2), G.bossIlvl({ progress: { bounty: 18, won: true } }, (n) => n * 2)].join(',');
+      }
       o.gone = !D.UPGRADE_BY_ID.bartender && !D.UPGRADE_BY_ID.vault && !D.CRATES && !D.rankXpNeeded && !D.reviveCost && !E.openCrates && !E.addRankXp && !E.saloonRate;
       // ---- gold mine ----
       const s3 = fresh({ progress: { bounty: 1 } });
@@ -1020,14 +1041,15 @@ async function main() {
       o.fullIn = [E.mineFullIn(fresh(), T) > 3.9, E.mineFullIn(fresh(), T + 5 * 3600000) === 0];
       // ---- legend ----
       const s5 = fresh({ currency: { gold: 9999 }, progress: { bounty: 18 } });
-      s5.upgrades = { grit: 5, steady: 3, saddlebag: 2, foreman: 4 }; s5.gear.cap = E.bagCap(s5);
+      s5.upgrades = { foreman: 4, carts: 2 }; s5.gear.cap = E.bagCap(s5); s5.bossGear = { bart: 1, kate: 2 };
+      s5.gear.equipped.belt = L.makeBossItem('jack', 30);
       s5.gear.bag.push(L.makeItem(rng(3), { rarity: 4, ilvl: 30 })); s5.gear.equipped.hat = L.makeItem(rng(4), { slot: 'hat', rarity: 3, ilvl: 30 });
       s5.mine.pending = 300;
       o.legLocked = !E.canRideIntoLegend(s5) && !E.rideIntoLegend(s5, T).ok;
       s5.progress.won = true; s5.run = { v: 4 }; o.legRunBlocks = !E.canRideIntoLegend(s5); s5.run = null;
       o.stars = D.LEGEND_STARS;
       const rid = E.rideIntoLegend(s5, T);
-      o.legend = { ok: rid.ok, stars: s5.legend.stars, gold: s5.currency.gold, B: s5.progress.bounty, won: s5.progress.won, up: JSON.stringify(s5.upgrades), cap: s5.gear.cap, mine: s5.mine.pending, gun: s5.gear.equipped.gun && s5.gear.equipped.gun.base + s5.gear.equipped.gun.rarity, hat: s5.gear.equipped.hat, bag: s5.gear.bag.length };
+      o.legend = { ok: rid.ok, stars: s5.legend.stars, gold: s5.currency.gold, B: s5.progress.bounty, won: s5.progress.won, up: JSON.stringify(s5.upgrades), cap: s5.gear.cap, bossGear: JSON.stringify(s5.bossGear), belt: s5.gear.equipped.belt, mine: s5.mine.pending, gun: s5.gear.equipped.gun && s5.gear.equipped.gun.base + s5.gear.equipped.gun.rarity, hat: s5.gear.equipped.hat, bag: s5.gear.bag.length };
       const lb = E.buyLegend(s5, 'legdmg'), lb2 = E.buyLegend(s5, 'legdmg');
       o.legBuy = lb.ok && lb.cost === 1 && lb2.ok && lb2.cost === 2 && s5.legend.stars === 7; s5.legend.stars = 0; o.legBuy = o.legBuy && E.buyLegend(s5, 'leggold').why === 'stars';
       o.legDmg = Math.round((P.computeStats([], s5.gear.equipped, E.metaStats(s5)).dmgMult - 1) * 100) / 100;
@@ -1053,22 +1075,30 @@ async function main() {
       { let h = null; for (let i = 0; i < 4000; i++) { const t = fresh({ currency: { gold: 1000 }, progress: { bounty: 5 } }); const x = E.bjDeal(t, 100); if (E.isBlackjack(x.player) && !E.isBlackjack(x.dealer)) { h = { res: x.result, paid: x.paid, done: x.done, gold: t.currency.gold }; break; } } o.natural = h; }
       { const t = fresh({ currency: { gold: 1e9 }, progress: { bounty: 18 } }); let net = 0; const N = 20000; for (let i = 0; i < N; i++) { const g0 = t.currency.gold; const x = E.bjDeal(t, 100); while (!x.done && E.handValue(x.player) < 17) E.bjHit(t, x); if (!x.done) E.bjStand(t, x); net += t.currency.gold - g0; } o.ev = net / N / 100; o.stats = t.casino.hands === N && t.casino.won > 0 && t.casino.lost > 0; }
       // ---- save ----
-      const bad = S.migrate({ schema: 9, mine: { last: Date.now() + 9e9, pending: -5 }, casino: { hands: -3, won: 'x' }, saloon: { last: 1 }, upgrades: { grit: 999, bogus: 3 }, legend: { stars: -2, levels: { legdmg: 2.7, nope: 1 } }, currency: { gold: NaN, nuggets: -4 }, crates: null });
-      o.badSave = { mOk: bad.mine.last <= Date.now() && bad.mine.pending === 0, cas: bad.casino.hands === 0 && bad.casino.won === 0, grit: bad.upgrades.grit, bogus: 'bogus' in bad.upgrades, stars: bad.legend.stars, ld: bad.legend.levels.legdmg, gold: bad.currency.gold, cur: Object.keys(bad.currency).join(','), gone: ['crates', 'saloon', 'horses', 'profile', 'pass', 'shop', 'event', 'ach'].filter((k) => k in bad).join(',') };
+      const bad = S.migrate({ schema: 9, mine: { last: Date.now() + 9e9, pending: -5 }, casino: { hands: -3, won: 'x' }, saloon: { last: 1 }, upgrades: { grit: 9, foreman: 999, bogus: 3 }, legend: { stars: -2, levels: { legdmg: 2.7, nope: 1 } }, currency: { gold: NaN, nuggets: -4 }, crates: null });
+      o.badSave = { mOk: bad.mine.last <= Date.now() && bad.mine.pending === 0, cas: bad.casino.hands === 0 && bad.casino.won === 0, grit: 'grit' in bad.upgrades, fore: bad.upgrades.foreman, bogus: 'bogus' in bad.upgrades, stars: bad.legend.stars, ld: bad.legend.levels.legdmg, gold: bad.currency.gold, cur: Object.keys(bad.currency).join(','), gone: ['crates', 'saloon', 'horses', 'profile', 'pass', 'shop', 'event', 'ach'].filter((k) => k in bad).join(',') };
       return o;
     });
-    ok(r.nUp === 12 && r.expo && r.mineUps === 'foreman,carts', '12 upgrades with exponential costs; Foreman + Ore Carts are the mine\'s', r.mineUps);
+    ok(r.nUp === 2 && r.expo && r.mineUps === 'foreman,carts', 'only the mine\'s 2 upgrades are left (exponential costs)', r.mineUps);
     ok(r.buy && r.poor && r.maxed, 'buy upgrades with gold; refused when broke or maxed');
-    ok(r.metaHp === 12 && r.metaDmg === 0.2, 'upgrades feed run stats (Grit 2 = +12 HP, Steady Hand 4 = +20% dmg)', `${r.metaHp} ${r.metaDmg}`);
-    ok(r.cap === 35 && r.gone, 'Saddlebag +5 slots; Saloon till, crates, rank and revives are gone', `${r.cap} ${r.gone}`);
+    ok(r.noGrit === '|false' && r.metaNone, "the Sheriff's Office stat upgrades are gone (Grit, Steady Hand … Saddlebag)", r.noGrit);
+    ok(r.cap === '60/60/60' && r.gone, 'the saddlebag holds 60 for everyone; Saloon till, crates, rank and revives are gone', `${r.cap} ${r.gone}`);
+    ok(r.smith.costs === '30,120,270' && r.smith.plus === 3 && r.smith.spent === 420 && r.smith.gold === 100000 - 420 && / \+3$/.test(r.smith.name) && r.smith.up, 'Blacksmith: 30·n² gold a step, +10% to every stat a +, shown as +N', JSON.stringify(r.smith));
+    ok(r.smithL36 === '120,3000,0' && r.smith10, 'Blacksmith: ~4x the price at end game; stops at +10', r.smithL36);
+    ok(r.smithPoor, 'Blacksmith: refused without the gold');
+    ok(r.scrapRefund === 75, 'scrapping hands back half the upgrade gold', String(r.scrapRefund));
+    ok(r.boss.b1 === 'hat4bart' && r.boss.again === null && r.boss.kate === 'gun' && r.boss.name === "BART'S BLACK HAT" && r.boss.rar === 'BOSS' && r.boss.power && r.boss.codex, 'boss gear: one piece per boss, once a trip, BOSS rarity with a power, in the Codex', JSON.stringify(r.boss));
+    ok(r.boss.scrapV === 0 && r.boss.scrap === 0 && r.boss.grows && r.boss.fx, "boss gear can't be scrapped, grows with the furthest stop, turns its power on", JSON.stringify(r.boss));
+    ok(r.boss.all === 'bart:hat,kate:gun,undertaker:duster,ironhorse:boots,mossback:charm,jack:belt', 'boss gear: every boss a different slot', r.boss.all);
+    ok(r.bossIlvl === '1,12,36', 'boss gear level = the furthest stop cleared', r.bossIlvl);
     ok(r.rate[0] === 60 && Math.abs(r.rate[1] - 60 * (1 + 0.35 * 5)) < 1e-9, 'gold mine: $60/hr, more the further you get', r.rate.join(' -> '));
     ok(r.hour === Math.round(r.rate[1]) && r.capped && r.backClock, 'mine fills in real time, holds 4h, survives clock changes', String(r.hour));
     ok(r.collect, 'COLLECT banks the mine');
     ok(r.noRetro && r.carts && r.motherlode, 'Foreman +20%/level from now on (not retroactively); Ore Carts +1h; Mother Lode +25%/level');
     ok(r.fullIn[0] && r.fullIn[1], 'mine: hours-until-full countdown');
     ok(r.legLocked && r.legRunBlocks, 'Ride Into Legend locked until Hollow Jack is beaten, and while a run is saved');
-    ok(r.legend.ok && r.stars === 10 && r.legend.stars === 10 && r.legend.gold === 0 && r.legend.B === 1 && !r.legend.won && r.legend.up === '{"saddlebag":2}' && r.legend.cap === 40 && r.legend.mine === 0, 'Legend: +10 stars; map, gold, upgrades, mine reset (keeps Saddlebag)', JSON.stringify(r.legend));
-    ok(r.legend.gun === 'revolver0' && r.legend.hat === null && r.legend.bag === 0, 'Legend: gear resets to a Common Revolver', JSON.stringify(r.legend));
+    ok(r.legend.ok && r.stars === 10 && r.legend.stars === 10 && r.legend.gold === 0 && r.legend.B === 1 && !r.legend.won && r.legend.up === '{}' && r.legend.cap === 60 && r.legend.mine === 0 && r.legend.bossGear === '{}', 'Legend: +10 stars; map, gold, mine upgrades, mine and boss drops reset', JSON.stringify(r.legend));
+    ok(r.legend.gun === 'revolver0' && r.legend.hat === null && r.legend.belt === null && r.legend.bag === 0, 'Legend: gear (boss gear and + levels too) resets to a Common Revolver', JSON.stringify(r.legend));
     ok(r.legBuy && r.legDmg === 0.2, 'Legend shop: costs 1, 2, 3… stars; Legendary Aim +10% dmg per level', String(r.legDmg));
     ok(r.headStart.n === 2 && r.headStart.hs === 2, 'Head Start: free perk picks at the start of an area', JSON.stringify(r.headStart));
     ok(r.limits === '10-100,10-700,10-2650', 'blackjack table limit grows with the furthest stop', r.limits);
@@ -1083,7 +1113,7 @@ async function main() {
     ok(r.hit21.done && r.hit21.res === 'win', 'hitting to 21 stands for you', JSON.stringify(r.hit21));
     ok(r.natural && r.natural.res === 'blackjack' && r.natural.paid === 250 && r.natural.done && r.natural.gold === 1150, 'a natural blackjack pays 2.5x at once', JSON.stringify(r.natural));
     ok(r.ev < 0 && r.ev > -0.15 && r.stats, 'the house keeps a small edge; hands are counted', r.ev.toFixed(3));
-    ok(r.badSave.mOk && r.badSave.cas && r.badSave.grit === 40 && !r.badSave.bogus && r.badSave.stars === 0 && r.badSave.ld === 2 && r.badSave.gold === 0 && r.badSave.cur === 'gold' && r.badSave.gone === '', 'broken economy data gets repaired; only gold remains as currency', JSON.stringify(r.badSave));
+    ok(r.badSave.mOk && r.badSave.cas && !r.badSave.grit && r.badSave.fore === 25 && !r.badSave.bogus && r.badSave.stars === 0 && r.badSave.ld === 2 && r.badSave.gold === 0 && r.badSave.cur === 'gold' && r.badSave.gone === '', 'broken economy data gets repaired; only gold remains as currency', JSON.stringify(r.badSave));
     ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
   }
@@ -1108,29 +1138,48 @@ async function main() {
     await page.waitForFunction(() => window.__dd.hub.mode === 'town', null, { timeout: 15000 });
     await page.waitForTimeout(300);
     const tw = await page.evaluate(() => ({ at: window.__dd.save.progress.at, place: window.__dd.hub.town.place, map: !!document.getElementById('town-map'), street: !!document.getElementById('town-street'), st: window.__dd.hub.town.stations().map((x) => x.id).join() }));
-    ok(tw.at === 0 && tw.place === 'street' && tw.map && !tw.street && tw.st === 'mine,gearshop,casino,sheriff,trail', 'Dusty Gulch: a street with the gold mine, gear shop, casino, sheriff + trail sign', JSON.stringify(tw));
+    ok(tw.at === 0 && tw.place === 'street' && tw.map && !tw.street && tw.st === 'mine,gearshop,smith,casino,sheriff,trail', 'Dusty Gulch: a street with the gold mine, gear shop, blacksmith, casino, sheriff + trail sign', JSON.stringify(tw));
     await page.waitForTimeout(2300);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '50b-town-street.png') });
-    // sheriff's office: upgrades + legend
+    // sheriff's office: the Legend shop only (the gold stat upgrades are gone)
     await enter('sheriff');
     ok(await page.evaluate(() => !!document.getElementById('town-street')), 'inside a building: STREET button');
     if (shotsDir) { await page.waitForTimeout(2300); await snap(page, { path: path.join(shotsDir, '51a-sheriff.png') }); }
-    await station('upgrades', 'upgrades');
-    await page.click('#up-grit'); await page.click('#up-grit'); await page.waitForTimeout(100);
-    const up = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, lvl: window.__dd.save.upgrades.grit, gold: window.__dd.save.currency.gold, cards: document.querySelectorAll('.up-card').length, mine: !!document.getElementById('up-foreman'), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
-    ok(up.title === "SHERIFF'S OFFICE" && up.lvl === 2 && up.gold === 3000 - 60 - 73 && up.cards === 10 && !up.mine, "Sheriff's office: buy Grit twice ($60, $73); mine upgrades live at the mine", JSON.stringify(up));
-    ok(up.fit, 'Upgrades panel fits without scrolling');
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '51-upgrades.png') });
+    ok(await page.evaluate(() => window.__dd.hub.town.stations().map((x) => x.id).filter((x) => x !== 'exit').join()) === 'legend', "the sheriff's office has one counter: LEGEND");
     await station('legend', 'legend');
-    ok(await page.evaluate(() => !!document.getElementById('leg-stars') && /Beat Hollow Jack/.test(document.getElementById('hub-content').textContent)), 'the Legend plaque: Legend shop (locked until Hollow Jack)');
+    const lgp = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, stars: !!document.getElementById('leg-stars'), locked: /Beat Hollow Jack/.test(document.getElementById('hub-content').textContent), cards: [...document.querySelectorAll('.up-card')].map((c) => c.id).join(), grit: !!document.getElementById('up-grit'), fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
+    ok(lgp.title === "SHERIFF'S OFFICE" && lgp.stars && lgp.locked && !lgp.grit && !lgp.cards.includes('up-foreman'), "Sheriff's office: the Legend shop (locked until Hollow Jack), no gold upgrades", JSON.stringify(lgp));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '51-sheriff-legend.png') });
+    await page.click('#panel-close');
+    await page.evaluate(() => window.__dd.openPanel('upgrades')); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => window.__dd.hub.panel === 'legend'), "old 'upgrades' links open the Sheriff's Office");
     await page.click('#panel-close');
     await page.click('#town-street'); await place('street');
     ok(true, 'STREET walks back out');
+    // blacksmith: +1..+10 on any piece for gold
+    await enter('smith');
+    ok(await page.evaluate(() => window.__dd.hub.town.stations().map((x) => x.id).filter((x) => x !== 'exit').join()) === 'smith', 'the Blacksmith: walk up to the anvil');
+    if (shotsDir) { await page.waitForTimeout(2300); await snap(page, { path: path.join(shotsDir, '51c-smith.png') }); }
+    await station('smith', 'smith');
+    const sm0 = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, name: document.getElementById('smith-name').textContent, btn: document.getElementById('smith-up').textContent, pips: document.querySelectorAll('#smith-pips .on').length, belt: !!document.getElementById('smith-eq-belt') }));
+    ok(sm0.title === 'BLACKSMITH' && sm0.pips === 0 && /\+1/.test(sm0.btn) && /\$30/.test(sm0.btn) && sm0.belt, 'Blacksmith: the gun on the anvil, UPGRADE TO +1 · $30', JSON.stringify(sm0));
+    for (let i = 0; i < 3; i++) { await page.click('#smith-up'); await page.waitForTimeout(120); }
+    const sm1 = await page.evaluate(() => ({ gold: window.__dd.save.currency.gold, plus: window.__dd.save.gear.equipped.gun.plus, spent: window.__dd.save.gear.equipped.gun.spent, name: document.getElementById('smith-name').textContent, pips: document.querySelectorAll('#smith-pips .on').length, btn: document.getElementById('smith-up').textContent, fit: document.querySelector('.hub-content').scrollHeight <= document.querySelector('.hub-content').clientHeight + 2 }));
+    ok(sm1.gold === 3000 - 30 - 120 - 270 && sm1.plus === 3 && sm1.spent === 420 && / \+3$/.test(sm1.name) && sm1.pips === 3 && /\+4/.test(sm1.btn) && /\$480/.test(sm1.btn), 'Blacksmith: three upgrades ($30, $120, $270): +3, 3 pips lit', JSON.stringify(sm1));
+    ok(sm1.fit, 'Blacksmith panel fits without scrolling');
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '51d-smith-panel.png') });
+    await page.evaluate(() => { window.__dd.save.currency.gold = 10; }); await page.click('#panel-close'); await station('smith', 'smith');
+    const dim = await page.evaluate(() => !document.getElementById('smith-up').classList.contains('primary')); await page.click('#smith-up'); await page.waitForTimeout(100);
+    ok(dim && await page.evaluate(() => window.__dd.save.gear.equipped.gun.plus === 3 && window.__dd.save.currency.gold === 10), "Blacksmith: can't afford it: button dimmed, nothing happens");
+    await page.evaluate(() => { window.__dd.save.currency.gold = 2580; });
+    await page.click('#panel-close');
+    await page.click('#town-street'); await place('street');
     // gear shop
     await enter('gearshop');
     if (shotsDir) { await page.waitForTimeout(2300); await snap(page, { path: path.join(shotsDir, '51b-gearshop.png') }); }
     await station('gear', 'gear');
-    ok(await page.evaluate(() => document.getElementById('stat-hp').textContent === '112' && document.getElementById('panel-title').textContent === 'GEAR SHOP'), 'Gear shop: upgrades show in the stats (Max HP 112)');
+    const gs = await page.evaluate(() => ({ title: document.getElementById('panel-title').textContent, belt: !!document.getElementById('eq-belt'), plus: document.querySelector('#eq-gun .it-plus') && document.querySelector('#eq-gun .it-plus').textContent }));
+    ok(gs.title === 'GEAR SHOP' && gs.belt && gs.plus === '+3', 'Gear shop: 6 slots (belt), the gun shows its +3', JSON.stringify(gs));
     // gold mine
     await page.evaluate(() => { const s = window.__dd.save; s.mine.last = Date.now() - 2 * 3600e3; s.mine.pending = 0; });
     await enter('mine');
@@ -1181,8 +1230,8 @@ async function main() {
     const rp = await page.evaluate(() => ({ btn: document.getElementById('btn-ride').textContent, rw: document.getElementById('wm-reward').textContent }));
     ok(rp.btn === 'RIDE AGAIN' && /REPLAY FOR LOOT/.test(rp.rw), 'a beaten stop: RIDE AGAIN, replay for loot', JSON.stringify(rp));
     await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.bounty, null, { timeout: 5000 });
-    const rd = await page.evaluate(() => ({ B: window.__dd.bounty.B, replay: window.__dd.bounty.replay, meta: window.__dd.bounty.build.meta, hp: window.__dd.bounty.build.hp }));
-    ok(rd.B === 2 && rd.replay && rd.meta.some((l) => l.k === 'hp' && l.v === 12) && rd.hp === 112, 'replay stop 2 with your upgrades', JSON.stringify(rd));
+    const rd = await page.evaluate(() => ({ B: window.__dd.bounty.B, replay: window.__dd.bounty.replay, plus: window.__dd.bounty.build.gear.gun.plus, meta: window.__dd.bounty.build.meta.length }));
+    ok(rd.B === 2 && rd.replay && rd.plus === 3 && rd.meta === 0, 'replay stop 2 with your +3 gun', JSON.stringify(rd));
     await page.evaluate(() => window.__dd.bounty.quit()); await page.waitForSelector('#results'); await page.click('#res-menu'); await page.waitForTimeout(200);
     // away popup on launch: close the app, come back 3 hours later
     await page.close();
@@ -1306,7 +1355,7 @@ async function main() {
       o.rec = ['bestBounty', 'mostKills', 'longestStreak'].every((k) => k in rc.records) && rc.records.longestStreak === 1;
       return o;
     });
-    ok(r.mig.schema === 9 && r.mig.has && r.mig.gone === '' && r.mig.badge === false, 'save: login / streak / quests kept; event, pass, shop, trophies gone', JSON.stringify(r.mig));
+    ok(r.mig.schema === 10 && r.mig.has && r.mig.gone === '' && r.mig.badge === false, 'save: login / streak / quests kept; event, pass, shop, trophies gone', JSON.stringify(r.mig));
     ok(r.bad.idx >= 0 && r.bad.idx <= 6 && r.bad.lastOk && r.bad.n === 0 && r.bad.fr === 2 && r.bad.q && !r.bad.weekly && !r.bad.pass, 'broken LiveOps save data gets repaired', JSON.stringify(r.bad));
     ok(r.cal.d1 && r.cal.twice && r.cal.d2, 'daily rewards: day 1 ($150), once a day, day 2 right after midnight ($200)', JSON.stringify(r.cal));
     ok(r.cal.reset, 'daily rewards reset to day 1 after a missed day');
@@ -1568,7 +1617,7 @@ async function main() {
       ok(await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent === 'DUSTY GULCH'), 'first Town visit: DUSTY GULCH tip');
       await page.click('#tip-ok');
       const tabs = [];
-      for (const [t, want] of [['mine', 'GOLD MINE'], ['gear', 'GEAR SHOP'], ['casino', 'CASINO'], ['upgrades', "SHERIFF'S OFFICE"], ['rewards', 'REWARDS']]) {
+      for (const [t, want] of [['mine', 'GOLD MINE'], ['gear', 'GEAR SHOP'], ['casino', 'CASINO'], ['legend', "SHERIFF'S OFFICE"], ['smith', 'BLACKSMITH'], ['rewards', 'REWARDS']]) {
         await page.evaluate((t) => window.__dd.openPanel(t), t); await page.waitForTimeout(250);
         const got = await page.evaluate(() => document.querySelector('#tip-pop .px-title')?.textContent);
         tabs.push(got === want ? 'ok' : t + ':' + got);

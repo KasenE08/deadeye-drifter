@@ -1,8 +1,9 @@
-// Town (Dusty Gulch): a street you walk along, with four buildings you walk into.
+// Town (Dusty Gulch): a street you walk along, with five buildings you walk into.
 //   GOLD MINE   - collect the mine's gold, buy mine upgrades (Foreman, Ore Carts)
 //   GEAR SHOP   - the only place to equip and scrap gear
+//   BLACKSMITH  - upgrade gear +1..+10 with gold at the anvil
 //   CASINO      - blackjack for gold
-//   SHERIFF     - permanent upgrades, Ride Into Legend and the Legend shop
+//   SHERIFF     - Ride Into Legend and the Legend shop
 // Walk up to a door to go in; inside, walk up to the counter and its menu opens;
 // walk out the bottom door back to the street. The trail sign on the right is the map.
 import { ART } from '../data/art.js';
@@ -21,14 +22,16 @@ function ellipse(cx, x, y, rx, ry, c) { cx.fillStyle = c; for (let dy = -ry; dy 
 export const BUILDINGS = [
   { id: 'mine', name: 'GOLD MINE', open: 'mine' },
   { id: 'gearshop', name: 'GEAR SHOP', open: 'gear' },
+  { id: 'smith', name: 'BLACKSMITH', open: 'smith' },
   { id: 'casino', name: 'CASINO', open: 'casino' },
-  { id: 'sheriff', name: 'SHERIFF', open: 'upgrades' },
+  { id: 'sheriff', name: 'SHERIFF', open: 'legend' },
 ];
 const MATS = {
   foreman: { h: '#d8a520', j: '#8a6a10', c: '#5a4a3a', w: '#b8a080', r: '#b02a2a', a: '#3a2a1a' },
   shopkeep: { h: '#4a2f5a', j: '#c9a64a', c: '#5a3070', w: '#e8d8b8', r: '#c9a64a' },
   dealer: { h: '#1a1618', j: '#b02a2a', c: '#202030', w: '#efe6d6', r: '#b02a2a', a: '#1a1214' },
   sheriff: { h: '#3a2a1a', j: '#c9a64a', c: '#7a5a3a', w: '#e8d8b8', r: '#c9a64a', a: '#2a1a10' },
+  smith: { h: '#2a1a10', j: '#5a3520', c: '#4a3a30', w: '#d8c8a8', r: '#8a2a10', a: '#2a1a10' },
 };
 
 /* ------------------------------------------------------------------ */
@@ -36,8 +39,8 @@ const MATS = {
 /* ------------------------------------------------------------------ */
 function streetGeo(W, H, safe) {
   const top = Math.round(H * 0.6), xMin = safe.l + 4, xMax = W - safe.r - 4;
-  const trailW = 34, IW = xMax - xMin - trailW, bw = IW / 4;
-  const heights = { mine: 60, gearshop: 56, casino: 72, sheriff: 54 };
+  const trailW = 34, IW = xMax - xMin - trailW, bw = IW / BUILDINGS.length;
+  const heights = { mine: 60, gearshop: 56, smith: 50, casino: 72, sheriff: 54 };
   const b = BUILDINGS.map((B, i) => {
     const x0 = Math.round(xMin + bw * i + 2), x1 = Math.round(xMin + bw * (i + 1) - 2);
     return { ...B, x0, x1, door: Math.round((x0 + x1) / 2), top: top - 6 - Math.min(heights[B.id], top - 30) };
@@ -110,7 +113,8 @@ export class TownScene {
     const counter = (id, label, k0, k1, ly = g.wall - 34) => ({ id, label, lx: (g.at(k0) + g.at(k1)) / 2, ly, zone: (p) => p.x > g.at(k0) && p.x < g.at(k1) && p.y < near });
     if (this.place === 'mine') list.push(counter('mine', 'GOLD', 0.36, 0.64));
     if (this.place === 'gearshop') list.push(counter('gear', 'GEAR', 0.56, 0.86));
-    if (this.place === 'sheriff') list.push(counter('upgrades', 'UPGRADES', 0.12, 0.42), counter('legend', 'LEGEND', 0.6, 0.8, 14));
+    if (this.place === 'sheriff') list.push(counter('legend', 'LEGEND', 0.12, 0.42));
+    if (this.place === 'smith') list.push(counter('smith', 'ANVIL', 0.42, 0.64));
     if (this.place === 'casino') {
       const T = this.table();
       list.push({ id: 'casino', label: 'BLACKJACK', lx: T.x, ly: T.y - 40, zone: (p) => ((p.x - T.x) / (T.rx + 14)) ** 2 + ((p.y - T.y + 4) / (T.ry + 12)) ** 2 < 1 });
@@ -226,7 +230,7 @@ export class TownScene {
       cx.globalAlpha = Math.max(0, Math.min(1, (2.4 - this.placeT) / 0.5, this.placeT / 0.2));
       const y = Math.round(g.H * (this.place === 'street' ? 0.08 : 0.62)) + 2;
       const name = this.place === 'street' ? 'DUSTY GULCH' : BUILDINGS.find((b) => b.id === this.place).name;
-      const sub = this.place === 'street' ? 'WALK UP TO A DOOR TO GO IN · TRAIL SIGN FOR THE MAP' : 'WALK UP TO THE COUNTER · BOTTOM DOOR TO LEAVE';
+      const sub = this.place === 'street' ? 'WALK UP TO A DOOR TO GO IN · TRAIL SIGN FOR THE MAP' : this.place === 'smith' ? 'WALK UP TO THE ANVIL · BOTTOM DOOR TO LEAVE' : 'WALK UP TO THE COUNTER · BOTTOM DOOR TO LEAVE';
       R(cx, 0, y - 5, g.W, 25, ink);
       drawText(cx, name, g.W / 2, y, { align: 'c', color: C('#ffd23a'), outline: ink });
       drawText(cx, sub, g.W / 2, y + 11, { align: 'c', font: 'small', color: C('#e8d8b8'), outline: ink });
@@ -254,6 +258,12 @@ export class TownScene {
       }
       if (b.id === 'mine') glow(cx, ART, b.door - 12, g.top - 26, 16, '#ffb347', 0.6 + Math.sin(t * 8) * 0.1);
       if (b.id === 'sheriff') { const k = 0.6 + Math.sin(t * 2) * 0.25; glow(cx, ART, b.door, b.top + 10, 12, '#ffd23a', k); }
+      if (b.id === 'smith') { // forge glow, chimney smoke, the odd spark
+        glow(cx, ART, b.door, g.top - 14, 18, '#ff8a3a', 0.5 + Math.sin(t * 9) * 0.08 + Math.sin(t * 23) * 0.04);
+        for (let i = 0; i < 4; i++) { const k = (t * 0.35 + i / 4) % 1, sx = b.x1 - 10 + Math.sin((t + i) * 1.7) * 2 * k, sy = b.top - 18 - k * 26; cx.globalAlpha = 0.55 * (1 - k); R(cx, sx - 2 - k * 3, sy, 4 + k * 6, 3 + k * 3, '#8a8480'); }
+        cx.globalAlpha = 1;
+        if (((t * 2) | 0) % 3 === 0) { const k = (t * 2) % 1; R(cx, b.door - 3 + k * 8, g.top - 16 - k * 10, 1, 1, '#ffd23a'); R(cx, b.door + 2 - k * 7, g.top - 15 - k * 8, 1, 1, '#fff27a'); }
+      }
     }
     // tumbleweed + player, back to front
     const w = this.tw, items = [{ y: this.p.y, f: () => this.drawPlayer(cx) }];
@@ -279,6 +289,13 @@ export class TownScene {
       cx.drawImage(this.bg.front, 0, 0);
       for (const lx of [g.at(0.25), g.at(0.75)]) glow(cx, ART, lx, 14, 26, '#ffe8a0', 0.55 + Math.sin(t * 5 + lx) * 0.06);
       for (const sx of this.bg.slots || []) { const k = Math.floor(t * 8 + sx) % 3; R(cx, sx + 2, g.wall - 30, 2, 2, ['#ff3b30', '#ffd23a', '#5fd4ff'][k]); R(cx, sx + 6, g.wall - 30, 2, 2, ['#ffd23a', '#5fd4ff', '#ff3b30'][k]); }
+    } else if (this.place === 'smith') {
+      const ax = g.at(0.53), hit = (t * 1.4) % 1 < 0.12;
+      drawSprite(cx, this.npc.smith[bob(0)], g.at(0.38), g.wall - 1);
+      cx.drawImage(this.bg.front, 0, 0);
+      glow(cx, ART, this.bg.forge.x, this.bg.forge.y, 30, '#ff8a3a', 0.55 + Math.sin(t * 9) * 0.06 + Math.sin(t * 21) * 0.04);
+      glow(cx, ART, ax, g.floorTop - 21, 10, '#ff8a3a', hit ? 0.8 : 0.35);
+      if (hit) for (let i = 0; i < 5; i++) R(cx, ax - 6 + i * 3 + ((t * 40) % 3), g.floorTop - 24 - ((i * 7 + t * 30) % 6), 1, 1, i % 2 ? '#fff27a' : '#ffd23a');
     } else if (this.place === 'sheriff') {
       drawSprite(cx, this.npc.sheriff[bob(0)], g.at(0.27), g.wall - 1);
       cx.drawImage(this.bg.front, 0, 0);
@@ -403,6 +420,23 @@ const FACADE = {
     P(d - 8, top - 21, 16, 1, '#c9a64a'); P(d - 2, top - 12, 1, 3, '#c9a64a'); P(d + 1, top - 12, 1, 3, '#c9a64a');
     // red carpet onto the boardwalk
     P(d - 7, top, 14, 6, '#a0203a');
+  },
+  smith(P, b, g) {
+    const { x0, x1, top: bt } = b, top = g.top - 6, w = x1 - x0, d = b.door;
+    // stone walls, a tin roof and a chimney
+    for (let y = bt; y < top; y += 4) for (let x = x0 + ((y / 4) % 2) * 4 - 4; x < x1; x += 8) { const xa = Math.max(x0, x); P(xa, y, Math.min(7, x1 - xa, x + 7 - xa), 3, (x * 7 + y) % 3 ? '#6a6460' : '#5e5854'); P(xa, y + 3, Math.min(8, x1 - xa), 1, '#3a3430'); }
+    P(x0 - 2, bt - 3, w + 4, 4, '#4a4048'); P(x0 - 2, bt - 3, w + 4, 1, '#8a8090');
+    P(x1 - 14, bt - 16, 8, 14, '#5a5450'); P(x1 - 15, bt - 18, 10, 3, '#3a3430');
+    // sign board with an anvil on it
+    P(x0 + 4, bt + 3, w - 8, 10, '#2a1a10'); P(x0 + 5, bt + 4, w - 10, 8, '#e8d8b8');
+    const sx = Math.round((x0 + x1) / 2); P(sx - 5, bt + 6, 10, 2, '#3a3a42'); P(sx - 7, bt + 6, 2, 1, '#3a3a42'); P(sx - 2, bt + 8, 4, 2, '#3a3a42'); P(sx - 4, bt + 10, 8, 1, '#3a3a42');
+    // the open forge front, glowing
+    P(d - 14, top - 28, 28, 3, '#5a3520'); P(d - 14, top - 25, 3, 25, '#5a3520'); P(d + 11, top - 25, 3, 25, '#5a3520');
+    P(d - 11, top - 25, 22, 25, '#1a0e0a'); P(d - 9, top - 21, 18, 21, '#2a140c');
+    P(d - 8, top - 10, 16, 8, '#6a2a14'); P(d - 6, top - 9, 12, 5, '#ff8a3a'); P(d - 4, top - 8, 8, 3, '#ffd23a');
+    // an anvil and a quench barrel out front
+    P(x0 + 4, top - 8, 12, 3, '#4a4a52'); P(x0 + 4, top - 8, 12, 1, '#8a8a92'); P(x0 + 1, top - 7, 3, 2, '#4a4a52'); P(x0 + 7, top - 5, 6, 5, '#3a3a42');
+    P(x1 - 12, top - 10, 9, 10, '#3a2012'); P(x1 - 11, top - 9, 7, 9, '#7a4a28'); P(x1 - 11, top - 9, 7, 1, '#5fa0c8'); P(x1 - 11, top - 6, 7, 1, '#8a8a92');
   },
   sheriff(P, b, g) {
     const { x0, x1, top: bt } = b, top = g.top - 6, w = x1 - x0, d = b.door;
@@ -538,6 +572,41 @@ const PAINT = {
     for (const [x, y, c] of [[-18, 7, '#ff3b30'], [-16, 6, '#ffd23a'], [16, 7, '#5fd4ff'], [18, 6, '#ff3b30']]) { tx.fillStyle = c; tx.fillRect(m + x, y, 3, 2); }
     gradeCanvas(tc, ART); gradeCanvas(L.back, ART); gradeCanvas(L.front, ART);
     return { back: L.back, front: L.front, table: tc, slots };
+  },
+  smith(g) {
+    const r = rng(53), { W, H, wall, floorTop } = g, fx = g.at(0.18);
+    const L = roomBase(g, (P) => {
+      for (let y = 0; y < wall; y += 5) for (let x = ((y / 5) % 2) * 6 - 6; x < W; x += 12) { P(x, y, 11, 4, r() < 0.5 ? '#5a5450' : '#4e4844'); P(x, y + 4, 12, 1, '#2e2a28'); }
+      // the forge: brick hearth, fire, a hood and chimney
+      P(fx - 24, wall - 32, 48, 32, '#6a3a2a');
+      for (let y = wall - 32; y < wall; y += 4) for (let x = fx - 24 + ((y / 4) % 2) * 4; x < fx + 24; x += 8) P(x, y + 3, 8, 1, '#4a2418');
+      P(fx - 17, wall - 24, 34, 18, '#1a0a08'); P(fx - 13, wall - 12, 26, 6, '#ff8a3a'); P(fx - 9, wall - 11, 18, 3, '#ffd23a'); P(fx - 5, wall - 10, 10, 1, '#fff27a');
+      for (let y = 8; y < wall - 32; y++) { const k = (y - 8) / (wall - 40); const hw = Math.round(8 + 18 * k); P(fx - hw, y, hw * 2, 1, y % 4 ? '#3a3430' : '#2e2a28'); }
+      P(fx - 6, 0, 12, 8, '#3a3430');
+      // bellows
+      P(fx + 26, wall - 16, 14, 8, '#7a4a28'); P(fx + 26, wall - 16, 14, 1, '#a06a3a'); P(fx + 22, wall - 13, 4, 2, '#4a4a52');
+      // tool rack: hammers and tongs
+      const tx = g.at(0.82);
+      P(tx - 22, 14, 44, 3, '#5a3520');
+      for (let i = 0; i < 5; i++) { P(tx - 18 + i * 9, 17, 2, 16, '#7a4a28'); if (i % 2) { P(tx - 19 + i * 9, 32, 1, 5, '#8a8a92'); P(tx - 17 + i * 9, 32, 1, 5, '#8a8a92'); } else P(tx - 21 + i * 9, 15, 8, 4, '#8a8a92'); }
+      // horseshoes nailed up
+      for (const k of [0.66, 0.72]) { const x = g.at(k); P(x, 18, 2, 7, '#8a8a92'); P(x + 6, 18, 2, 7, '#8a8a92'); P(x, 24, 8, 2, '#8a8a92'); }
+      P(0, wall - 6, W, 6, '#3a3430'); P(0, wall - 6, W, 1, '#5a5450');
+    }, (P) => {
+      for (let y = wall; y < H; y += 4) P(0, y, W, 4, (y / 4) % 2 ? '#4a4038' : '#443a32');
+      for (let i = 0; i < 50; i++) P(r() * W, wall + r() * (H - wall), 2, 1, '#2a221c');
+    }, '#2e2a28');
+    const F = L.F, ax = g.at(0.53);
+    // the anvil on a stump
+    F(ax - 6, floorTop - 13, 12, 13, '#5a3520'); F(ax - 6, floorTop - 13, 12, 1, '#8a5a32'); F(ax - 4, floorTop - 10, 1, 9, '#3a2012');
+    F(ax - 13, floorTop - 21, 26, 5, '#4a4a52'); F(ax - 13, floorTop - 21, 26, 1, '#9a9aa2'); F(ax - 18, floorTop - 20, 6, 3, '#4a4a52'); F(ax - 5, floorTop - 16, 10, 3, '#3a3a42');
+    F(ax - 3, floorTop - 23, 11, 2, '#ff8a3a'); F(ax, floorTop - 23, 5, 1, '#ffd23a');
+    // quench barrel + a pile of bars
+    const bx = g.at(0.9);
+    F(bx - 7, floorTop - 14, 14, 14, '#3a2012'); F(bx - 6, floorTop - 13, 12, 12, '#7a4a28'); F(bx - 6, floorTop - 13, 12, 2, '#5fa0c8'); F(bx - 6, floorTop - 8, 12, 1, '#8a8a92');
+    for (let i = 0; i < 4; i++) F(g.at(0.7) + i * 3, floorTop - 3 - (i % 2) * 2, 12, 2, '#6a6a72');
+    gradeCanvas(L.back, ART); gradeCanvas(L.front, ART);
+    return { back: L.back, front: L.front, forge: { x: fx, y: wall - 12 } };
   },
   sheriff(g) {
     const r = rng(41), { W, H, wall, floorTop } = g;

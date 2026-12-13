@@ -8,7 +8,7 @@ import { ART } from './data/art.js';
 import { Vista, SETTINGS } from './gallery/scenes.js';
 import { initLoading, showLoading, loadingState } from './ui/loading.js';
 import { initTips, showTip } from './ui/tips.js';
-import { stopInfo } from './data/foes.js';
+import { stopInfo, stopLevel } from './data/foes.js';
 import { STOP_COUNT } from './data/map.js';
 import { buildSprite, ctx2d } from './engine/pixel.js';
 import { PHONE } from './data/sprites.js';
@@ -310,12 +310,18 @@ function onEnd(sum) {
   }
   sum.unlocked = sum.outcome === 'win' && !sum.replay && sum.bounty < STOP_COUNT ? sum.bounty + 1 : null;
   s.currency.gold += sum.goldBanked;
+  const bil = Gear.bossIlvl(s, stopLevel);
+  if (sum.outcome === 'win' && sum.isBossStop) { // the boss's own item, on the first win over him this trip
+    const it = Gear.bossDrop(s, sum.bossId, bil);
+    if (it) { sum.loot = [...(sum.loot || []), it]; sum.bossItem = it; }
+  }
   if (sum.outcome === 'win') { // area build: carried to the next stop, wiped once the boss is down
     const a = stopInfo(sum.bounty).areaIndex;
     s.areaBuilds = s.areaBuilds || {};
     if (sum.isBossStop) delete s.areaBuilds[a]; else s.areaBuilds[a] = sum.carry;
   }
   const bank = Gear.bankRun(s, sum.gear, sum.loot);
+  Gear.growBossGear(s, bil); // boss gear keeps up with the furthest stop you've cleared
   const live = sum.outcome === 'quit' && sum.kills === 0 ? null : LO.onRunEnd(s, sum);
   s.tutorial.firstRunDone = true;
   s.run = null;

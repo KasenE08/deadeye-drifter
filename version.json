@@ -1,7 +1,21 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.4.0",
+      "date": "2026-12-13",
+      "notes": [
+        "New building on the street: the BLACKSMITH. Put any piece on the anvil and pay gold for +1 to +10. Each + raises all its stats by 10% and never fails.",
+        "Scrapping an upgraded piece gives back half the upgrade gold.",
+        "New 6th gear slot: BELT (gun belts, bandoliers, sashes).",
+        "Boss gear: each boss drops its own piece the first time you beat it on a trip. Legendary-level stats plus a power, grows with your furthest stop, can't be scrapped, and it's in the Codex.",
+        "Bart's Black Hat: the first shot after every reload is a sure crit. Kate's Hand Cannon: every 5th shot is an exploding cannonball. Undertaker's Shroud: under 25% HP you're untouchable for 2.5s, once a stop. Iron Horse Boots: your dash rams enemies. Mossback Shell: stand still to take 40% less damage. Jack's Lantern: ghost fire at an enemy every 3s that sets it ablaze.",
+        "The Sheriff's Office gold upgrades are gone (no refund). Raw stats now come from gear and the Blacksmith. The Sheriff's Office holds the Legend shop and Ride Into Legend.",
+        "The saddlebag holds 60 for everyone.",
+        "Enemy toughness rebalanced around gear and the Blacksmith."
+      ]
+    },
     {
       "version": "1.3.0",
       "date": "2026-12-13",

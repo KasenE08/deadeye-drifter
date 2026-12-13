@@ -13,7 +13,7 @@ export const TIPS = {
     'Beaten stops can be ridden again for loot. Tap the town at the bottom to visit Dusty Gulch.'] },
   'hub-town': { icon: 'sheriff', title: 'DUSTY GULCH', lines: [
     'Walk into a building: the GOLD MINE earns gold, the GEAR SHOP is where you wear and scrap gear,',
-    'the CASINO deals blackjack and the SHERIFF sells permanent upgrades.',
+    'the BLACKSMITH upgrades gear, the CASINO deals blackjack and the SHERIFF runs Ride Into Legend.',
     'Walk off the right edge of the street to get back to the map.'] },
   'hub-rewards': { icon: 'scroll', title: 'REWARDS', lines: [
     'Claim your daily login reward and finish 3 daily quests for gold.',
@@ -25,16 +25,19 @@ export const TIPS = {
     'Loot you find in runs ends up here. Tap an item to compare it, then EQUIP it.',
     'Drag gear onto the trash can to scrap it for gold, or tap the trash can to pick many at once.',
     'Favorite your best pieces so you never scrap them by accident.'] },
+  'hub-smith': { icon: 'flame', title: 'BLACKSMITH', lines: [
+    'Put any piece of gear on the anvil and pay gold to raise it one +, up to +10.',
+    'Each + adds 10% to every stat on it. It never fails. Scrap an upgraded piece and you get half the gold back.'] },
   'hub-casino': { icon: 'cards', title: 'CASINO', lines: [
     'Blackjack: get closer to 21 than the dealer without going over. The dealer stands on 17.',
     'A win pays 2x your bet, a blackjack pays 2.5x. The table limit grows as you ride further.'] },
   'hub-sheriff': { icon: 'star', title: "SHERIFF'S OFFICE", lines: [
-    'Spend gold on permanent upgrades. They count in every run.',
-    'Beat Hollow Jack and you can Ride Into Legend: start over for 10 Legend stars and permanent boosts.'] },
+    'Beat Hollow Jack and you can Ride Into Legend here: start over for 10 Legend stars and permanent boosts.',
+    'Gold goes into your gear now: see the Blacksmith next door.'] },
   // in a run
   levelup: { icon: 'star', title: 'LEVEL UP!', lines: [
-    'Pick 1 of 3 perks. They stack up for the rest of this bounty.',
-    'Rarer cards are stronger. Check the label at the top of each card.'] },
+    'Pick 1 of 3 perks, or level up one you hold (max Lv 5, 6 slots). GOLD cards give +2 levels.',
+    'Your perks carry through the whole area: bounty 1, bounty 2, then the boss.'] },
   waves: { icon: 'badge', title: 'WAVES', lines: [
     'Each bounty is 5 waves. The whole wave comes at once: the counter shows how many are left.',
     'Clear a wave for a 5-second break to pick a free perk (plus any level-ups). Clear wave 5 to win.'] },

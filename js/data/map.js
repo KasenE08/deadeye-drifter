@@ -41,12 +41,12 @@ export const goldScale = (n) => levelScale(stopInfo(n).lvl).gold;
 
 /** Gear bases each area favours (x3 weight): the loot looks like where it came from. */
 export const AREA_LOOT = {
-  desert: { gun: ['revolver'], hat: ['sombrero', 'stetson'], duster: ['poncho'], boots: ['riding'], charm: ['horseshoe'] },
-  canyon: { gun: ['rifle'], hat: ['cavalry'], duster: ['duster'], boots: ['spurred'], charm: ['arrowhead'] },
-  creek: { gun: ['scattergun'], hat: ['tophat'], duster: ['vest'], boots: ['moccasins'], charm: ['rabbit'] },
-  mine: { gun: ['gatling', 'rifle'], hat: ['bowler'], duster: ['vest'], boots: ['riding'], charm: ['badge'] },
-  bayou: { gun: ['scattergun'], hat: ['sombrero'], duster: ['poncho'], boots: ['moccasins'], charm: ['rabbit'] },
-  badlands: { gun: ['twin'], hat: ['stetson', 'tophat'], duster: ['duster'], boots: ['spurred'], charm: ['arrowhead'] },
+  desert: { gun: ['revolver'], hat: ['sombrero', 'stetson'], duster: ['poncho'], boots: ['riding'], charm: ['horseshoe'], belt: ['gunbelt'] },
+  canyon: { gun: ['rifle'], hat: ['cavalry'], duster: ['duster'], boots: ['spurred'], charm: ['arrowhead'], belt: ['bandolier'] },
+  creek: { gun: ['scattergun'], hat: ['tophat'], duster: ['vest'], boots: ['moccasins'], charm: ['rabbit'], belt: ['sash'] },
+  mine: { gun: ['gatling', 'rifle'], hat: ['bowler'], duster: ['vest'], boots: ['riding'], charm: ['badge'], belt: ['gunbelt'] },
+  bayou: { gun: ['scattergun'], hat: ['sombrero'], duster: ['poncho'], boots: ['moccasins'], charm: ['rabbit'], belt: ['sash'] },
+  badlands: { gun: ['twin'], hat: ['stetson', 'tophat'], duster: ['duster'], boots: ['spurred'], charm: ['arrowhead'], belt: ['bandolier'] },
 };
 
 export { AREAS, stopInfo };
