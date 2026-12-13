@@ -1269,9 +1269,11 @@ async function main() {
     const lg = await page2.evaluate(() => ({ B: window.__dd.save.progress.bounty, won: window.__dd.save.progress.won, gold: window.__dd.save.currency.gold, stars: window.__dd.save.legend.stars, grit: window.__dd.save.upgrades.grit || 0, fore: window.__dd.save.upgrades.foreman || 0, bag: window.__dd.save.gear.bag.length, card: window.__dd.hub.card }));
     ok(lg.B === 1 && !lg.won && lg.gold === 0 && lg.stars === 10 && lg.grit === 0 && lg.fore === 0 && lg.bag === 0 && lg.card === 1, 'Ride Into Legend (double confirm): +10 stars, back to stop 1, gear/gold/upgrades reset', JSON.stringify(lg));
     await page2.waitForSelector('#heat-pick', { timeout: 4000 });
-    ok(await page2.evaluate(() => document.querySelectorAll('#heat-pick .heat-btn').length === 6), 'heat picker pops up after the ride (heat 0-5)');
+    ok(await page2.evaluate(() => { const r = document.getElementById('heat-range'); return r && r.min === '0' && r.max === '5' && r.value === '0' && !!document.querySelector('#heat-pick .thermo-bulb'); }), 'heat thermometer pops up after the ride (slider 0-5, starts at 0)');
     if (shotsDir) await snap(page2, { path: path.join(shotsDir, '58b-heat.png') });
-    await page2.click('#heat-2'); await page2.waitForTimeout(200);
+    await page2.evaluate(() => { const r = document.getElementById('heat-range'); r.value = 2; r.dispatchEvent(new Event('input', { bubbles: true })); }); await page2.waitForTimeout(100);
+    ok(await page2.evaluate(() => document.getElementById('heat-val').textContent === 'HEAT 2' && /18 stars/.test(document.getElementById('heat-pay').textContent) && window.__dd.save.legend.heatPending), 'sliding to 2 shows heat 2 and 18 stars, not locked yet');
+    await page2.click('#heat-go'); await page2.waitForTimeout(200);
     ok(await page2.evaluate(() => window.__dd.save.legend.heat === 2 && !window.__dd.save.legend.heatPending && !document.getElementById('heat-pick')), 'pick heat 2: saved and locked');
     await page2.evaluate(() => window.__dd.openPanel('legend')); await page2.waitForTimeout(400);
     ok(await page2.evaluate(() => window.__dd.hub.town.place === 'sheriff' && document.getElementById('leg-stars').textContent === '10' && document.querySelectorAll('.ab-tile').length === 8), "Sheriff's Office shows 10 stars and the 8 abilities");
@@ -1521,7 +1523,7 @@ async function main() {
     const l8 = await page.evaluate(() => ({ st: window.__dd.loading(), B: window.__dd.save.progress.bounty }));
     ok(l8.st && l8.B === 1, 'Ride Into Legend: reset saved, loading screen while it settles', JSON.stringify(l8));
     await page.waitForFunction(() => !window.__dd.loading() && window.__dd.hub.card === 1, null, { timeout: 9000 });
-    await page.waitForSelector('#heat-0', { timeout: 4000 }); await page.click('#heat-0'); await page.waitForTimeout(150);
+    await page.waitForSelector('#heat-go', { timeout: 4000 }); await page.click('#heat-go'); await page.waitForTimeout(150);
     // 10: map -> run
     await page.click('#btn-ride'); await page.waitForTimeout(300);
     const l10 = await page.evaluate(() => ({ st: window.__dd.loading(), inRun: window.__dd.state.inRun }));

@@ -31,19 +31,35 @@ export function abIcon(id, scale = 2, color = '#fff27a') {
 }
 const heatLine = (h) => { const m = heatMods(h); return h ? `Enemies +${Math.round((m.hp - 1) * 100)}% HP, +${Math.round((m.dmg - 1) * 100)}% damage, +${Math.round((m.speed - 1) * 100)}% speed` : 'Normal enemies'; };
 /** Pick the new trip's heat (right after riding into Legend; locked until the next ride). */
+const HEAT_COL = ['#e8a33a', '#e8862a', '#e0642a', '#d0402a', '#b8202a', '#8a0a1a'];
 export function openHeatPicker(app, onDone) {
   document.getElementById('heat-pick')?.remove();
   const s = app.save;
-  let m = null;
-  const choose = (h) => { const r = Eco.setHeat(s, h); if (!r.ok) return; sfx(h ? 'roar' : 'equip'); app.persist(); m.close(); toast(`HEAT ${h}` + (h ? ` · NEXT RIDE ${LEGEND_STARS + HEAT_STARS * h} STARS` : '')); if (onDone) onDone(h); };
+  let m = null, h = 0;
+  const fill = el('div', { class: 'thermo-fill' }), bulb = el('div', { class: 'thermo-bulb' });
+  const big = el('b', { id: 'heat-val' }), line = el('span', { id: 'heat-line' }), pay = el('em', { id: 'heat-pay' });
+  const range = el('input', { type: 'range', id: 'heat-range', class: 'thermo-range', min: 0, max: HEAT_MAX, step: 1, value: 0, 'aria-label': 'Heat',
+    onInput: () => set(+range.value) });
+  const ticks = el('div', { class: 'thermo-ticks' }, Array.from({ length: HEAT_MAX + 1 }, (_, i) => el('span', { class: 'thermo-tick', style: { left: (i / HEAT_MAX * 100) + '%' } }, String(i))));
+  function set(v) {
+    const was = h; h = Math.max(0, Math.min(HEAT_MAX, v | 0)); range.value = h;
+    const c = HEAT_COL[h];
+    fill.style.width = `calc(7px + (100% - 14px) * ${h / HEAT_MAX})`; fill.style.background = c; bulb.style.background = c;
+    m.el.style.setProperty('--heat', c);
+    big.textContent = 'HEAT ' + h; big.style.color = c;
+    line.textContent = heatLine(h);
+    pay.replaceChildren(starIcon(1), ` ${LEGEND_STARS + HEAT_STARS * h} stars on your next ride`);
+    if (h !== was) sfx('tick');
+  }
+  const choose = () => { const r = Eco.setHeat(s, h); if (!r.ok) return; sfx(h ? 'roar' : 'equip'); app.persist(); m.close(); toast(`HEAT ${h}` + (h ? ` · NEXT RIDE ${LEGEND_STARS + HEAT_STARS * h} STARS` : '')); if (onDone) onDone(h); };
   m = modal({
     id: 'heat-pick', title: 'PICK YOUR HEAT', wide: true,
-    body: [el('p', { class: 'heat-note' }, 'Hotter trips have tougher enemies and pay more stars when you ride into legend again. Locked for the whole trip.'),
-      el('div', { class: 'heat-grid' }, Array.from({ length: HEAT_MAX + 1 }, (_, h) => el('button', { class: 'heat-btn h' + h, id: 'heat-' + h, onClick: () => choose(h) }, [
-        el('b', {}, 'HEAT ' + h), el('span', {}, heatLine(h)), el('em', {}, [starIcon(1), ` ${LEGEND_STARS + HEAT_STARS * h} next ride`]),
-      ])))],
-    buttons: [],
+    body: [el('p', { class: 'heat-note' }, 'Slide it up for tougher enemies and more stars on your next ride into legend. Locked for the whole trip.'),
+      el('div', { class: 'thermo' }, [bulb, el('div', { class: 'thermo-tube' }, [fill, el('div', { class: 'thermo-glint' }), range]), ticks]),
+      el('div', { class: 'heat-read' }, [big, line, pay])],
+    buttons: [{ id: 'heat-go', label: 'LOCK IT IN', primary: true, onClick: choose }],
   });
+  set(0); h = 0;
   return m;
 }
 
