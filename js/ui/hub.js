@@ -9,7 +9,7 @@ import { el, toast } from './dom.js';
 import { screen, confirmBox } from './screens.js';
 import { sfx } from '../engine/audio.js';
 import { stopInfo, BOSSES2, FOES } from '../data/foes.js';
-import { FOE_ART, BOSS_ART } from '../data/foeart.js';
+import { FOE_ART, BOSS_ART, BOSS_ANCHORS } from '../data/foeart.js';
 import { STOP_COUNT, stopReward, LEGEND_STARS, wavesFor } from '../data/map.js';
 import { computeStats } from '../data/perks.js';
 import { SLOTS, SLOT_NAMES, UNIQUES, scrapValue, BOSS_GEAR, BOSS_RARITY, BOSS_COLOR } from '../data/loot.js';
@@ -142,9 +142,13 @@ function portrait(i) {
   const info = stopInfo(i), cv = document.createElement('canvas');
   const P = info.boss ? BOSS_ART[info.area.boss][0] : FOE_ART[info.area.normal];
   const spr = buildSprite((P.sets.idle || P.sets.walk)[0], ART, { key: 'card-' + (info.boss ? info.area.boss : info.area.normal), mats: P.mats });
-  cv.width = spr.w; cv.height = spr.h; ctx2d(cv).drawImage(spr.c, 0, 0);
-  const k = spr.w > 30 || spr.h > 30 ? 1 : 2;
-  cv.style.width = spr.w * k + 'px'; cv.style.height = spr.h * k + 'px';
+  // big bosses: a 62px window around the head
+  const B = 62, hd = info.boss && BOSS_ANCHORS[info.area.boss][0].head;
+  const cw = Math.min(spr.w, B), ch = Math.min(spr.h, B);
+  const sx = hd ? Math.max(0, Math.min(spr.w - cw, hd[0] + 1 - (cw >> 1))) : 0, sy = hd ? Math.max(0, Math.min(spr.h - ch, hd[1] + 1 - 14)) : 0;
+  cv.width = cw; cv.height = ch; ctx2d(cv).drawImage(spr.c, sx, sy, cw, ch, 0, 0, cw, ch);
+  const k = cw > 30 || ch > 30 ? 1 : 2;
+  cv.style.width = cw * k + 'px'; cv.style.height = ch * k + 'px';
   cv.className = 'px-canvas';
   return cv;
 }

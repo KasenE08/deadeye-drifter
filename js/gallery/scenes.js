@@ -126,6 +126,21 @@ const DEF = {
     ground: '#2a2834', groundDk: '#1c1a24', cactus: '#1a2420', cactusLit: '#2a3a30', night: true,
     wall: '#2a2432', dark: '#100c14', roof: '#3c3446', win: '#100c14', lit: '#ffcf6a',
   },
+  bayou: { // murky green dusk
+    sky: ['#0c1a1a', '#16302a', '#2a4a34', '#4a6a40', '#8a9a5a'],
+    sun: { x: 0.68, y: 0.3, r: 10, c: '#f0f0c0', halo: '#8aa070', moon: true },
+    cloud: '#4a6050', cloudSh: '#2a3a30',
+    far: '#1a2a24', mid: '#24382a', midRim: '#3a5a3a', midStrata: '#1c2c20', near: '#1a2418', nearRim: '#34502e',
+    ground: '#2e3a24', groundDk: '#1e2818', cactus: '#2a4a2a', cactusLit: '#4a7a3a', night: true,
+    wall: '#2a3226', dark: '#0e140c', roof: '#3a4430', win: '#0e140c', lit: '#ffcf6a',
+  },
+  badlands: { // hellfire red dusk
+    sky: ['#12040a', '#3a0a14', '#7a1a1a', '#c0401a', '#f08a3a'],
+    sun: { x: 0.3, y: 0.55, r: 14, c: '#ffd08a', halo: '#ff6a2a' },
+    cloud: '#a03a2a', cloudSh: '#5a1a1a',
+    far: '#4a1a20', mid: '#6a2018', midRim: '#a8402a', midStrata: '#4a1410', near: '#3a1210', nearRim: '#7a2a1a',
+    ground: '#4a1c14', groundDk: '#30100c', cactus: '#2a1a14', cactusLit: '#6a3a1a', night: false,
+  },
   mine: {
     rock: '#3a2e2a', rockDk: '#241c1a', rockLt: '#54443c', tunnel: '#0c0808',
     wood: '#7a5230', woodDk: '#4a3018', rail: '#9aa3ad', ground: '#2e2420', crystal: '#5fd4ff', gold: '#f0c040', night: true,

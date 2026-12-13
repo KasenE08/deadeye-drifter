@@ -3,7 +3,7 @@
 // (no warning) and one telegraphed ability; each boss has a normal attack and
 // one ability that evolves over 3 phases, with a new look each phase.
 import { FOES, BOSSES2, POISON, SLOW_CAP, PHASE_AT, PHASE_INV, levelScale } from '../data/foes.js';
-import { FOE_ART, BOSS_ART } from '../data/foeart.js';
+import { FOE_ART, BOSS_ART, BOSS_ANCHORS } from '../data/foeart.js';
 import { resetPk } from './stage.js';
 import { foeHp, bossHp, avgPower } from '../data/balance.js';
 import { ELITE, PLAYER } from '../data/enemies.js';
@@ -45,6 +45,18 @@ function bossSprites(s, id) {
     for (const [k, fr] of Object.entries(P.sets)) out[k] = { n: fr.map((f, i) => buildSprite(f, st, { key: `bo-${id}-${ph}-${k}${i}`, mats: P.mats, outline: st.enemyOutline })) };
     return out;
   }));
+}
+/** Boss body size from its current frame: box hitbox, contact radius, anchors. */
+function sizeBoss(e) {
+  const f = e.fr[0];
+  e.bw = f.w; e.bh = f.h; e.hw = Math.round(f.w * 0.38); e.hh = Math.round(f.h * 0.4); e.hy = Math.round(f.h * 0.45);
+  e.rad = Math.max(e.def.radius, Math.round(Math.min(e.hw, e.hh) * 0.9));
+  e.anc = BOSS_ANCHORS[e.type][e.phase - 1];
+}
+/** World point of a named boss anchor (gun, stack, lamp, head), mirrored with facing. */
+export function bossAt(e, key, face = e.face) {
+  const a = e.anc && e.anc[key]; if (!a) return { x: e.x, y: e.y - e.hy };
+  return { x: e.x + face * (a[0] + 1 - (e.bw >> 1)), y: e.y + a[1] + 1 - e.bh };
 }
 function look(e, name) {
   const set = e.sets[name] || e.sets.walk;
@@ -372,7 +384,7 @@ const BOSS = {
     },
     attack(s, e) { e.burst = e.def.attack.n[e.phase - 1]; e.bt = 0; },
     ability(s, e) {
-      const B = e.def.ability, m = { x: e.x + e.face * 14, y: e.y - 18 }, p = s.p;
+      const B = e.def.ability, m = bossAt(e, 'gun'), p = s.p;
       e.lines = [];
       if (e.phase === 1) { e.lines.push({ a: aimAt(s, m.x, m.y), lock: 0 }); e.st = 'quick'; e.wt = B.windup; }
       else if (e.phase === 2) {
@@ -384,7 +396,7 @@ const BOSS = {
       return true;
     },
     run(s, e, dt) {
-      const B = e.def.ability, m = { x: e.x + e.face * 14, y: e.y - 18 };
+      const B = e.def.ability, m = bossAt(e, 'gun');
       e.wt -= dt;
       if (e.st === 'quick') {
         if (e.wt > 0) return true;
@@ -406,7 +418,7 @@ const BOSS = {
     tick(s, e, dt) { // burst stream (normal attack)
       if (!e.burst) return;
       e.bt -= dt; if (e.bt > 0) return;
-      const A = e.def.attack, m = { x: e.x + e.face * 14, y: e.y - 18 };
+      const A = e.def.attack, m = bossAt(e, 'gun');
       fire(s, 'bart REVOLVER', m.x, m.y, aimAt(s, m.x, m.y) + (s.r() - 0.5) * 0.12, A.speed, D(e, A.dmg), 'pistol');
       sfx('eshot'); e.burst--; e.bt = A.gap; e.shootT = 0.15;
     },
@@ -415,7 +427,7 @@ const BOSS = {
     enter(s, e) { e.x = s.W / 2 + 60; e.y = s.p.y - 80; },
     move(s, e, dt, dx, dy, dist, spd) { const want = 130, sgn = dist > want ? 1 : dist < want - 30 ? -1 : 0; mv.x = dx / dist * spd * sgn + Math.sin(e.ph * 0.7) * spd * 0.5; mv.y = dy / dist * spd * sgn; },
     attack(s, e) {
-      const A = e.def.attack, m = { x: e.x + e.face * 24, y: e.y - 15 };
+      const A = e.def.attack, m = bossAt(e, 'gun');
       fire(s, 'kate CANNON SHOT', m.x, m.y, aimAt(s, m.x, m.y), A.speed, D(e, A.dmg), 'cannon', { big: true, r: A.r });
       sfx('explosion'); s.shakeBy(1.2); e.shootT = 0.3;
     },
@@ -449,7 +461,7 @@ const BOSS = {
       if (dist > 40) { mv.x = dx / dist * spd; mv.y = dy / dist * spd; }
     },
     attack(s, e) {
-      const A = e.def.attack, m = { x: e.x + e.face * 8, y: e.y - 22 }, a = aimAt(s, m.x, m.y);
+      const A = e.def.attack, m = bossAt(e, 'gun'), a = aimAt(s, m.x, m.y);
       for (let k = 0; k < A.n; k++) fire(s, 'undertaker BONE TOSS', m.x, m.y, a + (k - (A.n - 1) / 2) * A.spread, A.speed, D(e, A.dmg), 'bone');
       sfx('throw'); e.shootT = 0.3;
     },
@@ -478,7 +490,7 @@ const BOSS = {
     move() {},
     attack(s, e) {
       if (e.st === 'charge' || e.st === 'away') { e.cd = 0.3; return; }
-      const A = e.def.attack, m = { x: e.x + e.face * 18, y: e.y - 38 };
+      const A = e.def.attack, m = bossAt(e, 'stack');
       fire(s, 'ironhorse HOT COAL', m.x, m.y, aimAt(s, m.x, m.y), A.speed, D(e, A.dmg), 'coal', { big: true });
       sfx('throw');
     },
@@ -494,18 +506,18 @@ const BOSS = {
       if (e.st === 'away') { e.wt -= dt; if (e.wt <= 0 && s.phase === 'play') { e.x = 36; this.warn(s, e, 1, 1); e.n = 1; } return true; }
       if (e.st === 'warn') {
         e.wt -= dt; e.y += clamp(e.ty - e.y, -60 * dt, 60 * dt);
-        if (s.r() < dt * 20) s.part(e.x + e.side * 18, e.y - 36, (s.r() - 0.5) * 12, -24, 0.8, e.phase > 1 ? '#c8401a' : s.col.smoke, 2);
+        if (s.r() < dt * 20) { const k = bossAt(e, 'stack', e.side); s.part(k.x, k.y, (s.r() - 0.5) * 12, -24, 0.8, e.phase > 1 ? '#c8401a' : s.col.smoke, 2); }
         if (e.wt <= 0) { e.st = 'charge'; e.y = e.ty; e.tx = 0; e.hitOnce = false; s.shakeBy(2); }
         return true;
       }
       if (e.st === 'charge') {
         e.x += e.side * B.speed * dt; e.ph += dt * 3; e.tx += B.speed * dt;
-        if (s.r() < dt * 30) s.part(e.x + e.side * 14, e.y - 36, -e.side * 30, -30, 0.7, e.phase > 1 ? '#c8401a' : s.col.smoke, 2);
-        if (e.phase >= 2 && e.tx >= 14) { e.tx -= 14; s.zone('fire', e.x - e.side * 26, e.y - 2, 10, B.fire.life, D(e, B.fire.dmg), 'ironhorse BURNING RAILS'); }
-        if (!e.hitOnce && Math.abs(p.x - e.x) < 32 && Math.abs(p.y - e.y + 3) < 13 && hurtP(s, D(e, B.dmg), e.x, e.y, 'ironhorse ' + B.names[e.phase - 1])) { e.hitOnce = true; p.vy += (p.y < e.y ? -1 : 1) * 200; }
+        if (s.r() < dt * 30) { const k = bossAt(e, 'stack', e.side); s.part(k.x, k.y, -e.side * 30, -30, 0.7, e.phase > 1 ? '#c8401a' : s.col.smoke, 2); }
+        if (e.phase >= 2 && e.tx >= 14) { e.tx -= 14; s.zone('fire', e.x - e.side * e.hw * 0.7, e.y - 2, 10, B.fire.life, D(e, B.fire.dmg), 'ironhorse BURNING RAILS'); }
+        if (!e.hitOnce && Math.abs(p.x - e.x) < e.hw + 4 && Math.abs(p.y - e.y + 3) < 13 && hurtP(s, D(e, B.dmg), e.x, e.y, 'ironhorse ' + B.names[e.phase - 1])) { e.hitOnce = true; p.vy += (p.y < e.y ? -1 : 1) * 200; }
         if ((e.side > 0 && e.x >= edgeR) || (e.side < 0 && e.x <= edgeL)) {
           e.x = e.side > 0 ? edgeR : edgeL; s.shakeBy(2.5); sfx('slam');
-          for (let k = 0; k < 14; k++) s.part(e.x + e.side * 30, e.y, (s.r() - 0.5) * 60, -s.r() * 50, 0.6, s.col.dustDk, 2);
+          for (let k = 0; k < 14; k++) s.part(e.x + e.side * e.hw, e.y, (s.r() - 0.5) * 60, -s.r() * 50, 0.6, s.col.dustDk, 2);
           if (--e.n > 0) { this.warn(s, e, -e.side, 2); return true; }
           e.st = ''; return false;
         }
@@ -518,13 +530,13 @@ const BOSS = {
     enter(s, e) { e.x = s.W / 2; e.y = s.p.y - 80; },
     move(s, e, dt, dx, dy, dist, spd) { if (dist > 50) { mv.x = dx / dist * spd; mv.y = dy / dist * spd; } },
     attack(s, e) {
-      const A = e.def.attack, m = { x: e.x + e.face * 30, y: e.y - 12 }, a = aimAt(s, m.x, m.y);
+      const A = e.def.attack, m = bossAt(e, 'gun'), a = aimAt(s, m.x, m.y);
       for (let k = 0; k < A.n; k++) fire(s, 'mossback SWAMP SPIT', m.x, m.y, a + (k - (A.n - 1) / 2) * A.spread, A.speed, D(e, A.dmg), 'mud');
       sfx('spit'); e.shootT = 0.3;
     },
     ability(s, e) {
       e.st = 'sink'; e.wt = 0.4; e.n = e.phase === 3 ? e.def.ability.frenzy.n : 1; sfx('splat');
-      for (let k = 0; k < 16; k++) s.part(e.x + (s.r() - 0.5) * 50, e.y, (s.r() - 0.5) * 40, -s.r() * 40, 0.5, '#9fd0c8', 2);
+      for (let k = 0; k < 24; k++) s.part(e.x + (s.r() - 0.5) * e.bw * 0.8, e.y, (s.r() - 0.5) * 40, -s.r() * 40, 0.5, '#9fd0c8', 2);
       return true;
     },
     run(s, e, dt) {
@@ -561,7 +573,7 @@ const BOSS = {
       mv.x = ddx / dd * spd; mv.y = ddy / dd * spd;
     },
     attack(s, e) {
-      const A = e.def.attack, m = { x: e.x + e.face * 12, y: e.y - (e.phase > 1 ? 24 : 16) }, a = aimAt(s, m.x, m.y);
+      const A = e.def.attack, m = bossAt(e, 'gun'), a = aimAt(s, m.x, m.y);
       for (let k = 0; k < A.n; k++) fire(s, 'jack SOUL SHOT', m.x, m.y, a + (k - (A.n - 1) / 2) * A.spread, A.speed, D(e, A.dmg), 'soul', { home: A.home });
       sfx('eshot'); e.shootT = 0.25;
     },
@@ -621,7 +633,7 @@ export const FOE_METHODS = {
     e.st = ''; e.wt = 0; e.n = 0; e.ang = 0; e.side = 1; e.life = 0; e.tx = 0; e.ty = 0;
     e.cd = 1.6; e.at = 3; e.burst = 0; e.bt = 0; e.lines = null; e.shootT = 0; e.tele = false; e.hidden = false; e.untarget = false; e.armored = false; e.forceAb = false; e.forceAtk = false;
     e.bsets = bossSprites(this, id); e.sets = e.bsets[0]; look(e, 'walk'); e.frames = e.fr; e.shootFrames = null;
-    e.rad = def.radius; e.hy = Math.round(e.fr[0].h * 0.45);
+    sizeBoss(e);
     BOSS[id].enter(this, e);
     this.boss = e; this.bossId = id; this.isBoss = true;
     this.banner = { text: def.name, sub: def.title, t: 0, dur: 2.4, boss: true };
@@ -638,18 +650,18 @@ export const FOE_METHODS = {
   },
   enterPhase(e, ph, announce = true) {
     if (ph === e.phase) return;
+    const oldFr = e.bsets[e.phase - 1].walk.n;
     e.phase = ph; e.sets = e.bsets[ph - 1]; look(e, 'walk');
     e.st = ''; e.lines = null; e.burst = 0; e.hidden = false; e.untarget = false;
     if (e.type === 'ironhorse' && e.st !== 'charge') { e.st = ''; }
     if (e.type === 'jack') { this.dark2 = ph === 3; if (ph === 2) { e.ang = Math.atan2(e.y - this.H / 2, e.x - this.W / 2); } }
-    e.hy = Math.round(e.fr[0].h * 0.45);
+    sizeBoss(e);
     if (!announce) return;
     e.inv = PHASE_INV; e.at = 1.5; e.cd = 1.2;
     const t = e.def.taunts[ph - 1];
     this.banner = { text: 'PHASE ' + ph, sub: t, t: 0, dur: 1.6, small: true };
-    this.shakeBy(3); sfx('roar');
-    if (e.type === 'jack') { this.paleT = 0.6; sfx('whistle'); }
-    for (let k = 0; k < 30; k++) { const a = k / 30 * TAU; this.part(e.x, e.y - e.hy, Math.cos(a) * 120, Math.sin(a) * 80, 0.6, k % 2 ? this.col.warn : this.col.white, 2); }
+    this.shakeBy(2);
+    this.startMorph(e, ph, oldFr); // flash, shake + this boss's own transformation (bossfx.js)
   },
   bossPhaseCheck(e) {
     const k = e.hp / e.maxHp;
@@ -699,7 +711,8 @@ export const FOE_METHODS = {
     if (s.phase === 'clear' || s.frozen) return;
     const play = alive && s.phase === 'play';
     e.inv -= dt; e.shootT -= dt; e.biteT = (e.biteT || 0) - dt;
-    if (e.inv > 0) { e.ph += dt; return; }
+    if (e.inv > 0) { e.ph += dt; if (e.morph) s.tickMorph(e, dt); return; }
+    if (e.morph) e.morph = null; // transformation over
     mv.x = 0; mv.y = 0;
     const spd = e.def.speed[e.phase - 1] * (s.heat || HEAT0).speed;
     let busy = false;
@@ -986,7 +999,7 @@ export const FOE_METHODS = {
         cx.globalAlpha = 1;
       }
       if (e.boss && e.lines) {
-        const x0 = x + e.face * 14, y0 = y - 18;
+        const g0 = bossAt(e, 'gun'), x0 = Math.round(g0.x - camX), y0 = Math.round(g0.y - camY);
         for (const l of e.lines) {
           if (l.done) continue;
           const ca = Math.cos(l.a), sa = Math.sin(l.a), thick = e.st === 'noon' || e.wt < 0.25;
@@ -1022,11 +1035,11 @@ export const FOE_METHODS = {
         if (((this.t * (k > 0.7 ? 16 : 8)) | 0) % 2) { R(cx, 0, y0, this.w, 1, C.warn); R(cx, 0, y0 + h - 1, this.w, 1, C.warn); }
         const dir = e.side, off = ((this.t * 60) | 0) % 24;
         for (let xx = (dir > 0 ? off : 24 - off) - 24; xx < this.w + 24; xx += 24) for (let q = 0; q < 4; q++) { R(cx, xx + q * dir, y0 + 13 - 3 + q, 1, 1, C.warn); R(cx, xx + q * dir, y0 + 13 + 3 - q, 1, 1, C.warn); }
-        glow(cx, this.st, x + e.side * 25, y - 27, 14, e.phase === 3 ? '#ff3b30' : '#fff27a', 0.8);
+        { const l = bossAt(e, 'lamp', e.side); glow(cx, this.st, Math.round(l.x - camX), Math.round(l.y - camY), 16, e.phase === 3 ? '#ff3b30' : '#fff27a', 0.8); }
       }
-      if (e.boss && e.inv > 0) { const r = 26 + Math.sin(this.t * 20) * 2; ring(cx, x, y - e.hy, r, C.gold, 2, 1); }
-      if (e.boss && e.phase === 3 && (e.type === 'undertaker' || e.type === 'bart') && this.r() < 0.5) this.part(e.x + (this.r() - 0.5) * 16, e.y - e.hy * 2, 0, -18, 0.5, e.type === 'undertaker' ? '#7dffb0' : this.col.smoke, 1);
-      if (e.boss && e.phase >= 2 && e.type === 'kate' && this.r() < 0.3) this.part(e.x + e.face * 30, e.y - 16, 0, -14, 0.6, this.col.smoke, 1);
+      if (e.boss && e.inv > 0 && !e.morph) { const r = Math.max(26, e.hw + 6) + Math.sin(this.t * 20) * 2; ring(cx, x, y - e.hy, r, C.gold, 2, Math.min(1, (e.hh + 8) / r)); }
+      if (e.boss && e.phase === 3 && (e.type === 'undertaker' || e.type === 'bart') && this.r() < 0.5) this.part(e.x + (this.r() - 0.5) * e.hw, e.y - e.bh + 4, 0, -18, 0.5, e.type === 'undertaker' ? '#7dffb0' : this.col.smoke, 1);
+      if (e.boss && e.phase >= 2 && e.type === 'kate' && this.r() < 0.3) { const g0 = bossAt(e, 'gun'); this.part(g0.x, g0.y, 0, -14, 0.6, this.col.smoke, 1); }
     }
   },
 };

@@ -47,7 +47,7 @@ function watch(page, label) {
   // Loading screens (2.5-7s) are skipped in every block except the one that tests them.
   if (!label.startsWith('load')) page.addInitScript(() => { try { localStorage.setItem('deadeye.fastload', '1'); } catch { /* opaque origin */ } });
   page.on('console', (m) => { if (m.type() === 'error') errs.push(`[${label}] console: ${m.text()}`); });
-  page.on('pageerror', (e) => errs.push(`[${label}] pageerror: ${e.message}`));
+  page.on('pageerror', (e) => errs.push(`[${label}] pageerror: ${e.message}${process.env.DD_STACK ? '\n' + e.stack : ''}`));
   page.on('requestfailed', (r) => errs.push(`[${label}] requestfailed: ${r.url()} ${r.failure() && r.failure().errorText}`));
   page.on('response', (r) => { if (r.status() >= 400) errs.push(`[${label}] HTTP ${r.status()}: ${r.url()}`); });
   return errs;
@@ -1862,6 +1862,51 @@ async function main() {
     ok(b.quick >= 6 && b.cannon >= 3 && b.graves > 0 && b.acid > 0 && b.storm > 0, "boss gear: quickdraw bursts, cannonballs, grave hands, acid splash, soul storm all fire", JSON.stringify(b));
     ok(b.armor === false || b.shell < b.plainHit, 'Mossback Shell: hits hurt less', JSON.stringify([b.shell, b.plainHit]));
     ok(/6 shots/.test(b.texts) && /3rd shot/.test(b.texts) && /grave hands/.test(b.texts) && /steam charge/.test(b.texts) && /15% less/.test(b.texts) && /soul storm/.test(b.texts), 'boss gear texts match the powers');
+    ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
+    await ctx.close();
+  }
+
+  console.log('\nBoss sprites, hitboxes, phase changes');
+  if (want(22)) {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(SEED);
+    const page = await ctx.newPage(); const errs = watch(page, 'bosses');
+    await page.goto(BASE); await page.waitForTimeout(400);
+    const r = await page.evaluate(async () => {
+      const { Stage, newBuild } = await import('/js/run/stage.js'); const MAP = await import('/js/data/map.js'); const F = await import('/js/data/foes.js');
+      const cv = document.createElement('canvas'); cv.width = 426; cv.height = 197; const cx = cv.getContext('2d');
+      const o = {};
+      for (let k = 1; k <= 6; k++) {
+        const B = k * 3, info = F.stopInfo(B), st = MAP.stagesFor(B);
+        const s = new Stage({ bounty: B, lvl: info.lvl, area: info.area, stages: st.length, index: 0, def: st[0], build: newBuild(), settings: { shake: 'off', damageNumbers: false }, seed: 7, biome: info.area.ground, boss: info.area.boss });
+        s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.input = { axis: () => ({ x: 0, y: 0 }), takeDash: () => false, takeAbility: () => false, joy: {}, lastKeyboard: 0 }; s.cheatGod = true; s.noFire = true;
+        const e = s.boss, id = e.type; s.update(1 / 60);
+        const row = { h: e.bh, w: e.bw, hw: e.hw, hh: e.hh, gun: !!e.anc.gun };
+        // body box: a shot near the edge of the body lands, one just past it does not
+        e.inv = 0; e.spawnT = 1; e.st = ''; e.hidden = false; e.untarget = false; s.enemies.items.forEach((q) => { if (q !== e) q.hp = 0; });
+        const ex = e.x, ey = e.y, hp0 = e.hp; s.bullets.clear && s.bullets.clear();
+        s.fire(ex + e.hw - 11, ey - e.hy, 0, 5, false); for (let i = 0; i < 2; i++) { e.x = ex; e.y = ey; s.update(1 / 120); }
+        row.edgeHit = e.hp < hp0;
+        const hp1 = e.hp; s.fire(ex + e.hw + 12, ey - e.bh - 40, Math.PI / 2, 5, false); for (let i = 0; i < 40; i++) { e.x = ex; e.y = ey; s.update(1 / 120); }
+        row.pastMiss = e.hp === hp1;
+        // phase change: invulnerable morph, new look, then back to normal
+        const w1 = e.fr[0];
+        s.setBossPhase(e, 2); const mid = { morph: !!e.morph, inv: e.inv > 0, ph: e.phase };
+        for (let t = 0; t < 0.5; t += 1 / 60) { s.update(1 / 60); }
+        s.draw(cx); row.midT = e.morph ? +e.morph.t.toFixed(1) : -1;
+        const hpM = e.hp; s.damageEnemy(e, 50, false, 0, 0, 0); row.immune = e.hp === hpM;
+        for (let t = 0; t < 1; t += 1 / 60) s.update(1 / 60);
+        row.after = !e.morph && e.phase === 2 && e.fr[0] !== w1;
+        s.setBossPhase(e, 3); for (let t = 0; t < 0.4; t += 1 / 60) s.update(1 / 60); s.draw(cx); for (let t = 0; t < 1; t += 1 / 60) s.update(1 / 60);
+        row.p3 = !e.morph && e.phase === 3; row.mid = mid.morph && mid.inv && mid.ph === 2;
+        o[id] = row;
+      }
+      return o;
+    });
+    const all = Object.entries(r);
+    ok(all.length === 6 && all.every(([, v]) => v.h >= 48 && v.gun), 'all 6 bosses use the new art, about 2x the cowboy (25px), with gun anchors', JSON.stringify(all.map(([k, v]) => k + ':' + v.w + 'x' + v.h)));
+    ok(all.every(([, v]) => v.edgeHit && v.pastMiss), 'boss hitbox covers the body: a shot at the edge hits, one past it misses', JSON.stringify(r));
+    ok(all.every(([, v]) => v.mid && v.midT > 0 && v.immune && v.after && v.p3), 'phase change: an invulnerable transformation, then the new look', JSON.stringify(r));
     ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
     await ctx.close();
   }

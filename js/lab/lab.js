@@ -57,7 +57,7 @@ function applyGear() {
   let note = `${cap(RARITY[gun.rarity])} ${T.name.toLowerCase()}, level ${gun.ilvl}: ${per} damage a shot, one every ${T.interval}s. Full kit gives ${s.S.maxHp} HP.`;
   if (L.avg) {
     const lo = L.lo, rs = lo.rarities.map((r) => cap(RARITY[r])).join(', ');
-    note = `Average player at stop ${L.elvl}${boss ? ' (boss)' : ''}: gear ${rs} at level ${lo.ilvl}; upgrades ${lo.up[0]} damage, ${lo.up[1]} fire rate, ${lo.up[2]} crit; ${lo.perks.length} perks. ` + note;
+    note = `Average player at stop ${L.elvl}${boss ? ' (boss)' : ''}: gear ${rs} at level ${lo.ilvl}; ${lo.perks.length} perks. ` + note;
   } else if (L.gun === 'gatling' && L.rarity < 3) note += ' Gatlings start at Epic.';
   $('gunnote').textContent = note;
   document.querySelectorAll('#rar button, #glvl').forEach((b) => { b.disabled = L.avg; });

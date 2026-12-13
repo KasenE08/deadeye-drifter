@@ -295,20 +295,26 @@ export const RENDER = {
     const shooting = !v2 && (e.st === 'aim' || e.st === 'burst' || e.st === 'ring' || e.st === 'cast' || e.st === 'slam' || e.st === 'quick') && e.shootFrames;
     const frames = v2 ? e.fr : shooting ? e.shootFrames : e.frames;
     const fps = e.def.fps || 6;
-    const fr = frames[Math.floor(e.ph * fps * (e.st === 'charge' ? 3 : 1)) % frames.length];
+    const fi = Math.floor(e.ph * fps * (e.st === 'charge' ? 3 : 1)), fr = frames[fi % frames.length];
     const x = Math.round(e.x - camX), y = Math.round(e.y - camY - (e.alt || 0));
-    if (x < -40 || x > this.w + 40 || y < -10 || y > this.h + 40) return;
-    if (e.ai !== 'flyer') { const sw = Math.max(6, (fr.w * 0.55) | 0); cx.globalAlpha = 0.3; R(cx, x - (sw >> 1), y - 1, sw, 2, C.shadow); cx.globalAlpha = 1; }
+    const mg = e.boss && fr ? (fr.w >> 1) + 10 : 40;
+    if (x < -mg || x > this.w + mg || y < -10 || y > this.h + 40 + (e.boss && fr ? fr.h : 0)) return;
+    if (!fr) return;
+    if (e.boss && e.hw) { cx.globalAlpha = 0.3; ellipse(cx, x, y - 1, Math.round(fr.w * 0.36), 3, C.shadow); cx.globalAlpha = 1; }
+    else if (e.ai !== 'flyer') { const sw = Math.max(6, (fr.w * 0.55) | 0); cx.globalAlpha = 0.3; R(cx, x - (sw >> 1), y - 1, sw, 2, C.shadow); cx.globalAlpha = 1; }
+    if (e.boss && e.morph) { this.drawMorph(cx, e, fi, x, y); return; }
     if (e.spawnT < 0.2 && ((e.spawnT * 30) | 0) % 2) return;
     if (e.elite || e.type === 'golden') glow(cx, this.st, x, y - e.hy, 14 + (e.elite ? 4 : 0), '#ffd23a', 0.45 + Math.sin(this.t * 6 + e.ph) * 0.15);
-    let spr = fr;
+    let spr = fr, over = null;
     const tele = (v2 ? e.tele : (e.st === 'wind' || e.st === 'aim' || e.st === 'crouch' || e.st === 'rear' || e.st === 'quick')) && ((this.t * 14) | 0) % 2 === 0;
-    if (e.flash > 0) spr = silhouette(fr, '#ffffff');
+    if (e.flash > 0) { if (e.boss) over = silhouette(fr, '#ffffff'); else spr = silhouette(fr, '#ffffff'); } // bosses: a light white wash, not a blank shape
     else if (tele) spr = silhouette(fr, C.warn);
     if (v2 && e.boss && e.type === 'ironhorse' && e.st === 'charge') { const j = ((this.t * 30) | 0) % 2; drawSprite(cx, spr, x, y + j, { flip: e.face < 0 }); }
     else if (v2 && e.type === 'gator' && e.st === 'roll') { cx.save(); cx.translate(x, y - fr.h / 2); cx.rotate(e.ph * 2); const s2 = e.face < 0 ? flipped(spr) : spr; cx.drawImage(s2.c, -(s2.w >> 1), -(s2.h >> 1)); cx.restore(); }
     else drawSprite(cx, spr, x, y, { flip: e.face < 0 });
+    if (over) { cx.globalAlpha = 0.45; drawSprite(cx, over, x, y, { flip: e.face < 0 }); cx.globalAlpha = 1; }
     if (v2) {
+      if (e.boss) this.drawBossFlash(cx, e);
       if (!e.boss && (this.o.bars || e.elite || e.def.tier === 'slow') && e.hp < e.maxHp) { const bw = e.elite ? 18 : 12, by = e.ai === 'flyer' ? y + 3 : y + 2; R(cx, x - bw / 2 - 1, by - 1, bw + 2, 4, C.ink); R(cx, x - bw / 2, by, Math.max(1, bw * e.hp / e.maxHp), 2, e.elite ? C.gold : C.hp); }
       return;
     }

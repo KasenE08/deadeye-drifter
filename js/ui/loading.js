@@ -7,7 +7,7 @@
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
 import { BOSSES2 } from '../data/foes.js';
-import { BOSS_ART } from '../data/foeart.js';
+import { BOSS_ART, BOSS_ANCHORS } from '../data/foeart.js';
 import { stopReward } from '../data/map.js';
 import { Vista } from '../gallery/scenes.js';
 import { buildSprite, drawSprite, makeCanvas, ctx2d, gradeCanvas } from '../engine/pixel.js';
@@ -329,11 +329,12 @@ function wantedPoster(bossId, B) {
   const P = (BOSS_ART[bossId] || BOSS_ART.bart)[0];
   const spr = buildSprite(P.sets.walk[0], ART, { key: 'ld-boss-' + bossId, mats: P.mats });
   R(14, 30, W - 28, 60, '#c8b080'); R(15, 31, W - 30, 58, '#a89060');
-  // mugshot: head and shoulders at 2x, cropped to the frame (the train fits whole at 1x)
-  const k = spr.w * 2 <= W - 30 ? 2 : 1;
+  // mugshot at 1x, standing on the frame's floor; wide bosses centre on the head
+  const hd = (BOSS_ANCHORS[bossId] || BOSS_ANCHORS.bart)[0].head, fw = W - 30;
+  const ox = spr.w <= fw ? Math.round(W / 2 - spr.w / 2) : Math.round(W / 2 - Math.max(fw / 2, Math.min(spr.w - fw / 2, hd[0] + 1)));
   cx.imageSmoothingEnabled = false;
   cx.save(); cx.beginPath(); cx.rect(15, 31, W - 30, 58); cx.clip();
-  cx.drawImage(spr.c, Math.round(W / 2 - spr.w * k / 2), k === 2 ? 33 : Math.round(89 - spr.h), spr.w * k, spr.h * k);
+  cx.drawImage(spr.c, ox, Math.max(31, 89 - spr.h), spr.w, spr.h);
   cx.restore();
   const b = BOSSES2[bossId] || BOSSES2.bart;
   drawText(cx, b.name, W / 2, 95, { align: 'c', color: ink });

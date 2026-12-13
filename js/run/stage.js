@@ -19,9 +19,10 @@ import { RENDER } from './render.js';
 import { FOE_METHODS } from './foes.js';
 import { PERK_METHODS } from './perkfx.js';
 import { ABILITY_METHODS } from './abilities.js';
+import { BOSSFX_METHODS } from './bossfx.js';
 const NO_EVENT = {};
 /** Clear per-enemy perk state (pooled enemies are reused). */
-export function resetPk(e) { e.burnT = 0; e.burnTk = 0; e.burnD = 0; e.spkT = 0; e.knT = 0; e.fireT = 0; e.dashHit = -1; e.wanted = false; e.graveUntil = 0; e.graveId = 0; }
+export function resetPk(e) { e.burnT = 0; e.burnTk = 0; e.burnD = 0; e.spkT = 0; e.knT = 0; e.fireT = 0; e.dashHit = -1; e.wanted = false; e.graveUntil = 0; e.graveId = 0; e.hw = 0; e.morph = null; }
 
 const LASSO_RANGE = 170; // px from the player (about the visible half-screen)
 export const ROPE_SHOW = 0.5; // s the thrown rope stays drawn
@@ -303,7 +304,8 @@ export class Stage {
         const e = E.items[j];
         if (e.hp <= 0 || e.spawnT < 0.1 || e.untarget) continue;
         const dx = bl.x - e.x, dy = bl.y - (e.y - e.hy - e.alt), rr = e.rad + 2;
-        if (dx * dx + dy * dy >= rr * rr) continue;
+        if (e.hw) { if (Math.abs(dx) > e.hw + 2 || Math.abs(dy) > e.hh + 2) continue; } // bosses: body box
+        else if (dx * dx + dy * dy >= rr * rr) continue;
         let seen = false;
         for (let h = 0; h < bl.nh; h++) if (bl.hit[h] === e) { seen = true; break; }
         if (seen) continue;
@@ -1161,4 +1163,4 @@ export class Stage {
   }
 }
 
-Object.assign(Stage.prototype, RENDER, FOE_METHODS, PERK_METHODS, ABILITY_METHODS);
+Object.assign(Stage.prototype, RENDER, FOE_METHODS, PERK_METHODS, ABILITY_METHODS, BOSSFX_METHODS);
