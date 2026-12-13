@@ -279,15 +279,15 @@ async function main() {
     ok(wc.st === 'cleared' && wc.wave === 1 && wc.banner === 'WAVE CLEAR!' && !wc.pick, 'wave down: WAVE CLEAR! (a moment to grab the drops)', JSON.stringify(wc));
     await page.waitForSelector('#perk-pick', { timeout: 4000 });
     const bk = await page.evaluate(() => ({ title: document.querySelector('#perk-pick .pick-lv').textContent, secs: document.getElementById('pick-secs')?.textContent, bar: !!document.getElementById('pick-timer'), st: window.__dd.run.waveSt, t: window.__dd.run.t }));
-    ok(bk.title === 'WAVE CLEAR!' && bk.secs === '5' && bk.bar && bk.st === 'break', 'perk break: WAVE CLEAR! free perk with a 5-second timer', JSON.stringify(bk));
+    ok(bk.title === 'WAVE CLEAR!' && bk.secs === '15' && bk.bar && bk.st === 'break', 'perk break: WAVE CLEAR! free perk with a 15-second timer', JSON.stringify(bk));
     if (shotsDir) { await page.waitForTimeout(1200); await snap(page, { path: path.join(shotsDir, '14-wave-break.png') }); }
     const perks0 = await page.evaluate(() => window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0));
     const tw = Date.now();
-    await page.waitForFunction(() => !document.getElementById('perk-pick') || document.querySelector('#perk-pick .pick-lv').textContent !== 'WAVE CLEAR!', null, { timeout: 9000 });
+    await page.waitForFunction(() => !document.getElementById('perk-pick') || document.querySelector('#perk-pick .pick-lv').textContent !== 'WAVE CLEAR!', null, { timeout: 19000 });
     const waited = Date.now() - tw;
     for (let i = 0; i < 20 && (await page.evaluate(() => !!document.getElementById('perk-pick') || window.__dd.run.waveSt !== 'fight')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); } // saved level-ups, if any
     const w2 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0), st: window.__dd.run.waveSt, wave: window.__dd.run.wave, left: window.__dd.run.waveLeft, banner: window.__dd.run.banner && window.__dd.run.banner.text, t: window.__dd.run.t }));
-    ok(waited > 3000 && waited < 6500 && w2.perks > perks0, 'time runs out: a perk is picked for you', `${waited}ms ${perks0}->${w2.perks}`);
+    ok(waited > 13000 && waited < 16500 && w2.perks > perks0, 'time runs out: a perk is picked for you', `${waited}ms ${perks0}->${w2.perks}`);
     ok(w2.st === 'fight' && w2.wave === 1 && w2.left === 6 && (w2.banner === 'WAVE 2' || w2.banner === 'GOLDEN BANDIT!') && Math.abs(w2.t - bk.t) < 0.5, 'then WAVE 2 rolls in (6 to take down); the game was paused during the break', JSON.stringify(w2));
     await page.waitForTimeout(900);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '14-wave-2.png') });
@@ -658,7 +658,7 @@ async function main() {
     ok(r.flask, 'perks set their level for the engine');
     ok(r.texts, 'every perk and evolution has card text at each level');
     ok(r.kinds.n === 18 && r.kinds.b1 === 'fight' && r.kinds.b2 === 'fight' && r.kinds.boss === 'boss', '18 stops: a bounty is one fight; a boss stop is the boss only', JSON.stringify(r.kinds));
-    ok(r.times === '' && r.waves === '5/6/8/10/12 | 6/8/10/12/14 | 6/8/10/12/14' && r.wavesRamp && r.breakPick === 5, 'every fight: 5 waves, no clock; waves get bigger and faster; 5s perk breaks', r.times + ' ' + r.waves);
+    ok(r.times === '' && r.waves === '5/6/8/10/12 | 6/8/10/12/14 | 6/8/10/12/14' && r.wavesRamp && r.breakPick === 15, 'every fight: 5 waves, no clock; waves get bigger and faster; 15s perk breaks', r.times + ' ' + r.waves);
     ok(r.elites.every((x) => x > 0) && r.elites[2] > r.elites[0] && r.eliteWave.every((w) => w >= 1 && w <= 3), 'elites can show up in any bounty (more often later) + one announced elite mid-fight', JSON.stringify([r.elites, r.eliteWave]));
     ok(r.tiers === 'normal+quick | normal+quick+slow | normal+quick | normal+quick+slow', 'enemy tiers: bounty 1 normal + quick, bounty 2 all three', r.tiers);
     ok(r.boss.n === 1 && r.boss.perks === 0 && r.boss.adds === 'normal+quick', 'boss stop: no free perks (the area build carries in), a trickle of adds', JSON.stringify(r.boss));

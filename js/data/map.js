@@ -1,6 +1,6 @@
 // The map: Town + 6 areas x (2 bounties + a boss) = 18 stops. Level climbs ~2 a stop (1, 4, 6 ... 36).
 // A bounty is one fight in 5 waves, no clock: each wave puts all its enemies on the board, and the
-// next one waits until they're all down. Between waves: a 5-second perk break (a free perk + any
+// next one waits until they're all down. Between waves: a 15-second perk break (a free perk + any
 // level-ups saved from the wave). Clear wave 5 to win. Bounty 1 of an area: Normal + Quick;
 // bounty 2: all three. Elites show up at random in any wave (more often further out).
 // A boss stop is the boss alone (your area build carries in; area stragglers wander in for XP).
@@ -8,7 +8,7 @@
 import { AREAS, BOSSES2, stopInfo, tiersAt, levelScale } from './foes.js';
 
 export const STOP_COUNT = 18;
-export const BREAK_PICK = 5;   // seconds to choose a perk between waves (then one is picked for you)
+export const BREAK_PICK = 15;  // seconds to choose a perk between waves (then one is picked for you)
 export const LEGEND_STARS = 10; // per Ride into Legend (after Hollow Jack)
 
 /** The 5 waves of bounty k (1 or 2): how many enemies (all on the board at once) and how fast they move. */

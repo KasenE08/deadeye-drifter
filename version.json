@@ -1,7 +1,14 @@
 {
-  "version": "1.7.0",
+  "version": "1.7.1",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.7.1",
+      "date": "2026-12-13",
+      "notes": [
+        "You now get 15 seconds to pick a perk between waves (was 5)"
+      ]
+    },
     {
       "version": "1.7.0",
       "date": "2026-12-13",
