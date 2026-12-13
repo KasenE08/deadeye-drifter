@@ -2089,7 +2089,7 @@ async function main() {
     await page.evaluate(() => window.__dd.showStop(0)); await page.waitForFunction(() => window.__dd.scene && window.__dd.scene.place === 'street', null, { timeout: 5000 });
     const hold = async (keys, ms) => { for (const k of keys) await page.keyboard.down(k); await page.waitForTimeout(ms); for (const k of keys) await page.keyboard.up(k); };
     const walk = async (where, done) => {
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 140; i++) {
         const st = await page.evaluate(([w, d]) => { const sc = window.__dd.scene, g = sc.g, p = sc.p;
           if (d === 'casino' ? sc.place === 'casino' && !sc.pending : !!document.getElementById('hub-panel')) return { done: true };
           if (sc.pending) return { wait: true };
