@@ -123,7 +123,7 @@ export const bossFor = (B) => BOSS_ORDER[(B - 1) % BOSS_ORDER.length];
 export const bountyReward = (B) => Math.round((40 + 30 * B) * (B % 5 === 0 ? 2 : 1));
 
 /** XP needed to go from level L to L+1. */
-export const xpToNext = (level) => 4 + level * 3;
+export const xpToNext = (level) => 3 + level; // flat-ish: about 13 perk picks across an area (perks only come from levels)
 
 export const WORLD = { w: 960, h: 640 };
 export const BOSS_WORLD = { w: 560, h: 380 };

@@ -1,7 +1,7 @@
 // The map: Town + 6 areas x (2 bounties + a boss) = 18 stops. Level climbs ~2 a stop (1, 4, 6 ... 36).
 // A bounty is one fight in 5 waves, no clock: each wave puts all its enemies on the board, and the
-// next one waits until they're all down. Between waves: a 15-second perk break (a free perk + any
-// level-ups saved from the wave). Clear wave 5 to win. Bounty 1 of an area: Normal + Quick;
+// next one waits until they're all down. Level-ups wait for the break after the wave (15s a pick; perks
+// only come from levels, no wave gets one). Clear wave 5 to win. Bounty 1 of an area: Normal + Quick;
 // bounty 2: all three. Elites show up at random in any wave (more often further out).
 // A boss stop is the boss alone (your area build carries in; area stragglers wander in for XP).
 // Gear drops at the stop's level and leans toward the area's look.
@@ -22,9 +22,11 @@ export function wavesFor(k, a = 0) {
 /** Stages for stop n: one fight, or the boss. */
 export function stagesFor(n) {
   const info = stopInfo(n), a = info.areaIndex;
-  if (info.boss) return [{ kind: 'boss', label: 'BOSS', adds: { alive: 2, interval: 4.5, tiers: ['normal', 'quick'] } }];
+  if (info.boss) return [{ kind: 'boss', label: 'BOSS', adds: { alive: 2, interval: 4.5, tiers: ['normal', 'quick'], dmg: 0.6 } }];
+  const waves = wavesFor(info.k, a), base = wavesFor(info.k, 0), sum = (w) => w.reduce((t, x) => t + x.kills, 0);
   return [{
-    kind: 'fight', label: `BOUNTY ${info.k}`, waves: wavesFor(info.k, a), tiers: tiersAt(info.k),
+    kind: 'fight', label: `BOUNTY ${info.k}`, waves, tiers: tiersAt(info.k),
+    xpMult: sum(base) / sum(waves), // the same XP per bounty in every area, however big its waves
     eliteChance: 0.02 + 0.008 * a, // per enemy, any wave (counts toward the wave)
     eliteWave: 1 + ((n * 7) % 3),   // plus one announced elite in wave 2, 3 or 4
   }];

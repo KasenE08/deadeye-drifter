@@ -125,7 +125,6 @@ export class Bounty {
     this.stage.resize(this.w, this.h, this.rawSafe || this.safe);
     if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
     this.freePicks = this.build.owed || 0; this.build.owed = 0; // level-ups won at the area's last stop
-    this.inBreak = false; this.breakFree = 0;
   }
 
   nextStage() {
@@ -172,32 +171,29 @@ export class Bounty {
     return true;
   }
 
-  /** Between waves: a free perk, then the level-ups saved from the wave (5s each), then the next wave. */
+  /** Between waves: the level-ups saved from the wave (15s each), then the next wave. No level-up, no stop. */
   waveBreak() {
     const st = this.stage;
-    if (!this.inBreak) { this.inBreak = true; this.breakFree = 1; }
-    if (this.breakFree > 0) return this.openPick(true, true);
     if (st.pendingLevels > 0) return this.tip('levelup') || this.openPick(false, true);
-    this.inBreak = false;
     st.nextWave();
     if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
   }
 
-  /** Level-up pick, or (free) a level-up owed from the area's last stop / the wave break's free perk (+ an evolution card). */
+  /** Level-up pick, or (free) a level-up owed from the area's last stop. Partners held: a 4th, glowing evolution card. */
   openPick(free = false, inBreak = false) {
     const st = this.stage, b = this.build;
     if (this.input) { this.input.enabled = false; this.input.release(); }
     const choices = rollChoices(this.r, b.perks, st.S.luck, 3);
-    const evo = inBreak && free ? evolutionCard(this.r, b.perks) : null; // partners held: a 4th, glowing card
+    const evo = evolutionCard(this.r, b.perks);
     if (evo) choices.push(evo);
-    if (!choices.length) { if (inBreak) { this.breakFree = 0; st.pendingLevels = 0; } else if (free) this.freePicks = 0; else st.pendingLevels = 0; return; }
-    const pending = inBreak ? this.breakFree + st.pendingLevels : free ? this.freePicks : st.pendingLevels;
+    if (!choices.length) { if (free) this.freePicks = 0; else st.pendingLevels = 0; return; }
+    const pending = free ? this.freePicks : st.pendingLevels;
     this.overlay = openPerkPick({
-      level: b.level - (free && !inBreak ? this.freePicks : st.pendingLevels) + 1, title: inBreak && free ? 'WAVE CLEAR!' : free ? 'LEVEL UP!' : null, choices, perks: b.perks, pending,
+      level: b.level - pending + 1, title: free ? 'LEVEL UP!' : null, choices, perks: b.perks, pending,
       timer: inBreak ? BREAK_PICK : 0,
       onPick: (c) => {
         st.takePerk(c);
-        if (inBreak && free) this.breakFree--; else if (free) this.freePicks--; else st.pendingLevels--;
+        if (free) this.freePicks--; else st.pendingLevels--;
         this.overlay = null;
         if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = !inBreak; }
       },

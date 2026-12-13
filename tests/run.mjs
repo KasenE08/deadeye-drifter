@@ -274,32 +274,38 @@ async function main() {
     await page.waitForTimeout(100);
     ok(await page.evaluate(() => window.__dd.run.waveLeft === 4 && window.__dd.run.wave === 0), 'one down: 4 left, same wave');
     const g2 = await page.evaluate(() => window.__dd.run.b.gold);
+    await page.evaluate(() => { const r = window.__dd.run; r.addXp(r.b.xpNext - r.b.xp); }); // a level-up during wave 1
     await page.evaluate(() => window.__dd.run.clearWave());
-    const wc = await page.evaluate(() => ({ st: window.__dd.run.waveSt, wave: window.__dd.run.wave, banner: window.__dd.run.banner && window.__dd.run.banner.text, pick: !!document.getElementById('perk-pick') }));
-    ok(wc.st === 'cleared' && wc.wave === 1 && wc.banner === 'WAVE CLEAR!' && !wc.pick, 'wave down: WAVE CLEAR! (a moment to grab the drops)', JSON.stringify(wc));
+    const wc = await page.evaluate(() => ({ st: window.__dd.run.waveSt, wave: window.__dd.run.wave, banner: window.__dd.run.banner && window.__dd.run.banner.text, pick: !!document.getElementById('perk-pick'), pending: window.__dd.run.pendingLevels }));
+    ok(wc.st === 'cleared' && wc.wave === 1 && wc.banner === 'WAVE CLEAR!' && !wc.pick && wc.pending >= 1, 'wave down: WAVE CLEAR! (a moment to grab the drops; the level-up waits)', JSON.stringify(wc));
     await page.waitForSelector('#perk-pick', { timeout: 4000 });
-    const bk = await page.evaluate(() => ({ title: document.querySelector('#perk-pick .pick-lv').textContent, secs: document.getElementById('pick-secs')?.textContent, bar: !!document.getElementById('pick-timer'), st: window.__dd.run.waveSt, t: window.__dd.run.t }));
-    ok(bk.title === 'WAVE CLEAR!' && bk.secs === '15' && bk.bar && bk.st === 'break', 'perk break: WAVE CLEAR! free perk with a 15-second timer', JSON.stringify(bk));
+    const bk = await page.evaluate(() => ({ title: document.querySelector('#perk-pick .pick-lv').textContent, secs: document.getElementById('pick-secs')?.textContent, bar: !!document.getElementById('pick-timer'), st: window.__dd.run.waveSt, t: window.__dd.run.t, pending: window.__dd.run.pendingLevels }));
+    ok(/^LEVEL \d+!$/.test(bk.title) && bk.secs === '15' && bk.bar && bk.st === 'break', 'break: the level-up from the wave is picked now, with a 15-second timer (no free wave perk)', JSON.stringify(bk));
     if (shotsDir) { await page.waitForTimeout(1200); await snap(page, { path: path.join(shotsDir, '14-wave-break.png') }); }
     const perks0 = await page.evaluate(() => window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0));
     const tw = Date.now();
-    await page.waitForFunction(() => !document.getElementById('perk-pick') || document.querySelector('#perk-pick .pick-lv').textContent !== 'WAVE CLEAR!', null, { timeout: 19000 });
+    await page.waitForFunction((n) => window.__dd.run.pendingLevels < n, bk.pending, { timeout: 19000 });
     const waited = Date.now() - tw;
-    for (let i = 0; i < 20 && (await page.evaluate(() => !!document.getElementById('perk-pick') || window.__dd.run.waveSt !== 'fight')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); } // saved level-ups, if any
+    for (let i = 0; i < 20 && (await page.evaluate(() => !!document.getElementById('perk-pick') || window.__dd.run.waveSt !== 'fight')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); } // more level-ups, if any
     const w2 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0), st: window.__dd.run.waveSt, wave: window.__dd.run.wave, left: window.__dd.run.waveLeft, banner: window.__dd.run.banner && window.__dd.run.banner.text, t: window.__dd.run.t }));
     ok(waited > 13000 && waited < 16500 && w2.perks > perks0, 'time runs out: a perk is picked for you', `${waited}ms ${perks0}->${w2.perks}`);
     ok(w2.st === 'fight' && w2.wave === 1 && w2.left === 6 && (w2.banner === 'WAVE 2' || w2.banner === 'GOLDEN BANDIT!') && Math.abs(w2.t - bk.t) < 0.5, 'then WAVE 2 rolls in (6 to take down); the game was paused during the break', JSON.stringify(w2));
     await page.waitForTimeout(900);
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '14-wave-2.png') });
-    for (let w = 2; w <= 5; w++) {
+    // no level-up in a wave: no break, no perk
+    const xpKeep = await page.evaluate(() => { const r = window.__dd.run, k = r.b.xpNext; r.b.xpNext = 1e9; r.pendingLevels = 0; return k; });
+    const pk2 = await page.evaluate(() => window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0));
+    await page.evaluate(() => window.__dd.run.clearWave());
+    await page.waitForFunction(() => window.__dd.run.waveSt === 'fight' && window.__dd.run.wave === 2, null, { timeout: 4000 }).catch(() => {});
+    const nb = await page.evaluate(() => ({ st: window.__dd.run.waveSt, wave: window.__dd.run.wave, pick: !!document.getElementById('perk-pick'), perks: window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0) }));
+    ok(nb.st === 'fight' && nb.wave === 2 && !nb.pick && nb.perks === pk2, 'no level-up in the wave: no pick, WAVE 3 rolls straight in', JSON.stringify(nb));
+    await page.evaluate((k) => { window.__dd.run.b.xpNext = k; }, xpKeep);
+    for (let w = 3; w <= 5; w++) {
       await page.evaluate(() => window.__dd.run.clearWave());
       if (w === 5) break;
-      await page.waitForSelector('#perk-pick', { timeout: 4000 });
-      for (let i = 0; i < 10 && (await page.$('#perk-pick')); i++) { await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); }
-      await page.waitForFunction(() => window.__dd.run.waveSt === 'fight', null, { timeout: 3000 });
+      for (let i = 0; i < 40 && (await page.evaluate(() => !!document.getElementById('perk-pick') || window.__dd.run.waveSt !== 'fight')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); }
+      ok(await page.evaluate(() => window.__dd.run.waveSt === 'fight'), `wave ${w + 1} rolls in`);
     }
-    const w5 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0) }));
-    ok(w5.perks >= 4, '4 breaks: at least 4 perk levels by the end', JSON.stringify(w5));
     await page.waitForTimeout(300);
     const clr = await page.evaluate(() => ({ ...window.__dd.debug(), won: window.__dd.run.wonEarly, banner: window.__dd.run.banner && window.__dd.run.banner.text }));
     ok(clr.phase === 'clear' && clr.won && clr.banner === 'ALL WAVES DOWN!', 'clearing wave 5 wins: ALL WAVES DOWN!', JSON.stringify({ p: clr.phase, w: clr.won, b: clr.banner }));
@@ -1592,9 +1598,7 @@ async function main() {
       ok(!lv0.tip && !lv0.pick && lv0.pending === 1, 'a level-up mid-wave waits for the break (no menu in the middle of the fight)', JSON.stringify(lv0));
       await page.waitForFunction(() => window.__dd.run.phase === 'play', null, { timeout: 5000 });
       await page.evaluate(() => window.__dd.run.clearWave());
-      await page.waitForSelector('#perk-pick', { timeout: 5000 });
-      ok(await page.evaluate(() => document.querySelector('#perk-pick .pick-lv').textContent === 'WAVE CLEAR!' && /2 TO PICK/.test(document.querySelector('#perk-pick .pick-head').textContent)), 'break: the free perk first (2 to pick)');
-      await page.click('#pick-0'); await page.waitForTimeout(300);
+      await page.waitForSelector('#tip-pop', { timeout: 5000 });
       const lv = await page.evaluate(() => ({ tip: document.querySelector('#tip-pop .px-title')?.textContent, pick: !!document.getElementById('perk-pick'), canPause: window.__dd.bounty.canPause, t: window.__dd.run.t }));
       await page.waitForTimeout(400);
       const t2 = await page.evaluate(() => window.__dd.run.t);

@@ -161,7 +161,7 @@ function stopCard(i) {
   const reward = stopReward(i);
   const kills = wavesFor(info.k, info.areaIndex).map((w) => w.kills).join('·');
   const what = info.boss ? el('div', { class: 'tc-wanted' }, [el('span', {}, 'WANTED'), el('b', {}, boss.name)])
-    : el('div', { class: 'tc-wanted' }, [el('b', {}, '5 WAVES · FREE PERK EACH BREAK')]);
+    : el('div', { class: 'tc-wanted' }, [el('b', {}, '5 WAVES · LEVEL UP FOR PERKS')]);
   const ab = info.k > 1 && (s.areaBuilds || {})[info.areaIndex];
   const build = info.k === 1 ? 'FRESH BUILD FOR THE AREA' : ab ? `YOUR BUILD: ${ab.perks.length} PERKS · LV ${ab.level}` : 'NO BUILD YET · STARTS FRESH';
   const foes = [build, ...(info.boss ? [] : [info.area.normal, info.area.quick, info.k >= 2 ? info.area.slow : null].filter(Boolean).map((id) => FOES[id].name))];

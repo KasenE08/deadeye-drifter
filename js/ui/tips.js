@@ -44,7 +44,7 @@ export const TIPS = {
     'Your perks carry through the whole area: bounty 1, bounty 2, then the boss.'] },
   waves: { icon: 'badge', title: 'WAVES', lines: [
     'Each bounty is 5 waves. The whole wave comes at once: the counter shows how many are left.',
-    'Clear a wave for a 15-second break to pick a free perk (plus any level-ups). Clear wave 5 to win.'] },
+    'Level up during a wave and you pick your perk in the break after it (15 seconds a pick). Clear wave 5 to win.'] },
   elite: { icon: 'coins', title: 'ELITE!', lines: [
     'Elites glow, hit harder and take more shots.',
     'Take them down: they always drop a pile of gold and a shot at gear.'] },

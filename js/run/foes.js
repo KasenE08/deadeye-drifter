@@ -599,14 +599,14 @@ const BOSS = {
 
 /* ---------------- Stage methods ---------------- */
 export const FOE_METHODS = {
-  /** Spawn a map enemy at (x, y). o: {elite, lvl} */
+  /** Spawn a map enemy at (x, y). o: {elite, lvl, speed, dmg (multiplier: boss-fight adds hit softer)} */
   spawnFoe(id, x, y, o = {}) {
     const e = this.enemies.spawn(); if (!e) return null; e.wv = 0; resetPk(e);
     const d = DEFS[id], el = !!o.elite, lvl = o.lvl ?? this.lvl ?? 1, sc = levelScale(lvl);
     e.type = id; e.def = d; e.ai = d.fly ? 'flyer' : 'v2'; e.x = clamp(x, 12, this.W - 12); e.y = clamp(y, 24, this.H - 8);
     const H = this.heat || HEAT0; // Legend heat
     e.hp = e.maxHp = Math.round(foeHp(d.tier, lvl, el) * H.hp); e.lvl = lvl;
-    e.k = sc.dmg * (AREA_BY_ID[d.area]?.dmg || 1) * (el ? ELITE.dmg : 1) * H.dmg; e.dmg = D(e, d.touch);
+    e.k = sc.dmg * (AREA_BY_ID[d.area]?.dmg || 1) * (el ? ELITE.dmg : 1) * H.dmg * (o.dmg || 1); e.dmg = D(e, d.touch);
     e.speed = d.speed * (el ? ELITE.speed : 1) * (o.speed || 1) * H.speed;
     e.elite = el; e.announced = false; e.boss = false; e.stun = 0; e.alt = d.fly ? d.alt : 0;
     e.flash = 0; e.kx = 0; e.ky = 0; e.ph = this.r() * 9; e.face = 1; e.spawnT = 0;

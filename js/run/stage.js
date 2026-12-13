@@ -795,9 +795,9 @@ export class Stage {
     this.perkKill(e);
     if (this.S.leech && this.r() < this.S.leech) { const h = Math.min(Math.max(3, Math.round(this.S.maxHp * 0.03)), this.S.maxHp - b.hp); if (h > 0) { b.hp += h; this.num(this.p.x, this.p.y - 30, h, false, true); } }
     if (this.o.lab) { if (this.onKill) this.onKill(e); return; }
-    const xp = d.xp * (e.elite ? ELITE.xp : 1);
-    const gems = Math.min(10, xp);
-    for (let i = 0; i < gems; i++) this.drop('gem', e.x, y0 + 2, i === 0 ? xp - gems + 1 : 1);
+    const xp = d.xp * (e.elite ? ELITE.xp : 1) * (this.o.def.xpMult || 1); // bigger-wave areas: each kill is worth less
+    const gems = Math.max(1, Math.min(10, Math.round(xp)));
+    for (let i = 0; i < gems; i++) this.drop('gem', e.x, y0 + 2, xp / gems);
     if (e.type === 'golden') {
       b.goldens++;
       const n = GOLDEN.coins[0] + Math.floor(this.r() * (GOLDEN.coins[1] - GOLDEN.coins[0]));
@@ -1039,7 +1039,7 @@ export class Stage {
     const a = this.r() * 6.28, [x, y] = this.offscreen(a);
     for (let i = 0; i < n; i++) {
       const elite = tier !== 'quick' && ec > 0 && this.r() < ec;
-      this.spawnFoe(id, x + (this.r() - 0.5) * 30, y + (this.r() - 0.5) * 22, { elite, lvl: this.lvl, speed: W.speed || 1 });
+      this.spawnFoe(id, x + (this.r() - 0.5) * 30, y + (this.r() - 0.5) * 22, { elite, lvl: this.lvl, speed: W.speed || 1, dmg: A ? A.dmg : 1 });
     }
   }
   /** Wave fights: bring the whole wave in from off-screen, a group every 0.35s (elites count toward it). */
