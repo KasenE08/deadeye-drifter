@@ -1,7 +1,19 @@
 {
-  "version": "1.2.1",
-  "date": "2026-12-12",
+  "version": "1.3.0",
+  "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.3.0",
+      "date": "2026-12-13",
+      "notes": [
+        "Perks reworked: 24 perks, each Lv 1 to 5, and 6 slots. Pick a perk again to level it up.",
+        "GOLD cards (about 1 in 10) give +2 levels at once.",
+        "12 evolutions: hold two partner perks and a glowing 4th card shows up in the next wave break. Take it to merge both into one stronger perk.",
+        "Your build now lasts a whole area: perks, level and XP carry from bounty 1 to bounty 2 to the boss. Full heal at each stop; die and you retry that stop with the build you brought. Beat the boss and the build ends.",
+        "Boss stops no longer give 3 free perks: you bring your area build instead.",
+        "Armadillos bounce off walls once per roll, not twice."
+      ]
+    },
     {
       "version": "1.2.1",
       "date": "2026-12-12",

@@ -3,14 +3,13 @@
 // next one waits until they're all down. Between waves: a 5-second perk break (a free perk + any
 // level-ups saved from the wave). Clear wave 5 to win. Bounty 1 of an area: Normal + Quick;
 // bounty 2: all three. Elites show up at random in any wave (more often further out).
-// A boss stop is the boss alone (you start with 3 free perks; area stragglers wander in for XP).
+// A boss stop is the boss alone (your area build carries in; area stragglers wander in for XP).
 // Gear drops at the stop's level and leans toward the area's look.
 import { AREAS, BOSSES2, stopInfo, tiersAt, levelScale } from './foes.js';
 
 export const STOP_COUNT = 18;
 export const BREAK_PICK = 5;   // seconds to choose a perk between waves (then one is picked for you)
 export const LEGEND_STARS = 10; // per Ride into Legend (after Hollow Jack)
-export const BOSS_PERKS = 3;    // free perks at the start of a boss stop
 
 /** The 5 waves of bounty k (1 or 2): how many enemies (all on the board at once) and how fast they move. */
 export function wavesFor(k) {
@@ -21,7 +20,7 @@ export function wavesFor(k) {
 /** Stages for stop n: one fight, or the boss. */
 export function stagesFor(n) {
   const info = stopInfo(n), a = info.areaIndex;
-  if (info.boss) return [{ kind: 'boss', label: 'BOSS', perks: BOSS_PERKS, adds: { alive: 3, interval: 3.2, tiers: ['normal', 'quick'] } }];
+  if (info.boss) return [{ kind: 'boss', label: 'BOSS', adds: { alive: 3, interval: 3.2, tiers: ['normal', 'quick'] } }];
   return [{
     kind: 'fight', label: `BOUNTY ${info.k}`, waves: wavesFor(info.k), tiers: tiersAt(info.k),
     eliteChance: 0.02 + 0.008 * a, // per enemy, any wave (counts toward the wave)

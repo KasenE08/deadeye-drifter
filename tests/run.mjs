@@ -281,12 +281,12 @@ async function main() {
     const bk = await page.evaluate(() => ({ title: document.querySelector('#perk-pick .pick-lv').textContent, secs: document.getElementById('pick-secs')?.textContent, bar: !!document.getElementById('pick-timer'), st: window.__dd.run.waveSt, t: window.__dd.run.t }));
     ok(bk.title === 'WAVE CLEAR!' && bk.secs === '5' && bk.bar && bk.st === 'break', 'perk break: WAVE CLEAR! free perk with a 5-second timer', JSON.stringify(bk));
     if (shotsDir) { await page.waitForTimeout(1200); await snap(page, { path: path.join(shotsDir, '14-wave-break.png') }); }
-    const perks0 = await page.evaluate(() => window.__dd.run.b.perks.length);
+    const perks0 = await page.evaluate(() => window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0));
     const tw = Date.now();
     await page.waitForFunction(() => !document.getElementById('perk-pick') || document.querySelector('#perk-pick .pick-lv').textContent !== 'WAVE CLEAR!', null, { timeout: 9000 });
     const waited = Date.now() - tw;
     for (let i = 0; i < 20 && (await page.evaluate(() => !!document.getElementById('perk-pick') || window.__dd.run.waveSt !== 'fight')); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); } // saved level-ups, if any
-    const w2 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.length, st: window.__dd.run.waveSt, wave: window.__dd.run.wave, left: window.__dd.run.waveLeft, banner: window.__dd.run.banner && window.__dd.run.banner.text, t: window.__dd.run.t }));
+    const w2 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0), st: window.__dd.run.waveSt, wave: window.__dd.run.wave, left: window.__dd.run.waveLeft, banner: window.__dd.run.banner && window.__dd.run.banner.text, t: window.__dd.run.t }));
     ok(waited > 3000 && waited < 6500 && w2.perks > perks0, 'time runs out: a perk is picked for you', `${waited}ms ${perks0}->${w2.perks}`);
     ok(w2.st === 'fight' && w2.wave === 1 && w2.left === 6 && w2.banner === 'WAVE 2' && Math.abs(w2.t - bk.t) < 0.5, 'then WAVE 2 rolls in (6 to take down); the game was paused during the break', JSON.stringify(w2));
     await page.waitForTimeout(900);
@@ -298,8 +298,8 @@ async function main() {
       for (let i = 0; i < 10 && (await page.$('#perk-pick')); i++) { await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(120); }
       await page.waitForFunction(() => window.__dd.run.waveSt === 'fight', null, { timeout: 3000 });
     }
-    const w5 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.length }));
-    ok(w5.perks >= 4, '4 breaks: at least 4 perks by the end', JSON.stringify(w5));
+    const w5 = await page.evaluate(() => ({ perks: window.__dd.run.b.perks.reduce((t, p) => t + p.lv, 0) }));
+    ok(w5.perks >= 4, '4 breaks: at least 4 perk levels by the end', JSON.stringify(w5));
     await page.waitForTimeout(300);
     const clr = await page.evaluate(() => ({ ...window.__dd.debug(), won: window.__dd.run.wonEarly, banner: window.__dd.run.banner && window.__dd.run.banner.text }));
     ok(clr.phase === 'clear' && clr.won && clr.banner === 'ALL WAVES DOWN!', 'clearing wave 5 wins: ALL WAVES DOWN!', JSON.stringify({ p: clr.phase, w: clr.won, b: clr.banner }));
@@ -566,28 +566,29 @@ async function main() {
       const { Stage, newBuild } = await import('/js/run/stage.js');
       const M = await import('/js/engine/music.js');
       const o = {};
-      // perks + rarity
-      o.nPerks = P.PERKS.length;
-      const rr = rng(5), counts = [0, 0, 0, 0, 0, 0];
-      for (let i = 0; i < 20000; i++) counts[P.rollRarity(rr, 0)]++;
-      o.common = counts[0] / 20000; o.mythic = counts[5];
-      const w0 = P.rarityWeights(0), w4 = P.rarityWeights(4);
-      o.luckShifts = w4[4] / w4.reduce((a, b) => a + b) > 2 * w0[4] / w0.reduce((a, b) => a + b);
-      o.mult = P.RARITY_MULT;
-      o.hollow = P.computeStats([{ id: 'hollow', rarity: 0 }]).dmgMult;
-      o.hollowEpic = P.computeStats([{ id: 'hollow', rarity: 3 }]).dmgMult;
-      o.quick = P.computeStats([{ id: 'quickdraw', rarity: 0 }]).interval;
-      o.caps = P.computeStats(Array(9).fill({ id: 'deadeye', rarity: 5 }).concat(Array(9).fill({ id: 'thickhide', rarity: 5 })));
-      o.chamber = P.computeStats([{ id: 'chamber', rarity: 0 }]).cylinder;
+      // perks: levels, GOLD cards, slots, evolutions
+      o.nPerks = P.PERKS.length; o.nEvos = P.EVOS.length;
+      { const rr = rng(5); let g = 0, n = 0; for (let i = 0; i < 4000; i++) for (const c of P.rollChoices(rr, [], 0, 3)) { n++; if (c.gold) g++; } o.goldRate = g / n; }
       const ch = P.rollChoices(rng(3), [], 0, 3); o.distinct = new Set(ch.map((c) => c.id)).size;
-      const maxed = Array(5).fill({ id: 'hollow', rarity: 0 });
-      let offered = false; const r2 = rng(9);
-      for (let i = 0; i < 300; i++) if (P.rollChoices(r2, maxed, 0, 3).some((c) => c.id === 'hollow')) offered = true;
-      o.maxedOffered = offered;
-      const b = { hp: 40, perks: [] };
-      P.applyPerk(b, { id: 'thickhide', rarity: 0 }); o.thick = { hp: b.hp, max: P.computeStats(b.perks).maxHp };
-      P.applyPerk(b, { id: 'whiskey', rarity: 0 }); o.whiskey = b.hp === P.computeStats(b.perks).maxHp;
-      o.texts = P.PERKS.every((p) => typeof P.perkText({ id: p.id, rarity: 2 }) === 'string');
+      { const b = { hp: 40, perks: [] }; P.applyPerk(b, { id: 'split' }); P.applyPerk(b, { id: 'split' }); P.applyPerk(b, { id: 'split', gold: true }); P.applyPerk(b, { id: 'split', gold: true });
+        o.lv = b.perks.map((p) => p.id + p.lv).join(); o.split5 = P.computeStats(b.perks).split; }
+      { const full = ['split', 'pierce', 'dynamite', 'lasso', 'fan', 'knives'].map((id) => ({ id, lv: 2 })); const r2 = rng(9); let only = true;
+        for (let i = 0; i < 300; i++) for (const c of P.rollChoices(r2, full, 0, 3)) if (!full.some((p) => p.id === c.id)) only = false;
+        o.fullOnlyHeld = only;
+        o.allMaxed = P.rollChoices(rng(1), full.map((p) => ({ ...p, lv: 5 })), 0, 3).length;
+        const someMax = full.map((p, i) => ({ ...p, lv: i < 5 ? 5 : 3 })); o.notMaxed = P.rollChoices(rng(2), someMax, 0, 3).map((c) => c.id).join(); }
+      { const b = { hp: 40, perks: [{ id: 'dynamite', lv: 2 }, { id: 'split', lv: 1 }, { id: 'explosive', lv: 2 }] };
+        const card = P.evolutionCard(rng(4), b.perks); o.evoCard = card && card.id + ':' + card.lv;
+        P.applyPerk(b, card); o.evo = b.perks.map((p) => p.id + p.lv).join();
+        const S = P.computeStats(b.perks); o.evoPk = [S.pk.cluster, S.pk.dynamite, S.pk.explosive].join();
+        P.applyPerk(b, { id: 'cluster' }); o.evoUp = b.perks.map((p) => p.id + p.lv).join();
+        o.noEvo = P.evolutionCard(rng(4), [{ id: 'dynamite', lv: 5 }, { id: 'split', lv: 1 }]) === null;
+        o.evoCap = P.evoLevel([{ id: 'knives', lv: 4 }, { id: 'afterimage', lv: 3 }], P.PERK_BY_ID.whirlwind); }
+      o.partners = P.PERKS.every((p) => P.partnerOf(p.id)) && P.EVOS.every((e) => e.from.length === 2);
+      o.norm = JSON.stringify(P.normPerks([{ id: 'split', rarity: 3 }, { id: 'hollow', rarity: 1 }, { id: 'fan', lv: 4 }]));
+      { const b = { hp: 10, perks: [] }; P.applyPerk(b, { id: 'flask' }); o.flask = P.computeStats(b.perks).pk.flask === 1; }
+      o.texts = P.PERKS.concat(P.EVOS).every((p) => [1, 3, 5].every((l) => typeof p.text(l) === 'string' && p.text(l).length > 8))
+        && typeof P.perkText({ id: 'split' }, []) === 'string' && typeof P.perkText({ id: 'cluster', evo: true, lv: 3 }, []) === 'string';
       // bounty structure, scaling, rotation
       const MAP = await import('/js/data/map.js'); const F = await import('/js/data/foes.js'); const BAL = await import('/js/data/balance.js');
       const kinds = (n) => MAP.stagesFor(n).map((x) => x.kind).join(',');
@@ -598,7 +599,7 @@ async function main() {
       o.elites = [1, 2, 16, 17].map((n) => MAP.stagesFor(n)[0].eliteChance);
       o.eliteWave = [1, 2, 4, 5].map((n) => MAP.stagesFor(n)[0].eliteWave);
       o.tiers = [1, 2, 4, 5].map((n) => MAP.stagesFor(n)[0].tiers.join('+')).join(' | ');
-      o.boss = MAP.stagesFor(3)[0]; o.boss = { perks: o.boss.perks, adds: o.boss.adds.tiers.join('+'), n: MAP.stagesFor(3).length };
+      o.boss = MAP.stagesFor(3)[0]; o.boss = { perks: o.boss.perks || 0, adds: o.boss.adds.tiers.join('+'), n: MAP.stagesFor(3).length };
       o.s1 = F.levelScale(1);
       let mono = true; for (let n = 1; n < 36; n++) if (!(F.levelScale(n + 1).hp > F.levelScale(n).hp)) mono = false;
       o.mono = mono;
@@ -646,20 +647,21 @@ async function main() {
       o.songs = M.SONG_NAMES.slice().sort().join(',');
       return o;
     });
-    ok(r.nPerks >= 16, `${r.nPerks} perks`);
-    ok(r.common > 0.55 && r.common < 0.65 && r.mythic < 20, 'rarity odds: ~60% common, mythic very rare', `${(r.common * 100).toFixed(1)}% / ${r.mythic}`);
-    ok(r.luckShifts, 'luck shifts the odds toward rare cards');
-    ok(Math.abs(r.hollow - 1.18) < 1e-6 && Math.abs(r.hollowEpic - 1.36) < 1e-6, 'rarity scales the perk value (+18% common, +36% epic)', `${r.hollow} ${r.hollowEpic}`);
-    ok(Math.abs(r.quick - 0.3 / 1.14) < 1e-6 && r.chamber === 8, 'quickdraw/chamber change the gun', `${r.quick} ${r.chamber}`);
-    ok(r.caps.crit <= 0.75 && r.caps.armor <= 0.5, 'crit and armor caps hold', `${r.caps.crit} ${r.caps.armor}`);
-    ok(r.distinct === 3 && !r.maxedOffered, 'level-up offers 3 different perks, never a maxed one');
-    ok(r.thick.hp === 58 && r.thick.max === 118 && r.whiskey, 'max-HP perks add HP; whiskey heals fully', JSON.stringify(r.thick));
-    ok(r.texts, 'every perk has card text');
+    ok(r.nPerks === 24 && r.nEvos === 12 && r.partners, `24 perks, 12 evolutions, every perk has a partner`, `${r.nPerks}/${r.nEvos}`);
+    ok(r.goldRate > 0.08 && r.goldRate < 0.12, 'about 1 card in 10 is GOLD', r.goldRate.toFixed(3));
+    ok(r.distinct === 3, 'a pick offers 3 different perks');
+    ok(r.lv === 'split5' && r.split5 === 3, 'picking a held perk levels it (GOLD +2), capped at Lv 5', r.lv + ' ' + r.split5);
+    ok(r.fullOnlyHeld && r.allMaxed === 0 && r.notMaxed === 'knives', '6 slots full: only held perks; all at Lv 5: no pick', `${r.fullOnlyHeld} ${r.allMaxed} ${r.notMaxed}`);
+    ok(r.evoUp === 'cluster5,split1', 'a held evolution levels up like any perk (no second copy)', r.evoUp);
+    ok(r.evoCard === 'cluster:4' && r.evo === 'cluster4,split1' && r.evoPk === '4,4,4' && r.noEvo && r.evoCap === 5, 'partners held: the evolution merges both into one slot at their levels added (max 5)', `${r.evoCard} ${r.evo} ${r.evoPk} ${r.evoCap}`);
+    ok(r.norm === '[{"id":"split","lv":1},{"id":"fan","lv":4}]', 'old saved perks convert to Lv 1 (unknown ones dropped)', r.norm);
+    ok(r.flask, 'perks set their level for the engine');
+    ok(r.texts, 'every perk and evolution has card text at each level');
     ok(r.kinds.n === 18 && r.kinds.b1 === 'fight' && r.kinds.b2 === 'fight' && r.kinds.boss === 'boss', '18 stops: a bounty is one fight; a boss stop is the boss only', JSON.stringify(r.kinds));
     ok(r.times === '' && r.waves === '5/6/8/10/12 | 6/8/10/12/14 | 6/8/10/12/14' && r.wavesRamp && r.breakPick === 5, 'every fight: 5 waves, no clock; waves get bigger and faster; 5s perk breaks', r.times + ' ' + r.waves);
     ok(r.elites.every((x) => x > 0) && r.elites[2] > r.elites[0] && r.eliteWave.every((w) => w >= 1 && w <= 3), 'elites can show up in any bounty (more often later) + one announced elite mid-fight', JSON.stringify([r.elites, r.eliteWave]));
     ok(r.tiers === 'normal+quick | normal+quick+slow | normal+quick | normal+quick+slow', 'enemy tiers: bounty 1 normal + quick, bounty 2 all three', r.tiers);
-    ok(r.boss.n === 1 && r.boss.perks === 3 && r.boss.adds === 'normal+quick', 'boss stop: 3 free perks, a trickle of adds', JSON.stringify(r.boss));
+    ok(r.boss.n === 1 && r.boss.perks === 0 && r.boss.adds === 'normal+quick', 'boss stop: no free perks (the area build carries in), a trickle of adds', JSON.stringify(r.boss));
     ok(r.s1.hp === 1 && r.s1.dmg === 1 && r.mono, 'level scaling: stop 1 base, keeps rising');
     ok(r.levels === '1,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36', 'enemy levels: 1, 4, 6 ... 36 (Hollow Jack as tough as before)', r.levels);
     ok(r.reward.join() === '140,260,850,3850', 'stop reward grows; boss stops pay 2.5x', r.reward.join(','));
@@ -1030,8 +1032,8 @@ async function main() {
       o.legBuy = lb.ok && lb.cost === 1 && lb2.ok && lb2.cost === 2 && s5.legend.stars === 7; s5.legend.stars = 0; o.legBuy = o.legBuy && E.buyLegend(s5, 'leggold').why === 'stars';
       o.legDmg = Math.round((P.computeStats([], s5.gear.equipped, E.metaStats(s5)).dmgMult - 1) * 100) / 100;
       s5.legend.levels.headstart = 2;
-      const bt = new Bounty({ settings: window.__dd.save.settings, bounty: 1, gear: s5.gear.equipped, meta: E.metaStats(s5), headStart: E.headStart(s5), seed: 4, hooks: { onEnd() {}, saveSnapshot() {}, music() {} } });
-      o.headStart = { n: bt.build.perks.length, minR: Math.min(...bt.build.perks.map((p) => p.rarity)) };
+      const bt = new Bounty({ settings: window.__dd.save.settings, bounty: 1, gear: s5.gear.equipped, meta: E.metaStats(s5), carry: { perks: [], level: 1, owed: E.headStart(s5) }, seed: 4, hooks: { onEnd() {}, saveSnapshot() {}, music() {} } });
+      o.headStart = { n: bt.build.owed, hs: E.headStart(s5) };
       // ---- casino: blackjack ----
       const C = (r) => ({ r, s: 'S' });
       const bj = fresh({ currency: { gold: 1000 }, progress: { bounty: 5 } });
@@ -1068,7 +1070,7 @@ async function main() {
     ok(r.legend.ok && r.stars === 10 && r.legend.stars === 10 && r.legend.gold === 0 && r.legend.B === 1 && !r.legend.won && r.legend.up === '{"saddlebag":2}' && r.legend.cap === 40 && r.legend.mine === 0, 'Legend: +10 stars; map, gold, upgrades, mine reset (keeps Saddlebag)', JSON.stringify(r.legend));
     ok(r.legend.gun === 'revolver0' && r.legend.hat === null && r.legend.bag === 0, 'Legend: gear resets to a Common Revolver', JSON.stringify(r.legend));
     ok(r.legBuy && r.legDmg === 0.2, 'Legend shop: costs 1, 2, 3… stars; Legendary Aim +10% dmg per level', String(r.legDmg));
-    ok(r.headStart.n === 2 && r.headStart.minR >= 1, 'Head Start: free Uncommon+ perks at the start of a run', JSON.stringify(r.headStart));
+    ok(r.headStart.n === 2 && r.headStart.hs === 2, 'Head Start: free perk picks at the start of an area', JSON.stringify(r.headStart));
     ok(r.limits === '10-100,10-700,10-2650', 'blackjack table limit grows with the furthest stop', r.limits);
     ok(r.values === '21,21,25,17', 'hand values: aces count 1 or 11', r.values);
     ok(r.refuse === 'limit,limit,gold', 'bets outside the limit or above your gold are refused', r.refuse);
@@ -1331,7 +1333,7 @@ async function main() {
     await ctx.close();
   }
 
-  console.log('\niPhone landscape 852x393: REWARDS, badge, boss free perks, results');
+  console.log('\niPhone landscape 852x393: REWARDS, badge, area build, results');
   if (want(10)) {
     const ctx = await browser.newContext(IPHONE);
     await ctx.addInitScript(`if (!localStorage.getItem('deadeye.save')) localStorage.setItem('deadeye.save', JSON.stringify({ schema: 9, tutorial: { firstRunDone: true }, currency: { gold: 2000 }, progress: { bounty: 4 }, records: { totalRuns: 5, bestBounty: 3, bountiesWon: 3, totalKills: 1200 } }));`);
@@ -1365,20 +1367,23 @@ async function main() {
     const bd = await page.evaluate(() => ({ on: window.__dd.save.settings.badge, last: window.__badge[window.__badge.length - 1] }));
     ok(b0 === 0 && bd.on && bd.last === 1, 'app badge: off until turned on in Settings, then shows the claimable count', JSON.stringify({ b0, ...bd }));
     await page.click('#settings-back').catch(() => page.keyboard.press('Escape')); await page.waitForTimeout(150);
-    // boss stop: 3 free perks to start
-    await page.evaluate(() => window.__dd.openHub('map')); await page.waitForTimeout(150);
+    // boss stop: the area build carries in (perks, level, owed level-up picks; full heal)
+    await page.evaluate(() => { window.__dd.save.areaBuilds = { 0: { perks: [{ id: 'split', lv: 3 }, { id: 'fan', lv: 1 }], level: 6, xp: 2, xpNext: 40, owed: 2 } }; window.__dd.openHub('map'); }); await page.waitForTimeout(150);
     await page.evaluate(() => window.__dd.showStop(3)); await page.waitForTimeout(150);
-    ok(/3 FREE PERKS/.test(await page.textContent('#hub-card, .stop-card, #wm-card').catch(() => '')) || (await page.evaluate(() => /3 FREE PERKS/.test(document.getElementById('hub').textContent))), 'boss card: 3 free perks to start');
+    ok(await page.evaluate(() => /YOUR BUILD: 2 PERKS · LV 6/.test(document.getElementById('hub').textContent)), 'boss card: shows the area build');
     await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.bounty, null, { timeout: 5000 });
+    const ab = await page.evaluate(() => { const b = window.__dd.bounty.build; return { perks: b.perks.map((p) => p.id + p.lv).join(), level: b.level, xp: b.xp }; });
+    ok(ab.perks === 'split3,fan1' && ab.level === 6 && ab.xp === 2, 'area build: perks, level and XP carry into the stop', JSON.stringify(ab));
     await page.evaluate(() => window.__dd.cheat({ skip: true }));
     await page.waitForSelector('#perk-pick', { timeout: 8000 });
-    const fp = await page.evaluate(() => ({ title: document.querySelector('#perk-pick').textContent, free: window.__dd.bounty.freePicks, boss: !!window.__dd.run.boss }));
-    ok(/FREE PERK!/.test(fp.title) && /3 TO PICK/.test(fp.title) && fp.free === 3 && fp.boss, 'boss stop: FREE PERK! picker opens at the start', JSON.stringify({ free: fp.free, boss: fp.boss }));
-    if (shotsDir) await snap(page, { path: path.join(shotsDir, '65-boss-free-perk.png') });
+    const fp = await page.evaluate(() => ({ title: document.querySelector('#perk-pick').textContent, free: window.__dd.bounty.freePicks, boss: !!window.__dd.run.boss, hp: window.__dd.run.b.hp, max: window.__dd.run.S.maxHp }));
+    ok(/LEVEL UP!/.test(fp.title) && fp.free === 2 && fp.boss && fp.hp === fp.max, 'level-ups won at the last stop are picked at the start, full HP', JSON.stringify(fp));
+    if (shotsDir) await snap(page, { path: path.join(shotsDir, '65-boss-owed-pick.png') });
     for (let i = 0; i < 40 && (await page.evaluate(() => window.__dd.bounty.freePicks > 0 || !!document.getElementById('perk-pick'))); i++) { if (await page.$('#perk-pick')) await page.click('#pick-0').catch(() => {}); await page.waitForTimeout(200); }
-    const fp2 = await page.evaluate(() => ({ perks: window.__dd.bounty.build.perks.length, free: window.__dd.bounty.freePicks, pick: !!document.getElementById('perk-pick') }));
-    ok(fp2.perks === 3 && fp2.free === 0 && !fp2.pick, '3 picks, then the fight', JSON.stringify(fp2));
+    const fp2 = await page.evaluate(() => ({ lv: window.__dd.bounty.build.perks.reduce((t, p) => t + p.lv, 0), free: window.__dd.bounty.freePicks, pick: !!document.getElementById('perk-pick') }));
+    ok(fp2.lv >= 6 && fp2.free === 0 && !fp2.pick, '2 picks, then the fight', JSON.stringify(fp2));
     await page.evaluate(() => window.__dd.bounty.quit()); await page.waitForSelector('#results'); await page.click('#res-menu'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => { const a = window.__dd.save.areaBuilds[0]; return a && a.perks.length === 2 && a.level === 6 && a.owed === 2; }), 'quit/death: the area build stays as it was going in (retry with it)');
     // a won bounty: streak + quests on the results screen
     await page.evaluate(() => { window.__dd.save.quests.daily[2] = { id: 'wave', t: 'wave', mode: 'max', n: 5, p: 0, claimed: false }; window.__dd.showStop(4); }); await page.waitForTimeout(150);
     await page.click('#btn-ride'); await page.waitForFunction(() => window.__dd.run, null, { timeout: 8000 });
@@ -1390,6 +1395,8 @@ async function main() {
     const rs = await page.evaluate(() => ({ live: !!document.getElementById('res-live'), quests: document.getElementById('res-quests') && document.getElementById('res-quests').textContent, streak: window.__dd.save.streak.n, last: window.__dd.last && window.__dd.last.live, wave: document.getElementById('res-wave').textContent, title: document.querySelector('#results .px-title').textContent }));
     ok(rs.title === 'BOUNTY COMPLETE!' && /ALL 5/.test(rs.wave) && rs.live && /Reach wave 5/.test(rs.quests || '') && rs.streak === 1 && rs.last && rs.last.streak, 'results: all 5 waves, quest progress, streak started', JSON.stringify({ ...rs, last: !!rs.last }));
     ok(await page.evaluate(() => window.__dd.save.progress.bounty === 5 && window.__dd.last.reward === 420), 'stop 4 won: $420 reward, stop 5 unlocked');
+    { const ab2 = await page.evaluate(() => { const a = window.__dd.save.areaBuilds[1]; return a && { n: a.perks.reduce((t, p) => t + p.lv, 0), lv: a.level, run: window.__dd.last.level }; });
+      ok(ab2 && ab2.n >= 4 && ab2.lv === ab2.run, 'stop 4 won: the build is saved for the area\'s next stop', JSON.stringify(ab2)); }
     if (shotsDir) await snap(page, { path: path.join(shotsDir, '68-results-live.png') });
     ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
@@ -1615,7 +1622,7 @@ async function main() {
       { const s = mk(); for (let i = 0; i < 30; i++) s.update(1 / 60); s.drop('coin', s.p.x + 150, s.p.y, 1); for (let i = 0; i < 30; i++) s.update(1 / 60);
         const g0 = s.b.gold; s.stageClear(); for (let i = 0; i < 60 * 3; i++) s.update(1 / 60); o.clear = { left: s.pickups.n, gold: s.b.gold - g0, ended: s.ended }; }
       // lasso
-      { const bld = newBuild(); bld.perks.push({ id: 'lasso', rarity: 0 }); const s = mk(0, bld); for (let i = 0; i < 30; i++) s.update(1 / 60);
+      { const bld = newBuild(); bld.perks.push({ id: 'lasso', lv: 3 }); const s = mk(0, bld); for (let i = 0; i < 30; i++) s.update(1 / 60);
         s.enemies.clear && s.enemies.clear();
         const near = s.spawn('coyote', 0, { x: s.p.x + 40, y: s.p.y }); const tough = s.spawn('snake', 0, { x: s.p.x - 120, y: s.p.y + 20 }); const el = s.spawn('coyote', 0, { x: s.p.x + 100, y: s.p.y - 40, elite: true }); const far = s.spawn('snake', 0, { x: s.p.x + 300, y: s.p.y });
         [near, tough, el, far].forEach((e) => { e.spawnT = 0; });

@@ -4,6 +4,7 @@
 // one ability that evolves over 3 phases, with a new look each phase.
 import { FOES, BOSSES2, POISON, SLOW_CAP, PHASE_AT, PHASE_INV, levelScale } from '../data/foes.js';
 import { FOE_ART, BOSS_ART } from '../data/foeart.js';
+import { resetPk } from './stage.js';
 import { foeHp, bossHp, avgPower } from '../data/balance.js';
 import { ELITE, PLAYER } from '../data/enemies.js';
 import { buildSprite, drawSprite } from '../engine/pixel.js';
@@ -587,7 +588,7 @@ const BOSS = {
 export const FOE_METHODS = {
   /** Spawn a map enemy at (x, y). o: {elite, lvl} */
   spawnFoe(id, x, y, o = {}) {
-    const e = this.enemies.spawn(); if (!e) return null; e.wv = 0;
+    const e = this.enemies.spawn(); if (!e) return null; e.wv = 0; resetPk(e);
     const d = DEFS[id], el = !!o.elite, lvl = o.lvl ?? this.lvl ?? 1, sc = levelScale(lvl);
     e.type = id; e.def = d; e.ai = d.fly ? 'flyer' : 'v2'; e.x = clamp(x, 12, this.W - 12); e.y = clamp(y, 24, this.H - 8);
     e.hp = e.maxHp = foeHp(d.tier, lvl, el); e.lvl = lvl;
@@ -608,7 +609,7 @@ export const FOE_METHODS = {
   },
 
   spawnFoeBoss(id, o = {}) {
-    const e = this.enemies.spawn(); if (!e) return null; e.wv = 0;
+    const e = this.enemies.spawn(); if (!e) return null; e.wv = 0; resetPk(e);
     const def = BDEFS[id], lvl = o.lvl ?? this.lvl ?? 1, sc = levelScale(lvl);
     e.type = id; e.def = def; e.ai = 'v2boss'; e.boss = true; e.elite = false;
     e.hp = e.maxHp = bossHp(def, lvl); e.lvl = lvl;

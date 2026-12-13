@@ -25,9 +25,9 @@ On desktop it runs in any modern browser with the keyboard.
 
 **A bounty** is one fight in 5 waves, with no clock. Each wave puts all its enemies on the board at once (5, 6, 8, 10, 12; the second bounty of an area 6 to 14) and the counter shows how many are left. Clear a wave for a 5-second break: pick a free perk, plus any level-ups you earned in the wave (run out of time and one is picked for you). Clear wave 5 to win. The first bounty of an area has normal and quick enemies; the second adds the tough ones. Elites can show up in any wave.
 
-**A boss stop** is the boss on its own (Black Bart, Cannonball Kate, the Undertaker, the Iron Horse, Old Mossback and finally Hollow Jack), with 3 free perks to start and a few area enemies trickling in for XP.
+**A boss stop** is the boss on its own (Black Bart, Cannonball Kate, the Undertaker, the Iron Horse, Old Mossback and finally Hollow Jack), with your area build carried in and a few area enemies trickling in for XP.
 
-Enemies drop XP gems. Fill the XP bar to **level up**: in a bounty you pick the perk in the next wave break, at a boss stop right away. Perks stack for the rest of the bounty. Gold only drops from **elites**, the **Golden Bandit** (catch him before he escapes) and bosses, and fades after 12s, so grab it.
+Enemies drop XP gems. Fill the XP bar to **level up**: in a bounty you pick the perk in the next wave break, at a boss stop right away. There are 24 perks, each Lv 1 to 5, and 6 slots; a pick is a new perk or a level for one you hold, and about 1 card in 10 is GOLD (+2 levels). Hold two partner perks and an **evolution** card shows up in the next break, merging both into one (12 evolutions). Your perks, level and XP carry through the area: bounty 1, bounty 2, then the boss, with a full heal at each stop. Die and you retry that stop with the build you brought; beat the boss and the build ends. Gold only drops from **elites**, the **Golden Bandit** (catch him before he escapes) and bosses, and fades after 12s, so grab it.
 
 Win to bank your gold, loot and the stop's reward, and to unlock the next stop. Die and you keep half the gold you picked up, plus your loot. Beat Hollow Jack and you can **Ride Into Legend**: the map, gear, upgrades, gold and the mine reset for 10 Legend Stars.
 

@@ -269,7 +269,7 @@ function startRun({ resume = false, bounty = null } = {}) {
   state.run = new Bounty({
     settings: s.settings, firstRun, bounty: B, replay: B < s.progress.bounty || (B === STOP_COUNT && s.progress.won), snapshot,
     gear: s.gear.equipped, lootBoost: s.records.totalRuns < DROPS.firstRuns,
-    meta: Eco.metaStats(s), headStart: Eco.headStart(s),
+    meta: Eco.metaStats(s), carry: areaCarry(s, B),
     hooks: {
       onEnd,
       saveSnapshot: (snap) => { state.save.run = snap; persist(); },
@@ -282,6 +282,14 @@ function startRun({ resume = false, bounty = null } = {}) {
   layoutRun();
   input.release(); input.clearEdges(); input.enabled = true;
   state.last = 0;
+}
+
+/** The area's build going into stop B: none at an area's first bounty (a fresh start). */
+function areaCarry(s, B) {
+  const info = stopInfo(B);
+  if (info.k > 1) return (s.areaBuilds || {})[info.areaIndex] || null;
+  const hs = Eco.headStart(s); // Legend Head Start: level-up picks at an area's first bounty
+  return hs ? { perks: [], level: 1, owed: hs } : null;
 }
 
 function onEnd(sum) {
@@ -302,6 +310,11 @@ function onEnd(sum) {
   }
   sum.unlocked = sum.outcome === 'win' && !sum.replay && sum.bounty < STOP_COUNT ? sum.bounty + 1 : null;
   s.currency.gold += sum.goldBanked;
+  if (sum.outcome === 'win') { // area build: carried to the next stop, wiped once the boss is down
+    const a = stopInfo(sum.bounty).areaIndex;
+    s.areaBuilds = s.areaBuilds || {};
+    if (sum.isBossStop) delete s.areaBuilds[a]; else s.areaBuilds[a] = sum.carry;
+  }
   const bank = Gear.bankRun(s, sum.gear, sum.loot);
   const live = sum.outcome === 'quit' && sum.kills === 0 ? null : LO.onRunEnd(s, sum);
   s.tutorial.firstRunDone = true;

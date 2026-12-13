@@ -38,6 +38,7 @@ export function defaultSave(now = Date.now()) {
     progress: { bounty: 1, won: false }, // furthest unlocked map stop (1-18); won = Hollow Jack beaten (Ride into Legend opens)
     tutorial: { firstRunDone: false, tips: {} }, // tips: onboarding pop-ups already seen
     run: null, // in-progress run snapshot: resume restarts the stage it was on
+    areaBuilds: {}, // areaIndex -> the build carried to that area's next stop (perks, level, XP)
     gear: defaultGearState(), // equipped set + saddlebag (inventory)
     codex: { found: {} },     // Unique id -> first found (ms)
     ...defaultEconomy(now),   // upgrades, legend, gold mine, casino

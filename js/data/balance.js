@@ -24,8 +24,8 @@ const ANCHORS = [
   { n: 36, gear: [3, 3, 3, 3, 2], up: [20, 15, 10], perks: 5 },
 ];
 const SLOTS = ['gun', 'hat', 'duster', 'boots', 'charm'];
-// A random mix of perks (not only damage ones), alternating Common / Uncommon.
-const PERK_MIX = ['hollow', 'spurs', 'quickdraw', 'thickhide', 'deadeye', 'magnet', 'sharpshooter', 'chamber'];
+// A mix of run perks. They're effects, not stats, so they don't move the gun's damage per hit.
+const PERK_MIX = ['explosive', 'tinstar', 'knives', 'headhunter', 'burning', 'spiked', 'fan', 'snakeoil'];
 
 function anchorAt(n) {
   let a = ANCHORS[0], b = ANCHORS[ANCHORS.length - 1];
@@ -46,7 +46,7 @@ export function avgLoadout(n, { boss = false, gun = 'revolver', seed = 0 } = {})
   });
   const meta = [{ k: 'dmg', v: 0.05 * A.up[0] }, { k: 'rate', v: 0.03 * A.up[1] }, { k: 'crit', v: 0.01 * A.up[2] }].filter((l) => l.v > 0);
   const np = boss ? A.perks : Math.round(A.perks / 2);
-  const perks = PERK_MIX.slice(0, np).map((id, i) => ({ id, rarity: i % 2 }));
+  const perks = PERK_MIX.slice(0, np).map((id, i) => ({ id, lv: 1 + (i % 2) }));
   return { gear, meta, perks, ilvl, rarities: A.gear, up: A.up };
 }
 

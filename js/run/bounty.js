@@ -1,11 +1,11 @@
-// One map stop: a bounty (one 90 s fight in 5 waves) or a boss stop (the boss alone,
-// with 3 free perks to start). Owns the build, the trail interstitial, the level-up
+// One map stop: a bounty (one 90 s fight in 5 waves) or a boss stop (the boss alone).
+// Perks, level and XP carry through an area (bounty 1 -> bounty 2 -> boss) via o.carry. Owns the build, the trail interstitial, the level-up
 // perk pick (full pause), the resume snapshot (saved at the fight's start) and the
 // end-of-run summary. No revives: when you drop, the bounty's over.
 import { Stage, newBuild, controlsLayout, safeInsets } from './stage.js';
 import { BOSSES2, stopInfo } from '../data/foes.js';
 import { stagesFor, stopReward, goldScale, stopLabel, BREAK_PICK } from '../data/map.js';
-import { rollChoices, computeStats, applyPerk } from '../data/perks.js';
+import { rollChoices, computeStats, evolutionCard, normPerks } from '../data/perks.js';
 import { Vista } from '../gallery/scenes.js';
 import { ART } from '../data/art.js';
 import * as SP from '../data/sprites.js';
@@ -16,7 +16,7 @@ import { openPerkPick, closeRunOverlays } from '../ui/runui.js';
 
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 const TRAIL_TIME = 2.8;
-export const SNAPSHOT_VERSION = 4; // 4: 18 stops, waves, no Saloon
+export const SNAPSHOT_VERSION = 5; // 5: leveled perks, area builds
 
 export class Bounty {
   /**
@@ -37,6 +37,7 @@ export class Bounty {
       if (!this.build.loot) this.build.loot = [];
       if (o.meta) this.build.meta = o.meta.map((l) => ({ ...l })); // upgrades bought while the run was saved count
       if (!this.build.meta) this.build.meta = [];
+      this.build.perks = normPerks(this.build.perks);
     } else {
       this.B = Math.max(1, Math.min(18, o.bounty || 1)); this.replay = !!o.replay; this.index = 0; this.build = newBuild(o.gear, o.meta);
       this.build.event = o.event ? { ...o.event } : null;
@@ -44,15 +45,14 @@ export class Bounty {
       this.seed = o.seed ?? ((Date.now() ^ (Math.random() * 1e9)) & 0x7fffffff);
       this.firstRun = !!o.firstRun; this.resumed = false;
       this.stats = { stagesCleared: 0 };
-    }
-    this.r = rng(this.seed + this.index * 7919);
-    if (!snap && o.headStart) { // Legend: Head Start perks (at least Uncommon)
-      const S0 = computeStats([], this.build.gear, this.build.meta);
-      for (let i = 0; i < o.headStart; i++) {
-        const c = rollChoices(this.r, this.build.perks, S0.luck, 1)[0];
-        if (c) applyPerk(this.build, { id: c.id, rarity: Math.max(1, c.rarity) });
+      const c = o.carry; // the area's build so far: perks, level, XP, picks owed; full heal
+      if (c) {
+        const b = this.build;
+        b.perks = normPerks(c.perks); b.level = c.level || 1; b.xp = c.xp || 0; b.xpNext = c.xpNext || b.xpNext; b.owed = c.owed || 0;
+        b.hp = computeStats(b.perks, b.gear, b.meta).maxHp;
       }
     }
+    this.r = rng(this.seed + this.index * 7919);
     this.info = stopInfo(this.B);
     this.stages = stagesFor(this.B);
     this.scale = { gold: goldScale(this.B), mostWanted: false };
@@ -123,7 +123,7 @@ export class Bounty {
     this.stage.input = this.input;
     this.stage.resize(this.w, this.h, this.rawSafe || this.safe);
     if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
-    this.freePicks = def.perks || 0; // boss stop: free perks before the showdown
+    this.freePicks = this.build.owed || 0; this.build.owed = 0; // level-ups won at the area's last stop
     this.inBreak = false; this.breakFree = 0;
   }
 
@@ -182,15 +182,17 @@ export class Bounty {
     if (this.input) { this.input.release(); this.input.clearEdges(); this.input.enabled = true; }
   }
 
-  /** Level-up pick, or (free) one of the boss stop's free perks / the wave break's free perk. */
+  /** Level-up pick, or (free) a level-up owed from the area's last stop / the wave break's free perk (+ an evolution card). */
   openPick(free = false, inBreak = false) {
     const st = this.stage, b = this.build;
     if (this.input) { this.input.enabled = false; this.input.release(); }
     const choices = rollChoices(this.r, b.perks, st.S.luck, 3);
+    const evo = inBreak && free ? evolutionCard(this.r, b.perks) : null; // partners held: a 4th, glowing card
+    if (evo) choices.push(evo);
     if (!choices.length) { if (inBreak) { this.breakFree = 0; st.pendingLevels = 0; } else if (free) this.freePicks = 0; else st.pendingLevels = 0; return; }
     const pending = inBreak ? this.breakFree + st.pendingLevels : free ? this.freePicks : st.pendingLevels;
     this.overlay = openPerkPick({
-      level: b.level - st.pendingLevels + 1, title: inBreak && free ? 'WAVE CLEAR!' : free ? 'FREE PERK!' : null, choices, perks: b.perks, pending,
+      level: b.level - (free && !inBreak ? this.freePicks : st.pendingLevels) + 1, title: inBreak && free ? 'WAVE CLEAR!' : free ? 'LEVEL UP!' : null, choices, perks: b.perks, pending,
       timer: inBreak ? BREAK_PICK : 0,
       onPick: (c) => {
         st.takePerk(c);
@@ -256,6 +258,7 @@ export class Bounty {
       near: outcome === 'win' ? [] : this.nearMiss(),
       bossHpLeft: st && st.isBoss && st.boss ? st.boss.hp / st.boss.maxHp : null,
       loot: b.loot.slice(), gear: b.gear,
+      carry: { perks: b.perks.map((p) => ({ ...p })), level: b.level, xp: b.xp, xpNext: b.xpNext, owed: b.owed || 0 }, // the area build after this stop
     };
     this.hooks.onEnd(sum);
   }
@@ -303,8 +306,9 @@ export class Bounty {
     const what = boss ? `WANTED: ${BOSSES2[this.bossId].name}` : 'ENEMIES PER WAVE ABOVE · A FREE PERK AFTER EACH WAVE';
     drawText(cx, boss ? 'BOSS FIGHT' : `CLEAR ALL ${n} WAVES`, W / 2, y + 26, { align: 'c', color: C('#fff6e0'), outline: ink });
     drawText(cx, what, W / 2, y + 37, { align: 'c', font: 'small', color: boss ? C('#ff3b30') : C('#c8b8a0'), outline: ink });
-    if (boss) drawText(cx, `YOU START WITH ${def.perks} FREE PERKS`, W / 2, y + 46, { align: 'c', font: 'small', color: C('#9fe36a'), outline: ink });
-    if (!this.replay) drawText(cx, `REWARD $${stopReward(this.B)}`, W / 2, y + (boss ? 55 : 46), { align: 'c', font: 'small', color: C('#ffd23a'), outline: ink });
+    const bp = this.build.perks.length, kept = bp ? `YOUR BUILD: ${bp} PERK${bp === 1 ? '' : 'S'} · LV ${this.build.level}` : this.info.k === 1 ? 'NEW AREA · FRESH BUILD' : null;
+    if (kept) drawText(cx, kept, W / 2, y + 46, { align: 'c', font: 'small', color: C('#9fe36a'), outline: ink });
+    if (!this.replay) drawText(cx, `REWARD $${stopReward(this.B)}`, W / 2, y + (kept ? 55 : 46), { align: 'c', font: 'small', color: C('#ffd23a'), outline: ink });
     if (this.resumed && this.t < 2.4 && this.index === (this.o.snapshot && this.o.snapshot.index)) drawText(cx, 'RUN RESUMED · FIGHT RESTARTS', W / 2, H - this.safe.b - 30, { align: 'c', font: 'small', color: C('#9fe36a'), outline: ink });
     if (t > 0.8 && ((t * 3) | 0) % 2) drawText(cx, 'TAP TO RIDE', W / 2, H - this.safe.b - 16, { align: 'c', font: 'small', color: C('#fff6e0'), outline: ink });
     cx.globalAlpha = 1;

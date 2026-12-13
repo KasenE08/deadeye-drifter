@@ -32,7 +32,7 @@ export const LEGEND = [
   { id: 'leghp', name: 'IRON WILL', icon: 'thickhide', max: 20, per: 10, stat: 'hp', text: (v) => `+${v} Max HP` },
   { id: 'legluck', name: 'FORTUNE', icon: 'horseshoe', max: 10, per: 0.5, stat: 'luck', text: (v) => `+${r1(v)} luck` },
   { id: 'legxp', name: 'QUICK STUDY', icon: 'chamber', max: 10, per: 0.1, stat: 'xp', text: (v) => `+${pc(v)} XP` },
-  { id: 'headstart', name: 'HEAD START', icon: 'star', max: 3, per: 1, text: (v) => `Start runs with ${v} free perk${v === 1 ? '' : 's'}` },
+  { id: 'headstart', name: 'HEAD START', icon: 'star', max: 3, per: 1, text: (v) => `Start each area with ${v} free perk pick${v === 1 ? '' : 's'}` },
   { id: 'motherlode', name: 'MOTHER LODE', icon: 'pick', max: 10, per: 0.25, text: (v) => `+${pc(v)} mine income` },
 ];
 export const LEGEND_BY_ID = Object.fromEntries(LEGEND.map((u) => [u.id, u]));

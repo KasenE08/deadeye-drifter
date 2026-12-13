@@ -595,7 +595,23 @@ export const PERK_ICONS = {
   whiskey: ['.....kk.....', '.....xx.....', '.....xx.....', '....xxxx....', '...xxxxxx...', '...xLLLLx...', '...xLRRLx...', '...xLLLLx...', '...xxxxxx...', '...xxxxxx...', '....xxxx....', '............'],
   bountyhunter: ['..LLLLLLLL..', '..LkLkLkLL..', '..LLLLLLLL..', '..LLyyyyLL..', '..LLyLLLLL..', '..LLyyyyLL..', '..LLLLLyLL..', '..LLyyyyLL..', '..LLLLLLLL..', '..LkkkkkkL..', '..LLLLLLLL..', '............'],
   fasthands: ['....CCCC....', '..CC....C...', '.C.........C', '.C......CCC.', 'C........C..', 'C...........', 'C...........', '.C.........C', '.C........C.', '..CC....CC..', '....CCCC....', '............'],
+  // v1.3 run perks (12x12)
+  burning: ['.....F......', '....FF......', '....FRF.....', '...FRRF..F..', '..FRRYRF.F..', '..FRYYRFFF..', '.FRRYYYRRF..', '.FRYYYYYRF..', '.FRYYYYYRF..', '..FRYYYRF...', '...FFFFF....', '............'],
+  knives: ['..........m.', '.........mm.', '........mm..', '.......mm...', '......mm....', '.....mm.....', '....mm......', '..xkm.......', '..xx........', '.xx.........', 'xx..........', '............'],
+  tinstar: ['.....yy.....', '.....yy.....', '....yyyy....', 'yyyyyyyyyyyy', '.yyyykkyyyy.', '..yyykkyyy..', '...yyyyyy...', '..yyyyyyyy..', '..yyy..yyy..', '.yyy....yyy.', '.yy......yy.', '............'],
+  snakeoil: ['.....kk.....', '.....xx.....', '....UUUU....', '...UUUUUU...', '...ULLLLU...', '...ULggLU...', '...ULLLLU...', '...UUUUUU...', '...UUUUUU...', '....UUUU....', '............', '............'],
+  ricochet: ['Y...........', '.Y.......Y..', '..Y.....Y.Y.', '...Y...Y...Y', '....Y.Y.....', '.....Y......', '..mm........', '.mmmm.......', '..mm........', '............', '............', '............'],
+  storm: ['..GGGG......', '.GGGGGGGG...', 'GGGGGGGGGG..', '.GGGGGGGG...', '....CC......', '...CC.......', '..CCCCC.....', '....CC......', '...CC.......', '..C.........', '............', '............'],
+  posse: ['............', '..jj....hh..', '.jjjj..hhhh.', 'jjjjjjhhhhhh', '..ss....ss..', '..ss....ss..', '.pppp..cccc.', '.pppp..cccc.', '.p..p..c..c.', '............', '............', '............'],
+  trailblazer: ['............', '.......bb...', '.......bb...', '.......bb...', '......bbb...', '.F..bbbbbb..', 'FRF.bbbbbbb.', 'FYRF........', '.FYRFF.F....', '..FFRRFRF...', '............', '............'],
+  sentry: ['............', '...KKKKKK...', '.mmmmmmmmmm.', 'Kmmkmmkmmmm.', '.KKmmmmm....', '...KK.......', '...xx.......', '..x..x......', '.x....x.....', 'x......x....', '............', '............'],
+  tumbleweeds: ['...xfxfx....', '..fx.f.xf...', '.xf.x.x.fx..', '.f.x.f.x.f..', '.xf.x.x.fx..', '..fx.f.xf...', '...xfxfx....', '............', '.DD.DD.DD...', '............', '............', '............'],
+  vulture: ['............', 'x..........x', 'xx..xxx...xx', '.xxxxwxxxxx.', '..xxxxxxx...', '....xxx.....', '.....y......', '............', '............', '............', '............', '............'],
+  explosive: ['.....Y......', '..Y..F..Y...', '...FFFFF....', '..FFRRRFF...', 'YFFRRYRRFFY.', '..FFRRRFF...', '...FFFFF....', '..Y..F..Y...', '.....Y......', '............', '............', '............'],
 };
+// Reworked perks keep their old look.
+Object.assign(PERK_ICONS, { fan: PERK_ICONS.quickdraw, headhunter: PERK_ICONS.deadeye, lastbullet: PERK_ICONS.chamber, reloadring: PERK_ICONS.fasthands, spiked: PERK_ICONS.thickhide, afterimage: PERK_ICONS.spurs, flask: PERK_ICONS.whiskey, wanted: PERK_ICONS.bountyhunter });
+
 
 // Trail map node icons
 export const MUG = ['.LLLLL...', 'LLLLLLL..', 'yyyyyyymm', 'yyyyyyy.m', 'yyyyyyy.m', 'yyyyyyymm', 'yyyyyyy..', '.yyyyy...'];

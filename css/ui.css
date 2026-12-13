@@ -171,11 +171,20 @@ input[type=range].px-range::-moz-range-thumb { width: 16px; height: 22px; backgr
   display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 8px 9px; min-height: 196px;
   box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink), inset 0 0 0 3px var(--rc), inset 0 0 0 5px var(--paper-lo), 0 6px 0 0 rgba(0,0,0,.4);
   animation: cardin .22s steps(4) both; }
-.perk-card:nth-child(2) { animation-delay: .06s; } .perk-card:nth-child(3) { animation-delay: .12s; }
+.perk-card:nth-child(2) { animation-delay: .06s; } .perk-card:nth-child(3) { animation-delay: .12s; } .perk-card:nth-child(4) { animation-delay: .18s; }
 .perk-card:active { transform: translateY(2px); }
 .perk-card:hover, .perk-card:focus-visible { outline: none; background: #fff2d4; }
-.perk-card.r3, .perk-card.r4, .perk-card.r5 { background: linear-gradient(#fff3d0, var(--paper)); }
-.perk-card.r4 .pc-rar, .perk-card.r5 .pc-rar { animation: playpulse 1s steps(2) infinite; }
+.cards.four { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.perk-card.k-plain { --rc: #8a6a4a; }
+.perk-card.k-gold { --rc: #e0a818; background: linear-gradient(#fff0b8, var(--paper)); }
+.perk-card.k-gold .pc-rar { animation: playpulse 1s steps(2) infinite; }
+.perk-card.k-evo { --rc: #c0402a; background: linear-gradient(#ffd8a8, #fff0d0); animation: cardin .22s steps(4) both, evoglow 1.2s steps(2) .3s infinite; }
+@keyframes evoglow { 50% { box-shadow: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink), inset 0 0 0 3px #ffd23a, inset 0 0 0 5px #ff8a3a, 0 0 14px 4px rgba(255,190,60,.8); } }
+.pc-lv { font-family: 'Press Start 2P', monospace; font-size: 7px; color: var(--wood-lo); }
+.pc-pips { display: flex; gap: 3px; }
+.pc-pips i { width: 7px; height: 7px; background: var(--paper-lo); box-shadow: 0 0 0 1px var(--ink); }
+.pc-pips i.on { background: #8a6a4a; }
+.pc-pips i.up { background: var(--gold); animation: playpulse .8s steps(2) infinite; }
 .pc-rar { font-family: 'Press Start 2P', monospace; font-size: 7px; color: var(--paper); background: var(--rc); padding: 3px 5px 2px; box-shadow: 0 0 0 2px var(--ink); text-shadow: 1px 1px 0 var(--ink); }
 .perk-icon { image-rendering: pixelated; margin: 4px 0 2px; }
 .pc-name { font-family: 'Press Start 2P', monospace; font-size: 9px; text-align: center; line-height: 1.3; }

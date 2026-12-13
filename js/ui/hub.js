@@ -10,7 +10,7 @@ import { screen, confirmBox } from './screens.js';
 import { sfx } from '../engine/audio.js';
 import { stopInfo, BOSSES2, FOES } from '../data/foes.js';
 import { FOE_ART, BOSS_ART } from '../data/foeart.js';
-import { STOP_COUNT, stopReward, LEGEND_STARS, BOSS_PERKS, wavesFor } from '../data/map.js';
+import { STOP_COUNT, stopReward, LEGEND_STARS, wavesFor } from '../data/map.js';
 import { computeStats } from '../data/perks.js';
 import { SLOTS, SLOT_NAMES, UNIQUES, scrapValue } from '../data/loot.js';
 import { RARITY } from '../data/rarity.js';
@@ -156,7 +156,9 @@ function stopCard(i) {
   const kills = wavesFor(info.k).map((w) => w.kills).join('·');
   const what = info.boss ? el('div', { class: 'tc-wanted' }, [el('span', {}, 'WANTED'), el('b', {}, boss.name)])
     : el('div', { class: 'tc-wanted' }, [el('b', {}, '5 WAVES · FREE PERK EACH BREAK')]);
-  const foes = info.boss ? [`${BOSS_PERKS} FREE PERKS TO START`] : [info.area.normal, info.area.quick, info.k >= 2 ? info.area.slow : null].filter(Boolean).map((id) => FOES[id].name);
+  const ab = info.k > 1 && (s.areaBuilds || {})[info.areaIndex];
+  const build = info.k === 1 ? 'FRESH BUILD FOR THE AREA' : ab ? `YOUR BUILD: ${ab.perks.length} PERKS · LV ${ab.level}` : 'NO BUILD YET · STARTS FRESH';
+  const foes = [build, ...(info.boss ? [] : [info.area.normal, info.area.quick, info.k >= 2 ? info.area.slow : null].filter(Boolean).map((id) => FOES[id].name))];
   let btns;
   if (run && run.B === i) {
     btns = [el('button', { class: 'px-btn primary big play', id: 'btn-ride', onClick: () => { sfx('click'); app.rideOut({ resume: true, loading: true }); } }, 'CONTINUE'),

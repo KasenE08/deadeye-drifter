@@ -1,17 +1,23 @@
 // Stage rendering (mixed into Stage.prototype): world, entities, telegraphs,
 // night darkness, HUD (timer or boss bar), touch controls, banners.
 import * as SP from '../data/sprites.js';
-import { drawSprite, silhouette, flipped, makeCanvas, ctx2d } from '../engine/pixel.js';
+import { drawSprite, silhouette, flipped, makeCanvas, ctx2d, buildSprite } from '../engine/pixel.js';
 import { glow } from '../engine/fx.js';
 import { drawText, textWidth } from '../engine/font.js';
 import { itemName as SP_NAME } from '../data/loot.js';
 import { PICKUP_LIFE } from '../data/enemies.js';
+import { PERK_BY_ID } from '../data/perks.js';
 
 const R = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 function disc(cx, x, y, r, c) { cx.fillStyle = c; for (let dy = -r; dy <= r; dy++) { const hw = Math.floor(Math.sqrt(r * r - dy * dy) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
 function ring(cx, x, y, r, c, step = 1, sy = 1) { cx.fillStyle = c; const n = Math.max(12, Math.round(r * 6.3 / step)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; cx.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * sy), 1, 1); } }
 function ellipse(cx, x, y, rx, ry, c) { cx.fillStyle = c; for (let dy = -ry; dy <= ry; dy++) { const hw = Math.floor(rx * Math.sqrt(1 - (dy * dy) / (ry * ry)) + 0.3); cx.fillRect((x - hw) | 0, (y + dy) | 0, hw * 2 + 1, 1); } }
 const byY = (a, b) => a.y - b.y;
+/** Perk icon for the HUD / cards. An evolution wears its first perk's icon with a gold outline. */
+export function perkHudIcon(st, id) {
+  const P = PERK_BY_ID[id], ev = P && P.evo, rows = SP.PERK_ICONS[ev ? P.from[0] : id] || SP.PERK_ICONS.split;
+  return buildSprite(rows, st, { key: 'perk-' + id, outline: ev ? '#ffd23a' : undefined });
+}
 /** Enemy bullet looks for the map enemies (foes.js). */
 const BULLET_LOOKS = {
   pistol: (cx, x, y, q, C) => { if (q.big) { disc(cx, x, y, 3, C.ink); disc(cx, x, y, 2, C.ebullet); R(cx, x - 1, y - 1, 1, 1, C.ebulletHi); } else { R(cx, x - 2, y - 1, 4, 3, C.ink); R(cx, x - 1, y - 2, 2, 5, C.ink); R(cx, x - 1, y - 1, 2, 3, C.ebullet); R(cx, x - 1, y - 1, 1, 1, C.ebulletHi); } },
@@ -72,6 +78,7 @@ export const RENDER = {
     this.drawMarks(cx, camX, camY);
     if (this.venom.n) this.drawVenom(cx, camX, camY);
     this.drawHazards(cx, camX, camY, false);
+    this.drawPerkGround(cx, camX, camY);
 
     // y-sorted list
     const rl = this.rl; rl.length = 0;
@@ -92,6 +99,7 @@ export const RENDER = {
       else if (o.kind === 'item') this.drawDrop(cx, o, camX, camY);
       else this.drawPickup(cx, o, camX, camY);
     }
+    this.drawPerkTop(cx, camX, camY);
     // flying stuff (vultures above everything on the ground)
     for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (e.ai === 'flyer') this.drawEnemy(cx, e, camX, camY, true); }
     this.drawHazards(cx, camX, camY, true);
@@ -524,6 +532,12 @@ export const RENDER = {
     drawText(cx, `${Math.ceil(b.hp)}/${this.S.maxHp}`, L + 80, T + 5, { font: 'small', color: C.txt, outline: ink });
     bar(L + 12, T + 14, 64, 3, b.xp / b.xpNext, C.xp);
     drawText(cx, 'LV ' + b.level, L + 80, T + 13, { font: 'small', color: C.xp, outline: ink });
+    // perk slots: icon + level (evolutions in gold)
+    for (let i = 0; i < b.perks.length; i++) {
+      const o = b.perks[i], spr = perkHudIcon(this.st, o.id), x = L + 4 + i * 15, y = T + 21;
+      cx.drawImage(spr.c, x, y);
+      drawText(cx, String(o.lv), x + spr.w - 2, y + spr.h - 5, { font: 'small', color: o.lv >= 5 ? C.gold : C.txt, outline: ink });
+    }
     // centre: bounty / stage + timer or boss bar
     const mw = false;
     const wv = this.waves, wn = wv ? Math.min(this.wave + 1, wv.length) : 0;
