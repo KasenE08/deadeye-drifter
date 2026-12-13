@@ -1,7 +1,14 @@
 {
-  "version": "1.9.1",
+  "version": "1.9.2",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.9.2",
+      "date": "2026-12-13",
+      "notes": [
+        "The Undertaker, Old Mossback and Hollow Jack's warned-about moves hit much harder again (Death Knell, Buried Alive, Ambush From Below, Tidal Snap, Soul Harvest): about 15-20% of your HP a hit. Their normal attacks are unchanged."
+      ]
+    },
     {
       "version": "1.9.1",
       "date": "2026-12-13",
