@@ -1,7 +1,14 @@
 {
-  "version": "1.8.0",
+  "version": "1.8.1",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.8.1",
+      "date": "2026-12-13",
+      "notes": [
+        "Gatling Nest redone: every 12s (8.5s at Lv 5) it drops 2 gatling turrets that stay put and fire for 6s; after you reload they fire 3x as fast. They no longer follow you or last forever."
+      ]
+    },
     {
       "version": "1.8.0",
       "date": "2026-12-13",
