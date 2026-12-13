@@ -64,7 +64,7 @@ export const FOES = {
   armadillo: { name: 'ARMADILLO', tier: 'normal', area: 'canyon', hp: 55, speed: 30, touch: 10, radius: 7, mass: 1.8, xp: 2, coin: 0.8, fps: 6,
     move: 'chase',
     attack: { kind: 'shot', every: 2, dmg: 8, speed: 120, range: 100, look: 'dirt' },
-    ability: { id: 'roll', name: 'CURL AND ROLL', every: [4, 5], range: 160, windup: 0.5, speed: 200, dmg: 16, bounces: 2, maxT: 3 } },
+    ability: { id: 'roll', name: 'CURL AND ROLL', every: [4, 5], range: 160, windup: 0.5, speed: 200, dmg: 16, bounces: 1, maxT: 3 } },
   rattler: { name: 'RATTLER', tier: 'quick', area: 'canyon', hp: 28, speed: 45, touch: 3, radius: 5, mass: 0.8, xp: 1, coin: 0.45, fps: 8, group: 3,
     move: 'chase',
     attack: { kind: 'touch', every: 0.6, dmg: 3, poison: 1 },
