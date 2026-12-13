@@ -100,12 +100,12 @@ export const UNIQUE_BY_ID = Object.fromEntries(UNIQUES.map((u) => [u.id, u]));
 /** One item per boss, each a different slot. Legendary-level stats + a power. It drops on the first
  *  win over that boss each trip, grows with the furthest stop you've cleared, and can't be scrapped. */
 export const BOSS_GEAR = [
-  { id: 'bart', name: "BART'S BLACK HAT", slot: 'hat', base: 'stetson', fx: 'blackhat', text: 'The first shot after every reload is a sure crit', affixes: [['crit', 0.06], ['critdmg', 0.3], ['dmg', 0.08]] },
-  { id: 'kate', name: "KATE'S HAND CANNON", slot: 'gun', base: 'revolver', fx: 'cannon', text: 'Every 5th shot is a cannonball that explodes', affixes: [['dmg', 0.12], ['critdmg', 0.25], ['reload', 0.1]] },
-  { id: 'undertaker', name: "UNDERTAKER'S SHROUD", slot: 'duster', base: 'duster', fx: 'shroud', text: 'Drop under 25% HP and you turn to smoke: untouchable for 2.5s, once a stop', affixes: [['hp', 18], ['leech', 0.06], ['speed', 0.05]] },
-  { id: 'ironhorse', name: 'IRON HORSE BOOTS', slot: 'boots', base: 'riding', fx: 'ironhorse', text: 'Dashing rams enemies for 150% gun damage and knocks them flying', affixes: [['speed', 0.08], ['hp', 12], ['dmg', 0.06]] },
-  { id: 'mossback', name: 'MOSSBACK SHELL', slot: 'charm', base: 'shell', fx: 'shell', text: 'Stand still for a moment and your shell hardens: take 40% less damage', affixes: [['hp', 20], ['luck', 0.6], ['crit', 0.03]] },
-  { id: 'jack', name: "JACK'S LANTERN", slot: 'belt', base: 'lantern', fx: 'lantern', text: 'Every 3s the lantern throws ghost fire at an enemy: 200% gun damage and sets it ablaze', affixes: [['dmg', 0.1], ['rate', 0.08], ['xp', 0.1]] },
+  { id: 'bart', name: "BART'S BLACK HAT", slot: 'hat', base: 'stetson', fx: 'blackhat', text: 'Every 5s your next 6 shots fire in one rapid quickdraw burst', affixes: [['crit', 0.06], ['critdmg', 0.3], ['dmg', 0.08]] },
+  { id: 'kate', name: "KATE'S HAND CANNON", slot: 'gun', base: 'revolver', fx: 'cannon', text: 'Every 3rd shot is a cannonball that explodes', affixes: [['dmg', 0.12], ['critdmg', 0.25], ['reload', 0.1]] },
+  { id: 'undertaker', name: "UNDERTAKER'S SHROUD", slot: 'duster', base: 'duster', fx: 'shroud', text: 'Enemies you kill leave grave hands that hold nearby enemies for 1.5s', affixes: [['hp', 18], ['leech', 0.06], ['speed', 0.05]] },
+  { id: 'ironhorse', name: 'IRON HORSE BOOTS', slot: 'boots', base: 'riding', fx: 'ironhorse', text: 'Your dash is a steam charge that hits and knocks back everything in its path', affixes: [['speed', 0.08], ['hp', 12], ['dmg', 0.06]] },
+  { id: 'mossback', name: 'MOSSBACK SHELL', slot: 'charm', base: 'shell', fx: 'shell', text: 'Take 15% less damage; getting hit splashes swamp acid around you', affixes: [['hp', 20], ['luck', 0.6], ['crit', 0.03]] },
+  { id: 'jack', name: "JACK'S LANTERN", slot: 'belt', base: 'lantern', fx: 'lantern', text: 'Kills store souls; at 15, a soul storm hits every enemy on screen', affixes: [['dmg', 0.1], ['rate', 0.08], ['xp', 0.1]] },
 ];
 export const BOSS_GEAR_BY_ID = Object.fromEntries(BOSS_GEAR.map((b) => [b.id, b]));
 export const BOSS_RARITY = 4;        // stats like a Legendary

@@ -1,7 +1,17 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "date": "2026-12-13",
   "changelog": [
+    {
+      "version": "1.5.0",
+      "date": "2026-12-13",
+      "notes": [
+        "Legend reworked: Legend Stars now buy 8 abilities you keep forever (Bullet Time, Smoke Bomb, Lasso Pull, Gatling Burst, Powder Keg, Stampede, Showdown, Spirit Horse). Bring 1 into runs: it sits on a button next to DASH (E/Q/J on a keyboard).",
+        "Heat: after Ride Into Legend, pick heat 0-5 for the new trip. Each step: enemies +15% HP, +10% damage, +4% speed, and the next ride pays 4 more stars (10 + 4 per heat).",
+        "The old Legend boosts (Legendary Aim, Gold Fever, Iron Will, Fortune, Quick Study, Head Start, Mother Lode) are gone and their stars refunded.",
+        "Boss gear powers fixed to match the plan: Bart's hat fires a 6-shot quickdraw burst every 5s; Kate's cannon fires a cannonball every 3rd shot; the Shroud's kills raise grave hands that hold enemies; the Iron Horse dash is a steam charge; the Mossback Shell takes 15% less damage and splashes acid when hit; Jack's Lantern stores souls for a soul storm at 15."
+      ]
+    },
     {
       "version": "1.4.0",
       "date": "2026-12-13",

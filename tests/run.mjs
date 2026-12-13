@@ -130,7 +130,7 @@ async function main() {
     });
     ok(JSON.stringify(r.cmp) === JSON.stringify([1, 0, 1, 1, -1]), 'compareVersions', JSON.stringify(r.cmp));
     ok(JSON.stringify(r.notes) === '["0.1.2","0.1.1"]', 'notesSince returns only newer entries');
-    ok(r.mig.schema === 10 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
+    ok(r.mig.schema === 11 && r.mig.sfx === 0.1 && r.mig.music === 0.6 && r.mig.created === 5, 'migrate fills defaults, keeps data', JSON.stringify(r.mig));
     ok(r.joyMig.joyMode === 'fixed' && r.joyMig.sfx === 0.4, 'schema 3: existing saves switch to the fixed stick, keep other settings');
     ok(r.newer === 'threw', 'migrate rejects newer schema');
     ok(r.p4mig.gun === 'revolver' && r.p4mig.rar === 0 && r.p4mig.bag === 0 && r.p4mig.cap === 60 && r.p4mig.codex === 0 && r.p4mig.gold === 0 && r.p4mig.bounty === 1, 'old saves: Common Revolver equipped, empty 60-slot bag, Codex; schema 9 resets gold and the map', JSON.stringify(r.p4mig));
@@ -485,7 +485,7 @@ async function main() {
     const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
     ok(fname === `deadeye-save-${today}.json`, 'export file named deadeye-save-YYYY-MM-DD.json (local date)', fname);
     const exp = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 10 && exp.exportedAt, 'export contains the save + metadata');
+    ok(exp.app === 'deadeye-drifter-save' && exp.data.currency.gold === 321 && exp.schema === 11 && exp.exportedAt, 'export contains the save + metadata');
     // change state, then import the exported file
     await page.evaluate(() => { const s = window.__dd.save; s.currency.gold = 5; window.__dd.Save.save(s); });
     const tmpf = path.join(os.tmpdir(), 'dd-import-' + Date.now() + '.json');
@@ -1037,7 +1037,7 @@ async function main() {
       E.buyUpgrade(s3, 'foreman', T + 3 * 3600000);
       o.noRetro = Math.abs(E.mineAccrued(s3, T + 3 * 3600000) - before) < 1e-6 && Math.abs(E.mineRate(s3) / rate6 - 1.2) < 1e-9;
       E.buyUpgrade(s3, 'carts', T + 3 * 3600000); o.carts = E.mineCapHours(s3) === 5;
-      s3.legend.levels.motherlode = 2; o.motherlode = Math.abs(E.mineRate(s3) / (rate6 * 1.2) - 1.5) < 1e-9;
+      s3.legend.levels = { motherlode: 2 }; o.motherlode = Math.abs(E.mineRate(s3) / rate6 - 1.2) < 1e-9; delete s3.legend.levels;
       o.fullIn = [E.mineFullIn(fresh(), T) > 3.9, E.mineFullIn(fresh(), T + 5 * 3600000) === 0];
       // ---- legend ----
       const s5 = fresh({ currency: { gold: 9999 }, progress: { bounty: 18 } });
@@ -1050,12 +1050,19 @@ async function main() {
       o.stars = D.LEGEND_STARS;
       const rid = E.rideIntoLegend(s5, T);
       o.legend = { ok: rid.ok, stars: s5.legend.stars, gold: s5.currency.gold, B: s5.progress.bounty, won: s5.progress.won, up: JSON.stringify(s5.upgrades), cap: s5.gear.cap, bossGear: JSON.stringify(s5.bossGear), belt: s5.gear.equipped.belt, mine: s5.mine.pending, gun: s5.gear.equipped.gun && s5.gear.equipped.gun.base + s5.gear.equipped.gun.rarity, hat: s5.gear.equipped.hat, bag: s5.gear.bag.length };
-      const lb = E.buyLegend(s5, 'legdmg'), lb2 = E.buyLegend(s5, 'legdmg');
-      o.legBuy = lb.ok && lb.cost === 1 && lb2.ok && lb2.cost === 2 && s5.legend.stars === 7; s5.legend.stars = 0; o.legBuy = o.legBuy && E.buyLegend(s5, 'leggold').why === 'stars';
-      o.legDmg = Math.round((P.computeStats([], s5.gear.equipped, E.metaStats(s5)).dmgMult - 1) * 100) / 100;
-      s5.legend.levels.headstart = 2;
-      const bt = new Bounty({ settings: window.__dd.save.settings, bounty: 1, gear: s5.gear.equipped, meta: E.metaStats(s5), carry: { perks: [], level: 1, owed: E.headStart(s5) }, seed: 4, hooks: { onEnd() {}, saveSnapshot() {}, music() {} } });
-      o.headStart = { n: bt.build.owed, hs: E.headStart(s5) };
+      // heat: picked once right after the ride, locked for the trip
+      o.heat = { pending: s5.legend.heatPending, tripBefore: JSON.stringify(E.tripHeat(s5)) };
+      o.heat.set = E.setHeat(s5, 3).ok; o.heat.again = E.setHeat(s5, 1).ok; o.heat.h = s5.legend.heat; o.heat.trip = E.tripHeat(s5);
+      o.heat.next = E.legendStars(s5); o.heat.firstTrip = E.legendStars(fresh());
+      o.heat.noPend = E.setHeat(fresh(), 2).ok;
+      // abilities: bought once with stars, bring 1
+      const ab1 = E.buyAbility(s5, 'smoke'), ab2 = E.buyAbility(s5, 'smoke'), ab3 = E.buyAbility(s5, 'spirit');
+      o.ab = { ok: ab1.ok, twice: ab2.ok, broke: ab3.why, stars: s5.legend.stars, pick: s5.legend.pick, run: JSON.stringify(E.runAbility(s5)) };
+      E.buyAbility(s5, 'bullettime'); o.ab.pick2 = s5.legend.pick; o.ab.sw = E.pickAbility(s5, 'bullettime') && s5.legend.pick === 'bullettime'; o.ab.notOwned = E.pickAbility(s5, 'stampede'); o.ab.none = E.pickAbility(s5, null) && E.runAbility(s5) === null;
+      o.ab.total = D.ABILITIES.reduce((a, x) => a + x.cost, 0);
+      // old Legend items: removed, stars refunded (1+2+3 for level 3, 1+2 for level 2)
+      const old = S.migrate({ schema: 10, legend: { stars: 3, rides: 1, levels: { legdmg: 3, motherlode: 2, nope: 4 } } });
+      o.refund = { stars: old.legend.stars, levels: 'levels' in old.legend, owned: JSON.stringify(old.legend.owned), heat: old.legend.heat };
       // ---- casino: blackjack ----
       const C = (r) => ({ r, s: 'S' });
       const bj = fresh({ currency: { gold: 1000 }, progress: { bounty: 5 } });
@@ -1075,8 +1082,8 @@ async function main() {
       { let h = null; for (let i = 0; i < 4000; i++) { const t = fresh({ currency: { gold: 1000 }, progress: { bounty: 5 } }); const x = E.bjDeal(t, 100); if (E.isBlackjack(x.player) && !E.isBlackjack(x.dealer)) { h = { res: x.result, paid: x.paid, done: x.done, gold: t.currency.gold }; break; } } o.natural = h; }
       { const t = fresh({ currency: { gold: 1e9 }, progress: { bounty: 18 } }); let net = 0; const N = 20000; for (let i = 0; i < N; i++) { const g0 = t.currency.gold; const x = E.bjDeal(t, 100); while (!x.done && E.handValue(x.player) < 17) E.bjHit(t, x); if (!x.done) E.bjStand(t, x); net += t.currency.gold - g0; } o.ev = net / N / 100; o.stats = t.casino.hands === N && t.casino.won > 0 && t.casino.lost > 0; }
       // ---- save ----
-      const bad = S.migrate({ schema: 9, mine: { last: Date.now() + 9e9, pending: -5 }, casino: { hands: -3, won: 'x' }, saloon: { last: 1 }, upgrades: { grit: 9, foreman: 999, bogus: 3 }, legend: { stars: -2, levels: { legdmg: 2.7, nope: 1 } }, currency: { gold: NaN, nuggets: -4 }, crates: null });
-      o.badSave = { mOk: bad.mine.last <= Date.now() && bad.mine.pending === 0, cas: bad.casino.hands === 0 && bad.casino.won === 0, grit: 'grit' in bad.upgrades, fore: bad.upgrades.foreman, bogus: 'bogus' in bad.upgrades, stars: bad.legend.stars, ld: bad.legend.levels.legdmg, gold: bad.currency.gold, cur: Object.keys(bad.currency).join(','), gone: ['crates', 'saloon', 'horses', 'profile', 'pass', 'shop', 'event', 'ach'].filter((k) => k in bad).join(',') };
+      const bad = S.migrate({ schema: 9, mine: { last: Date.now() + 9e9, pending: -5 }, casino: { hands: -3, won: 'x' }, saloon: { last: 1 }, upgrades: { grit: 9, foreman: 999, bogus: 3 }, legend: { stars: -2 }, currency: { gold: NaN, nuggets: -4 }, crates: null });
+      o.badSave = { mOk: bad.mine.last <= Date.now() && bad.mine.pending === 0, cas: bad.casino.hands === 0 && bad.casino.won === 0, grit: 'grit' in bad.upgrades, fore: bad.upgrades.foreman, bogus: 'bogus' in bad.upgrades, stars: bad.legend.stars, ld: ((l) => Object.keys(l.owned).join() + '|' + l.pick + '|' + l.heat + '|' + l.heatPending)(S.migrate({ schema: 11, legend: { stars: 4, owned: { smoke: true, nope: true }, pick: 'nope', heat: 9, heatPending: true, rides: 0 } }).legend), gold: bad.currency.gold, cur: Object.keys(bad.currency).join(','), gone: ['crates', 'saloon', 'horses', 'profile', 'pass', 'shop', 'event', 'ach'].filter((k) => k in bad).join(',') };
       return o;
     });
     ok(r.nUp === 2 && r.expo && r.mineUps === 'foreman,carts', 'only the mine\'s 2 upgrades are left (exponential costs)', r.mineUps);
@@ -1094,13 +1101,16 @@ async function main() {
     ok(r.rate[0] === 60 && Math.abs(r.rate[1] - 60 * (1 + 0.35 * 5)) < 1e-9, 'gold mine: $60/hr, more the further you get', r.rate.join(' -> '));
     ok(r.hour === Math.round(r.rate[1]) && r.capped && r.backClock, 'mine fills in real time, holds 4h, survives clock changes', String(r.hour));
     ok(r.collect, 'COLLECT banks the mine');
-    ok(r.noRetro && r.carts && r.motherlode, 'Foreman +20%/level from now on (not retroactively); Ore Carts +1h; Mother Lode +25%/level');
+    ok(r.noRetro && r.carts && r.motherlode, 'Foreman +20%/level from now on (not retroactively); Ore Carts +1h; old Mother Lode no longer counts');
     ok(r.fullIn[0] && r.fullIn[1], 'mine: hours-until-full countdown');
     ok(r.legLocked && r.legRunBlocks, 'Ride Into Legend locked until Hollow Jack is beaten, and while a run is saved');
     ok(r.legend.ok && r.stars === 10 && r.legend.stars === 10 && r.legend.gold === 0 && r.legend.B === 1 && !r.legend.won && r.legend.up === '{}' && r.legend.cap === 60 && r.legend.mine === 0 && r.legend.bossGear === '{}', 'Legend: +10 stars; map, gold, mine upgrades, mine and boss drops reset', JSON.stringify(r.legend));
     ok(r.legend.gun === 'revolver0' && r.legend.hat === null && r.legend.belt === null && r.legend.bag === 0, 'Legend: gear (boss gear and + levels too) resets to a Common Revolver', JSON.stringify(r.legend));
-    ok(r.legBuy && r.legDmg === 0.2, 'Legend shop: costs 1, 2, 3… stars; Legendary Aim +10% dmg per level', String(r.legDmg));
-    ok(r.headStart.n === 2 && r.headStart.hs === 2, 'Head Start: free perk picks at the start of an area', JSON.stringify(r.headStart));
+    ok(r.heat.pending && r.heat.tripBefore === '{"hp":1,"dmg":1,"speed":1}' && r.heat.set && !r.heat.again && r.heat.h === 3 && !r.heat.noPend, 'heat: picked once after the ride, then locked for the trip', JSON.stringify(r.heat));
+    ok(Math.abs(r.heat.trip.hp - 1.45) < 1e-9 && Math.abs(r.heat.trip.dmg - 1.3) < 1e-9 && Math.abs(r.heat.trip.speed - 1.12) < 1e-9 && r.heat.next === 22 && r.heat.firstTrip === 10, 'heat 3: enemies +45% HP, +30% dmg, +12% speed; the next ride pays 10 + 4x3 stars', JSON.stringify(r.heat));
+    ok(r.ab.ok && !r.ab.twice && r.ab.broke === 'stars' && r.ab.stars === 5 && r.ab.pick === 'smoke' && r.ab.run === '{"id":"smoke","cd":18,"dur":2}', 'abilities: bought once with stars, the first one is brought along', JSON.stringify(r.ab));
+    ok(r.ab.pick2 === 'smoke' && r.ab.sw && !r.ab.notOwned && r.ab.none && r.ab.total === 83, 'abilities: switch which one to bring (owned only, or none); 8 cost 83 stars', JSON.stringify(r.ab));
+    ok(r.refund.stars === 12 && !r.refund.levels && r.refund.owned === '{}' && r.refund.heat === 0, 'schema 11: old Legend items removed, their stars refunded', JSON.stringify(r.refund));
     ok(r.limits === '10-100,10-700,10-2650', 'blackjack table limit grows with the furthest stop', r.limits);
     ok(r.values === '21,21,25,17', 'hand values: aces count 1 or 11', r.values);
     ok(r.refuse === 'limit,limit,gold', 'bets outside the limit or above your gold are refused', r.refuse);
@@ -1113,7 +1123,7 @@ async function main() {
     ok(r.hit21.done && r.hit21.res === 'win', 'hitting to 21 stands for you', JSON.stringify(r.hit21));
     ok(r.natural && r.natural.res === 'blackjack' && r.natural.paid === 250 && r.natural.done && r.natural.gold === 1150, 'a natural blackjack pays 2.5x at once', JSON.stringify(r.natural));
     ok(r.ev < 0 && r.ev > -0.15 && r.stats, 'the house keeps a small edge; hands are counted', r.ev.toFixed(3));
-    ok(r.badSave.mOk && r.badSave.cas && !r.badSave.grit && r.badSave.fore === 25 && !r.badSave.bogus && r.badSave.stars === 0 && r.badSave.ld === 2 && r.badSave.gold === 0 && r.badSave.cur === 'gold' && r.badSave.gone === '', 'broken economy data gets repaired; only gold remains as currency', JSON.stringify(r.badSave));
+    ok(r.badSave.mOk && r.badSave.cas && !r.badSave.grit && r.badSave.fore === 25 && !r.badSave.bogus && r.badSave.stars === 0 && r.badSave.ld === 'smoke|null|5|false' && r.badSave.gold === 0 && r.badSave.cur === 'gold' && r.badSave.gone === '', 'broken economy data gets repaired; only gold remains as currency', JSON.stringify(r.badSave));
     ok(errs.length === 0, 'no console errors', errs.join('\n'));
     await ctx.close();
   }
@@ -1258,12 +1268,18 @@ async function main() {
     await page2.click('#btn-legend-map'); await page2.click('#legend-confirm-yes'); await page2.click('#legend-confirm2-yes'); await page2.waitForTimeout(300);
     const lg = await page2.evaluate(() => ({ B: window.__dd.save.progress.bounty, won: window.__dd.save.progress.won, gold: window.__dd.save.currency.gold, stars: window.__dd.save.legend.stars, grit: window.__dd.save.upgrades.grit || 0, fore: window.__dd.save.upgrades.foreman || 0, bag: window.__dd.save.gear.bag.length, card: window.__dd.hub.card }));
     ok(lg.B === 1 && !lg.won && lg.gold === 0 && lg.stars === 10 && lg.grit === 0 && lg.fore === 0 && lg.bag === 0 && lg.card === 1, 'Ride Into Legend (double confirm): +10 stars, back to stop 1, gear/gold/upgrades reset', JSON.stringify(lg));
+    await page2.waitForSelector('#heat-pick', { timeout: 4000 });
+    ok(await page2.evaluate(() => document.querySelectorAll('#heat-pick .heat-btn').length === 6), 'heat picker pops up after the ride (heat 0-5)');
+    if (shotsDir) await snap(page2, { path: path.join(shotsDir, '58b-heat.png') });
+    await page2.click('#heat-2'); await page2.waitForTimeout(200);
+    ok(await page2.evaluate(() => window.__dd.save.legend.heat === 2 && !window.__dd.save.legend.heatPending && !document.getElementById('heat-pick')), 'pick heat 2: saved and locked');
     await page2.evaluate(() => window.__dd.openPanel('legend')); await page2.waitForTimeout(400);
-    ok(await page2.evaluate(() => window.__dd.hub.town.place === 'sheriff' && document.getElementById('leg-stars').textContent === '10'), "Legend shop (in the sheriff's office) shows 10 stars");
-    await page2.click('#leg-legdmg'); await page2.waitForTimeout(100);
-    ok(await page2.evaluate(() => window.__dd.save.legend.levels.legdmg === 1 && window.__dd.save.legend.stars === 9), 'buy a Legend upgrade with stars');
-    await page2.click('#leg-motherlode'); await page2.waitForTimeout(100);
-    ok(await page2.evaluate(() => window.__dd.save.legend.levels.motherlode === 1 && window.__dd.save.legend.stars === 8), 'Mother Lode (mine income) in the Legend shop');
+    ok(await page2.evaluate(() => window.__dd.hub.town.place === 'sheriff' && document.getElementById('leg-stars').textContent === '10' && document.querySelectorAll('.ab-tile').length === 8), "Sheriff's Office shows 10 stars and the 8 abilities");
+    await page2.click('#ab-smoke'); await page2.click('#ab-act'); await page2.waitForTimeout(100);
+    ok(await page2.evaluate(() => window.__dd.save.legend.owned.smoke && window.__dd.save.legend.stars === 5 && window.__dd.save.legend.pick === 'smoke'), 'buy Smoke Bomb with stars; it is brought along');
+    await page2.click('#ab-act'); await page2.waitForTimeout(100);
+    ok(await page2.evaluate(() => window.__dd.save.legend.pick === null && window.__dd.save.legend.owned.smoke), 'LEAVE IT: bring no ability (still owned)');
+    await page2.click('#ab-act'); await page2.waitForTimeout(100);
     if (shotsDir) await snap(page2, { path: path.join(shotsDir, '59-legend-after.png') });
     ok(errs.length + errs2.length === 0, 'no console errors', errs.concat(errs2).join('\n'));
     await ctx.close();
@@ -1355,7 +1371,7 @@ async function main() {
       o.rec = ['bestBounty', 'mostKills', 'longestStreak'].every((k) => k in rc.records) && rc.records.longestStreak === 1;
       return o;
     });
-    ok(r.mig.schema === 10 && r.mig.has && r.mig.gone === '' && r.mig.badge === false, 'save: login / streak / quests kept; event, pass, shop, trophies gone', JSON.stringify(r.mig));
+    ok(r.mig.schema === 11 && r.mig.has && r.mig.gone === '' && r.mig.badge === false, 'save: login / streak / quests kept; event, pass, shop, trophies gone', JSON.stringify(r.mig));
     ok(r.bad.idx >= 0 && r.bad.idx <= 6 && r.bad.lastOk && r.bad.n === 0 && r.bad.fr === 2 && r.bad.q && !r.bad.weekly && !r.bad.pass, 'broken LiveOps save data gets repaired', JSON.stringify(r.bad));
     ok(r.cal.d1 && r.cal.twice && r.cal.d2, 'daily rewards: day 1 ($150), once a day, day 2 right after midnight ($200)', JSON.stringify(r.cal));
     ok(r.cal.reset, 'daily rewards reset to day 1 after a missed day');
@@ -1505,6 +1521,7 @@ async function main() {
     const l8 = await page.evaluate(() => ({ st: window.__dd.loading(), B: window.__dd.save.progress.bounty }));
     ok(l8.st && l8.B === 1, 'Ride Into Legend: reset saved, loading screen while it settles', JSON.stringify(l8));
     await page.waitForFunction(() => !window.__dd.loading() && window.__dd.hub.card === 1, null, { timeout: 9000 });
+    await page.waitForSelector('#heat-0', { timeout: 4000 }); await page.click('#heat-0'); await page.waitForTimeout(150);
     // 10: map -> run
     await page.click('#btn-ride'); await page.waitForTimeout(300);
     const l10 = await page.evaluate(() => ({ st: window.__dd.loading(), inRun: window.__dd.state.inRun }));
@@ -1781,6 +1798,68 @@ async function main() {
       ok(ids.every((id) => B[id].hurt > 0 || B[id].threat > 0), 'every boss attacks', JSON.stringify(B));
       ok(ids.every((id) => B[id].phase === 'clear' && B[id].slow && /BOUNTY COMPLETE/.test(B[id].banner)), 'every boss: kill -> slow-mo + BOUNTY COMPLETE', JSON.stringify(B));
       ok(ids.every((id, i) => i === 0 || B[id].hp / B[id].up > B[ids[i - 1]].hp / B[ids[i - 1]].up), 'boss HP (per second it can be hit) rises stop by stop', ids.map((id) => B[id].hp).join(',')); }
+    ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
+    await ctx.close();
+  }
+
+  console.log('\nAbilities, heat, boss gear powers');
+  if (want(21)) {
+    const ctx = await browser.newContext(IPHONE);
+    await ctx.addInitScript(SEED);
+    const page = await ctx.newPage(); const errs = watch(page, 'abilities');
+    await page.goto(BASE); await page.waitForTimeout(400);
+    const r = await page.evaluate(async () => {
+      const { Stage, newBuild } = await import('/js/run/stage.js'); const MAP = await import('/js/data/map.js'); const F = await import('/js/data/foes.js'); const BAL = await import('/js/data/balance.js'); const EC = await import('/js/data/economy.js'); const L = await import('/js/data/loot.js');
+      const mk = (o = {}, gear = null) => {
+        const B = 8, info = F.stopInfo(B), LO = BAL.avgLoadout(B, { seed: 1 });
+        if (gear) for (const id of gear) { const it = L.makeBossItem(id, 14); LO.gear[it.slot] = it; }
+        const s = new Stage({ bounty: B, lvl: info.lvl, area: info.area, stages: 1, index: 0, def: MAP.stagesFor(B)[0], build: newBuild(LO.gear, LO.meta), settings: { shake: 'off', damageNumbers: false }, seed: 5, biome: info.area.ground, ...o });
+        s.resize(426, 197, { l: 0, r: 0, t: 0, b: 0 }); s.tipQ = [];
+        const ax = { x: 0, y: 0 }; s._ab = false; s._dash = false;
+        s.input = { axis: () => ax, takeDash: () => { const d = s._dash; s._dash = false; return d; }, takeAbility: () => { const d = s._ab; s._ab = false; return d; }, joy: {}, lastKeyboard: 0 }; s.ax = ax;
+        return s;
+      };
+      const run = (s, sec, f) => { for (let t = 0; t < sec; t += 1 / 60) { if (s.breakReady) s.nextWave(); if (s.pickReady) s.pendingLevels = 0; if (f) f(t); s.update(1 / 60); if (s.deadReady) break; } };
+      const o = { ab: {} };
+      for (const a of EC.ABILITIES) {
+        const s = mk({ ability: { id: a.id, cd: a.cd, dur: a.dur } }); s.cheatGod = true; run(s, 6);
+        const k0 = s.b.kills, sh0 = s.b.shots; s._ab = true; s.update(1 / 60);
+        const fired = s.ab.t > 0; s._ab = true; s.update(1 / 60); const uses = s.ab.uses;
+        run(s, 2.5); o.ab[a.id] = { fired, uses, cd: Math.round(s.ab.t), kills: s.b.kills - k0, shots: s.b.shots - sh0, btn: !!s.layout.ability };
+      }
+      { const s = mk(); o.noAb = { ab: s.ab, btn: s.layout.ability }; }
+      { // Bullet Time slows the world, not you; Smoke Bomb: no damage
+        const s = mk({ ability: { id: 'bullettime', cd: 25, dur: 3 } }); run(s, 3); s._ab = true; s.update(1 / 60); o.bt = { world: s.worldDt(1), on: s.btT > 0 };
+        const s2 = mk({ ability: { id: 'smoke', cd: 18, dur: 2 } }); run(s2, 3); s2._ab = true; s2.update(1 / 60); const h = s2.b.hp; s2.hurtPlayer(50, s2.p.x + 10, s2.p.y); o.smoke = { hp: s2.b.hp === h, un: s2.abUntouchable() };
+      }
+      { // heat scales spawned enemies
+        const a = mk(), b = mk({ heat: EC.heatMods(3) }); run(a, 4); run(b, 4);
+        const one = (s) => { for (let i = 0; i < s.enemies.n; i++) { const e = s.enemies.items[i]; if (e.hp > 0 && !e.elite && !e.golden) return e; } return null; };
+        const ea = one(a), eb = one(b); o.heat = ea && eb && ea.type === eb.type ? { hp: +(eb.maxHp / ea.maxHp).toFixed(2), k: +(eb.k / ea.k).toFixed(2) } : { na: [ea && ea.type, eb && eb.type] };
+      }
+      { // boss gear powers
+        const s = mk({}, ['bart', 'kate', 'undertaker', 'ironhorse', 'mossback', 'jack']);
+        const c = { quick: 0, cannon: 0, graves: 0, acid: 0, storm: 0 };
+        const ps = s.perkShot.bind(s); s.perkShot = () => { const m = ps(); if (m.quick) c.quick++; if (m.cannon) c.cannon++; return m; };
+        for (const [k, n] of [['graveHands', 'graves'], ['acidSplash', 'acid'], ['soulStorm', 'storm']]) { const f = s[k].bind(s); s[k] = (...a) => { c[n]++; return f(...a); }; }
+        const h = s.b.hp; s.hurtPlayer(20, s.p.x + 10, s.p.y); c.shell = h - s.b.hp;
+        s.cheatGod = true; run(s, 40, (t) => { const m = (t % 4) < 2; s.ax.x = m ? Math.cos(t) : 0; s.ax.y = m ? Math.sin(t) : 0; if (((t * 60) | 0) % 120 === 0) s._dash = true; });
+        c.texts = L.BOSS_GEAR.map((g) => g.text).join(' | ');
+        const plain = mk(); const h2 = plain.b.hp; plain.hurtPlayer(20, plain.p.x + 10, plain.p.y); c.plainHit = h2 - plain.b.hp; c.armor = plain.S.armor === s.S.armor;
+        o.boss = c;
+      }
+      return o;
+    });
+    const ab = Object.entries(r.ab);
+    ok(ab.length === 8 && ab.every(([, v]) => v.fired && v.uses === 1 && v.btn), 'all 8 abilities fire from the ability button, once per cooldown', JSON.stringify(r.ab));
+    ok(r.ab.gatling.shots > 20 && r.ab.keg.kills > 0 && r.ab.stampede.kills > 0, 'Gatling Burst fires fast; Powder Keg and Stampede kill', JSON.stringify([r.ab.gatling, r.ab.keg, r.ab.stampede]));
+    ok(r.noAb.ab === null && r.noAb.btn === null, 'no ability brought: no button');
+    ok(r.bt.on && Math.abs(r.bt.world - 0.3) < 1e-9 && r.smoke.hp && r.smoke.un, 'Bullet Time slows the world to 30%; Smoke Bomb: can\'t be hit', JSON.stringify([r.bt, r.smoke]));
+    ok(r.heat.hp === 1.45 && r.heat.k === 1.3, 'heat 3: enemies spawn with +45% HP and +30% damage', JSON.stringify(r.heat));
+    const b = r.boss;
+    ok(b.quick >= 6 && b.cannon >= 3 && b.graves > 0 && b.acid > 0 && b.storm > 0, "boss gear: quickdraw bursts, cannonballs, grave hands, acid splash, soul storm all fire", JSON.stringify(b));
+    ok(b.armor === false || b.shell < b.plainHit, 'Mossback Shell: hits hurt less', JSON.stringify([b.shell, b.plainHit]));
+    ok(/6 shots/.test(b.texts) && /3rd shot/.test(b.texts) && /grave hands/.test(b.texts) && /steam charge/.test(b.texts) && /15% less/.test(b.texts) && /soul storm/.test(b.texts), 'boss gear texts match the powers');
     ok(errs.length === 0, 'no console errors / failed requests', errs.join('\n'));
     await ctx.close();
   }

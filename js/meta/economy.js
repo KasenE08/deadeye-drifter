@@ -1,15 +1,15 @@
-// Save-side economy (gold only): permanent upgrades, Legend prestige, the gold
+// Save-side economy (gold only): the mine's upgrades, Legend (abilities + heat), the gold
 // mine's idle income and the casino's blackjack. Pure functions on the save object;
 // every clock read is passed in as `now` (ms) so timers are testable and safe when
 // the phone's clock jumps (midnight, days closed, time zone, clock set back).
-import { UPGRADES, UPGRADE_BY_ID, upgradeCost, LEGEND, LEGEND_BY_ID, legendCost, LEGEND_STARS, MINE, CASINO } from '../data/economy.js';
+import { UPGRADES, UPGRADE_BY_ID, upgradeCost, ABILITIES, ABILITY_BY_ID, HEAT_STARS, HEAT_MAX, heatMods, LEGEND_STARS, MINE, CASINO } from '../data/economy.js';
 import { INVENTORY_CAP } from '../data/loot.js';
 import { defaultGearState } from './gear.js';
 
 export function defaultEconomy(now = Date.now()) {
   return {
     upgrades: {},                                   // id -> level
-    legend: { stars: 0, levels: {}, rides: 0, earned: 0 },
+    legend: { stars: 0, rides: 0, earned: 0, owned: {}, pick: null, heat: 0, heatPending: false }, // owned: ability id -> true
     mine: { last: now, pending: 0 },                // gold accrues from `last`; pending = settled, uncollected
     casino: { hands: 0, won: 0, lost: 0 },
   };
@@ -22,8 +22,12 @@ export function sanitizeEconomy(s, now = Date.now()) {
   for (const k of Object.keys(d)) if (!s[k] || typeof s[k] !== 'object') s[k] = d[k];
   for (const [k, v] of Object.entries(s.upgrades)) { const u = UPGRADE_BY_ID[k]; if (!u) delete s.upgrades[k]; else s.upgrades[k] = Math.max(0, Math.min(u.max, Math.floor(num(v)))); }
   const L = s.legend; L.stars = Math.max(0, Math.floor(num(L.stars))); L.rides = Math.max(0, Math.floor(num(L.rides))); L.earned = Math.max(0, Math.floor(num(L.earned)));
-  if (!L.levels || typeof L.levels !== 'object') L.levels = {};
-  for (const [k, v] of Object.entries(L.levels)) { const u = LEGEND_BY_ID[k]; if (!u) delete L.levels[k]; else L.levels[k] = Math.max(0, Math.min(u.max, Math.floor(num(v)))); }
+  delete L.levels; // the old Legend shop (refunded by the schema-11 migration)
+  if (!L.owned || typeof L.owned !== 'object') L.owned = {};
+  for (const k of Object.keys(L.owned)) if (!ABILITY_BY_ID[k] || !L.owned[k]) delete L.owned[k]; else L.owned[k] = true;
+  if (!L.owned[L.pick]) L.pick = null;
+  L.heat = Math.max(0, Math.min(HEAT_MAX, Math.floor(num(L.heat))));
+  L.heatPending = !!L.heatPending && L.rides > 0;
   for (const k of ['horses', 'saloon', 'crates', 'profile']) delete s[k];
   s.mine.last = Math.min(now, num(s.mine.last, now));
   s.mine.pending = Math.max(0, num(s.mine.pending));
@@ -36,7 +40,6 @@ export function sanitizeEconomy(s, now = Date.now()) {
 
 /* ---------------- upgrades ---------------- */
 export const upLevel = (s, id) => s.upgrades[id] || 0;
-export const legLevel = (s, id) => s.legend.levels[id] || 0;
 export const bagCap = () => INVENTORY_CAP;
 
 export function upgradeInfo(s, id) {
@@ -54,27 +57,27 @@ export function buyUpgrade(s, id, now = Date.now()) {
   return { ok: true, cost: i.cost, lvl: i.lvl + 1 };
 }
 
-/** Permanent stat lines [{k, v}] from upgrades + Legend (fed to computeStats). */
+/** Permanent stat lines [{k, v}] fed to computeStats. None left: raw stats come from gear. */
 export function metaStats(s) {
   const out = [];
   for (const u of UPGRADES) if (u.stat && upLevel(s, u.id)) out.push({ k: u.stat, v: u.per * upLevel(s, u.id) });
-  for (const u of LEGEND) if (u.stat && legLevel(s, u.id)) out.push({ k: u.stat, v: u.per * legLevel(s, u.id) });
   return out;
 }
-export const headStart = (s) => legLevel(s, 'headstart');
 
 /* ---------------- Legend ---------------- */
 /** Open once Hollow Jack (stop 18) is down. */
 export const canRideIntoLegend = (s) => !!s.progress.won && !s.run;
+/** Stars the ride pays: 10, plus 4 for each heat step of the trip you're finishing. */
+export const legendStars = (s) => LEGEND_STARS + HEAT_STARS * (s.legend.heat || 0);
 export function legendPreview(s) {
-  return { stars: LEGEND_STARS, bounty: s.progress.bounty, gold: s.currency.gold,
+  return { stars: legendStars(s), heat: s.legend.heat || 0, bounty: s.progress.bounty, gold: s.currency.gold,
     items: s.gear.bag.length + Object.values(s.gear.equipped).filter(Boolean).length,
     upgrades: UPGRADES.filter((u) => !u.keepOnLegend).reduce((a, u) => a + upLevel(s, u.id), 0) };
 }
 /** Prestige: the map, gear (boss gear too), the mine's upgrades and gold reset; +10 Legend Stars (kept forever). */
 export function rideIntoLegend(s, now = Date.now()) {
   if (!canRideIntoLegend(s)) return { ok: false };
-  const stars = LEGEND_STARS;
+  const stars = legendStars(s);
   const kept = {};
   for (const u of UPGRADES) if (u.keepOnLegend && s.upgrades[u.id]) kept[u.id] = s.upgrades[u.id];
   s.upgrades = kept;
@@ -85,27 +88,50 @@ export function rideIntoLegend(s, now = Date.now()) {
   s.areaBuilds = {};
   s.mine = { last: now, pending: 0 };
   s.legend.stars += stars; s.legend.earned += stars; s.legend.rides++;
+  s.legend.heatPending = true; // pick the next trip's heat
   s.gear.cap = bagCap(s);
   return { ok: true, stars };
 }
-export function legendInfo(s, id) {
-  const u = LEGEND_BY_ID[id], lvl = legLevel(s, id), maxed = lvl >= u.max;
-  return { u, lvl, maxed, cost: maxed ? 0 : legendCost(lvl), now: u.per * lvl, next: u.per * (lvl + 1) };
+/** Heat for the new trip: only right after riding into Legend, then locked until the next ride. */
+export function setHeat(s, h) {
+  if (!s.legend.heatPending) return { ok: false, why: 'locked' };
+  s.legend.heat = Math.max(0, Math.min(HEAT_MAX, Math.floor(h) || 0));
+  s.legend.heatPending = false;
+  return { ok: true, heat: s.legend.heat };
 }
-export function buyLegend(s, id) {
-  const i = legendInfo(s, id);
-  if (i.maxed) return { ok: false, why: 'maxed' };
-  if (s.legend.stars < i.cost) return { ok: false, why: 'stars' };
-  s.legend.stars -= i.cost;
-  s.legend.levels[id] = i.lvl + 1;
-  return { ok: true, cost: i.cost, lvl: i.lvl + 1 };
+/** The trip's enemy multipliers (heat 0 = 1x). */
+export const tripHeat = (s) => heatMods(s.legend.heat || 0);
+
+/* ---------------- abilities (bought with stars, kept forever) ---------------- */
+export const owns = (s, id) => !!s.legend.owned[id];
+export function buyAbility(s, id) {
+  const a = ABILITY_BY_ID[id];
+  if (!a) return { ok: false, why: 'missing' };
+  if (owns(s, id)) return { ok: false, why: 'owned' };
+  if (s.legend.stars < a.cost) return { ok: false, why: 'stars' };
+  s.legend.stars -= a.cost;
+  s.legend.owned[id] = true;
+  if (!s.legend.pick) s.legend.pick = id; // your first one goes straight on the button
+  return { ok: true, cost: a.cost };
 }
+/** Bring this ability into runs (null = none). */
+export function pickAbility(s, id) {
+  if (id !== null && !owns(s, id)) return false;
+  s.legend.pick = id;
+  return true;
+}
+/** The ability a run rides out with: {id, cd, dur} or null. */
+export function runAbility(s) {
+  const id = s.legend.pick;
+  return id && owns(s, id) ? { id, cd: ABILITY_BY_ID[id].cd, dur: ABILITY_BY_ID[id].dur } : null;
+}
+export { ABILITIES };
 
 /* ---------------- gold mine (idle income) ---------------- */
-/** Gold per hour: grows with your furthest stop, the Foreman and Mother Lode. */
+/** Gold per hour: grows with your furthest stop and the Foreman. */
 export function mineRate(s) {
   const best = Math.max(1, s.progress.won ? 18 : s.progress.bounty || 1);
-  return MINE.baseRate * (1 + MINE.perStop * (best - 1)) * (1 + UPGRADE_BY_ID.foreman.per * upLevel(s, 'foreman')) * (1 + LEGEND_BY_ID.motherlode.per * legLevel(s, 'motherlode'));
+  return MINE.baseRate * (1 + MINE.perStop * (best - 1)) * (1 + UPGRADE_BY_ID.foreman.per * upLevel(s, 'foreman'));
 }
 export const mineCapHours = (s) => MINE.capHours + UPGRADE_BY_ID.carts.per * upLevel(s, 'carts');
 export const mineCap = (s) => Math.floor(mineRate(s) * mineCapHours(s));

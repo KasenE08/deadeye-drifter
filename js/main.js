@@ -269,7 +269,7 @@ function startRun({ resume = false, bounty = null } = {}) {
   state.run = new Bounty({
     settings: s.settings, firstRun, bounty: B, replay: B < s.progress.bounty || (B === STOP_COUNT && s.progress.won), snapshot,
     gear: s.gear.equipped, lootBoost: s.records.totalRuns < DROPS.firstRuns,
-    meta: Eco.metaStats(s), carry: areaCarry(s, B),
+    meta: Eco.metaStats(s), carry: areaCarry(s, B), ability: Eco.runAbility(s), heat: Eco.tripHeat(s),
     hooks: {
       onEnd,
       saveSnapshot: (snap) => { state.save.run = snap; persist(); },
@@ -288,8 +288,7 @@ function startRun({ resume = false, bounty = null } = {}) {
 function areaCarry(s, B) {
   const info = stopInfo(B);
   if (info.k > 1) return (s.areaBuilds || {})[info.areaIndex] || null;
-  const hs = Eco.headStart(s); // Legend Head Start: level-up picks at an area's first bounty
-  return hs ? { perks: [], level: 1, owed: hs } : null;
+  return null;
 }
 
 function onEnd(sum) {

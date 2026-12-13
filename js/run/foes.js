@@ -23,6 +23,7 @@ function ellipse(cx, x, y, rx, ry, c) { cx.fillStyle = c; for (let dy = -ry; dy 
 const onScreen = (s, e, m = 4) => { const x = e.x - s.cam.x, y = e.y - s.cam.y; return x > m && x < s.w - m && y > m && y < s.h - m + 10; };
 const mv = { x: 0, y: 0 };
 const D = (e, v) => Math.max(1, Math.round(v * e.k));
+const HEAT0 = { hp: 1, dmg: 1, speed: 1 };
 
 /* ---------------- art ---------------- */
 function foeSprites(s, id) {
@@ -591,9 +592,10 @@ export const FOE_METHODS = {
     const e = this.enemies.spawn(); if (!e) return null; e.wv = 0; resetPk(e);
     const d = DEFS[id], el = !!o.elite, lvl = o.lvl ?? this.lvl ?? 1, sc = levelScale(lvl);
     e.type = id; e.def = d; e.ai = d.fly ? 'flyer' : 'v2'; e.x = clamp(x, 12, this.W - 12); e.y = clamp(y, 24, this.H - 8);
-    e.hp = e.maxHp = foeHp(d.tier, lvl, el); e.lvl = lvl;
-    e.k = sc.dmg * (el ? ELITE.dmg : 1); e.dmg = D(e, d.touch);
-    e.speed = d.speed * (el ? ELITE.speed : 1) * (o.speed || 1);
+    const H = this.heat || HEAT0; // Legend heat
+    e.hp = e.maxHp = Math.round(foeHp(d.tier, lvl, el) * H.hp); e.lvl = lvl;
+    e.k = sc.dmg * (el ? ELITE.dmg : 1) * H.dmg; e.dmg = D(e, d.touch);
+    e.speed = d.speed * (el ? ELITE.speed : 1) * (o.speed || 1) * H.speed;
     e.elite = el; e.announced = false; e.boss = false; e.stun = 0; e.alt = d.fly ? d.alt : 0;
     e.flash = 0; e.kx = 0; e.ky = 0; e.ph = this.r() * 9; e.face = 1; e.spawnT = 0;
     e.st = ''; e.wt = 0; e.tx = 0; e.ty = 0; e.life = 0; e.n = 0; e.ang = 0; e.side = this.r() < 0.5 ? 1 : -1;
@@ -612,8 +614,9 @@ export const FOE_METHODS = {
     const e = this.enemies.spawn(); if (!e) return null; e.wv = 0; resetPk(e);
     const def = BDEFS[id], lvl = o.lvl ?? this.lvl ?? 1, sc = levelScale(lvl);
     e.type = id; e.def = def; e.ai = 'v2boss'; e.boss = true; e.elite = false;
-    e.hp = e.maxHp = bossHp(def, lvl); e.lvl = lvl;
-    e.k = sc.dmg; e.phase = 1; e.inv = 0;
+    const H = this.heat || HEAT0;
+    e.hp = e.maxHp = Math.round(bossHp(def, lvl) * H.hp); e.lvl = lvl;
+    e.k = sc.dmg * H.dmg; e.phase = 1; e.inv = 0;
     e.stun = 0; e.ropedUntil = 0; e.alt = 0; e.flash = 0; e.kx = 0; e.ky = 0; e.ph = 0; e.face = 1; e.spawnT = 1;
     e.st = ''; e.wt = 0; e.n = 0; e.ang = 0; e.side = 1; e.life = 0; e.tx = 0; e.ty = 0;
     e.cd = 1.6; e.at = 3; e.burst = 0; e.bt = 0; e.lines = null; e.shootT = 0; e.tele = false; e.hidden = false; e.untarget = false; e.armored = false; e.forceAb = false; e.forceAtk = false;
@@ -698,7 +701,7 @@ export const FOE_METHODS = {
     e.inv -= dt; e.shootT -= dt; e.biteT = (e.biteT || 0) - dt;
     if (e.inv > 0) { e.ph += dt; return; }
     mv.x = 0; mv.y = 0;
-    const spd = e.def.speed[e.phase - 1];
+    const spd = e.def.speed[e.phase - 1] * (s.heat || HEAT0).speed;
     let busy = false;
     if (e.st !== '' && e.st !== 'move') { busy = B.run.call(B, s, e, dt); if (!busy) { e.st = ''; e.tele = false; e.at = rnd(s, Array.isArray(e.def.ability.every) ? e.def.ability.every[e.phase - 1] : e.def.ability.every); } }
     if (!busy) {

@@ -1,7 +1,7 @@
 /* Deadeye Drifter service worker.
  * Cache-first for app assets, network-only for version.json.
  * VERSION and ASSETS are rewritten by tools/bump.mjs on every release. */
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const CACHE = 'deadeye-' + VERSION;
 const ASSETS = [
   /*ASSETS-START*/
@@ -51,6 +51,7 @@ const ASSETS = [
   './js/meta/liveops.js',
   './js/meta/save.js',
   './js/meta/saveio.js',
+  './js/run/abilities.js',
   './js/run/ai.js',
   './js/run/bounty.js',
   './js/run/foes.js',

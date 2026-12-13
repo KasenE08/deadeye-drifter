@@ -79,6 +79,7 @@ export const RENDER = {
     if (this.venom.n) this.drawVenom(cx, camX, camY);
     this.drawHazards(cx, camX, camY, false);
     this.drawPerkGround(cx, camX, camY);
+    this.drawAbilityGround(cx, camX, camY);
 
     // y-sorted list
     const rl = this.rl; rl.length = 0;
@@ -92,7 +93,7 @@ export const RENDER = {
     rl.sort(byY);
     for (let i = 0; i < rl.length; i++) {
       const o = rl[i];
-      if (o === p) this.drawPlayer(cx, camX, camY);
+      if (o === p) { if (this.smokeT > 0) cx.globalAlpha = 0.3; this.drawPlayer(cx, camX, camY); cx.globalAlpha = 1; }
       else if (o.kind === 'stone') this.drawStone(cx, o, camX, camY);
       else if (o.kind === 'prop') { const x = o.x - camX, y = o.y - camY; cx.globalAlpha = 0.22; R(cx, x - (o.spr.w >> 1) + 1, y - 2, o.spr.w - 2, 2, C.shadow); cx.globalAlpha = 1; drawSprite(cx, o.spr, x, y); }
       else if (o.def) this.drawEnemy(cx, o, camX, camY);
@@ -100,6 +101,7 @@ export const RENDER = {
       else this.drawPickup(cx, o, camX, camY);
     }
     this.drawPerkTop(cx, camX, camY);
+    this.drawAbilityTop(cx, camX, camY);
     // flying stuff (vultures above everything on the ground)
     for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (e.ai === 'flyer') this.drawEnemy(cx, e, camX, camY, true); }
     this.drawHazards(cx, camX, camY, true);
@@ -170,6 +172,7 @@ export const RENDER = {
       cx.globalAlpha = 1;
     }
     if (this.phase === 'dead') { cx.globalAlpha = Math.min(0.45, this.phaseT * 0.4); R(cx, 0, 0, W, H, C.ink); cx.globalAlpha = 1; }
+    this.drawAbilityTint(cx);
     this.drawHUD(cx);
     this.drawControls(cx);
     this.drawBanner(cx);
@@ -260,7 +263,7 @@ export const RENDER = {
     if (p.shootT > 0) fr = this.spr.shoot[p.ammo % 2];
     else if (moving) { fr = this.spr.walk[fi]; bob = SP.COWBOY.walkBob[fi]; }
     else fr = this.spr.idle[Math.floor(this.t * 2) % 2];
-    const blink = p.inv > 0 && p.rollT <= 0 && ((this.t * 20) | 0) % 2 === 0;
+    const blink = p.inv > 0 && p.rollT <= 0 && !this.abUntouchable() && ((this.t * 20) | 0) % 2 === 0;
     if (p.hurtT > 0) fr = silhouette(fr, C.white);
     else if (p.poison && p.poison.length && ((this.t * 6) | 0) % 2) fr = silhouette(fr, '#8fbf58');
     if (p.grabT > 0) { cx.save(); cx.translate(x, y - 10); cx.rotate(this.t * 14); cx.drawImage((p.face < 0 ? flipped(fr) : fr).c, -(fr.w >> 1), -(fr.h >> 1)); cx.restore(); }
@@ -610,6 +613,7 @@ export const RENDER = {
     cx.globalAlpha = cd > 0 ? 0.5 : 1; cx.drawImage(this.spr.boot.c, d.x - (this.spr.boot.w >> 1), d.y - (this.spr.boot.h >> 1)); cx.globalAlpha = 1;
     if (cd <= 0 && p.rollCd > -0.15) blit(cx, stamp(`dr${d.r}${C.gold}`, d.r + 3, (c, o) => ring(c, o, o, d.r + 3, C.gold)), d.x, d.y);
     drawText(cx, 'DASH', d.x, d.y + d.r + 3, { align: 'c', font: 'small', color: C.txt, outline: C.ink });
+    this.drawAbilityButton(cx);
   },
 
   drawBanner(cx) {

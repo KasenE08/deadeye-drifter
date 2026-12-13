@@ -32,7 +32,8 @@ export const TIPS = {
     'Blackjack: get closer to 21 than the dealer without going over. The dealer stands on 17.',
     'A win pays 2x your bet, a blackjack pays 2.5x. The table limit grows as you ride further.'] },
   'hub-sheriff': { icon: 'star', title: "SHERIFF'S OFFICE", lines: [
-    'Beat Hollow Jack and you can Ride Into Legend here: start over for 10 Legend stars and permanent boosts.',
+    'Beat Hollow Jack and you can Ride Into Legend here: start over for Legend stars, then pick a heat for the new trip.',
+    'Stars buy abilities you keep forever. Bring 1 into runs: it gets a button next to DASH (E on a keyboard).',
     'Gold goes into your gear now: see the Blacksmith next door.'] },
   // in a run
   levelup: { icon: 'star', title: 'LEVEL UP!', lines: [

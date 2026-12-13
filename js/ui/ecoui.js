@@ -1,8 +1,9 @@
-// Economy UI (gold only): the Sheriff's office (Ride Into Legend + the Legend shop),
+// Economy UI (gold only): the Sheriff's office (Ride Into Legend, abilities, heat),
 // the gold mine (collect + mine upgrades) and the "while you were away" pop-up.
 import { el, modal, toast } from './dom.js';
 import { sfx } from '../engine/audio.js';
-import { UPGRADES, LEGEND, LEGEND_STARS } from '../data/economy.js';
+import { UPGRADES, ABILITIES, ABILITY_BY_ID, HEAT_MAX, HEAT_STARS, LEGEND_STARS, heatMods } from '../data/economy.js';
+import { drawAbIcon } from '../run/abilities.js';
 import { STOP_COUNT } from '../data/map.js';
 import * as Eco from '../meta/economy.js';
 import { icon, starIcon } from './icons.js';
@@ -13,13 +14,37 @@ export function fmtTime(ms) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 }
 
-/* ---------------- SHERIFF'S OFFICE: Ride Into Legend + the Legend shop ---------------- */
+/* ---------------- SHERIFF'S OFFICE: Ride Into Legend + abilities ---------------- */
 export function legendTab(app, rerender) {
-  const s = app.save, legendOpen = s.legend.rides > 0 || s.progress.won;
+  const s = app.save, H = s.legend.heat || 0;
+  const note = s.legend.rides > 0 ? `Stars are forever. Bring 1 ability into your runs. This trip: HEAT ${H}.` : 'Beat Hollow Jack and ride into legend to earn stars for abilities.';
   return el('div', { class: 'up-tab' }, [
-    el('div', { class: 'up-toggle' }, [el('span', { class: 'up-note' }, [starIcon(1), ` LEGEND ${s.legend.stars} · ` + (legendOpen ? 'Stars are forever.' : 'Beat Hollow Jack to unlock.')])]),
+    el('div', { class: 'up-toggle' }, [el('span', { class: 'up-note' }, [starIcon(1), ` LEGEND ${s.legend.stars} · ` + note])]),
     legendView(app, rerender),
   ]);
+}
+/** A small canvas with an ability's pixel icon. */
+export function abIcon(id, scale = 2, color = '#fff27a') {
+  const c = el('canvas', { class: 'ab-icon', width: 7 * scale, height: 7 * scale });
+  drawAbIcon(c.getContext('2d'), id, 0, 0, color, scale);
+  return c;
+}
+const heatLine = (h) => { const m = heatMods(h); return h ? `Enemies +${Math.round((m.hp - 1) * 100)}% HP, +${Math.round((m.dmg - 1) * 100)}% damage, +${Math.round((m.speed - 1) * 100)}% speed` : 'Normal enemies'; };
+/** Pick the new trip's heat (right after riding into Legend; locked until the next ride). */
+export function openHeatPicker(app, onDone) {
+  document.getElementById('heat-pick')?.remove();
+  const s = app.save;
+  let m = null;
+  const choose = (h) => { const r = Eco.setHeat(s, h); if (!r.ok) return; sfx(h ? 'roar' : 'equip'); app.persist(); m.close(); toast(`HEAT ${h}` + (h ? ` · NEXT RIDE ${LEGEND_STARS + HEAT_STARS * h} STARS` : '')); if (onDone) onDone(h); };
+  m = modal({
+    id: 'heat-pick', title: 'PICK YOUR HEAT', wide: true,
+    body: [el('p', { class: 'heat-note' }, 'Hotter trips have tougher enemies and pay more stars when you ride into legend again. Locked for the whole trip.'),
+      el('div', { class: 'heat-grid' }, Array.from({ length: HEAT_MAX + 1 }, (_, h) => el('button', { class: 'heat-btn h' + h, id: 'heat-' + h, onClick: () => choose(h) }, [
+        el('b', {}, 'HEAT ' + h), el('span', {}, heatLine(h)), el('em', {}, [starIcon(1), ` ${LEGEND_STARS + HEAT_STARS * h} next ride`]),
+      ])))],
+    buttons: [],
+  });
+  return m;
 }
 
 function upgradeGrid(app, rerender, which = () => true) {
@@ -39,31 +64,39 @@ function upgradeGrid(app, rerender, which = () => true) {
   }));
 }
 
+let abSel = null;
 function legendView(app, rerender) {
   const s = app.save, pv = Eco.legendPreview(s), can = Eco.canRideIntoLegend(s);
   const left = el('div', { class: 'leg-ride' }, [
     el('div', { class: 'leg-stars' }, [starIcon(3), el('b', { id: 'leg-stars' }, String(s.legend.stars)), el('span', {}, 'LEGEND STARS')]),
     el('div', { class: 'leg-txt' }, s.progress.won
-      ? `Hollow Jack is down. Ride into legend for ${LEGEND_STARS} stars: the map, your gear (boss gear too), the mine's upgrades and gold reset. Stars, the Legend shop and the Codex stay.`
-      : `Beat Hollow Jack at the end of the Badlands to ride into legend for ${LEGEND_STARS} stars (you're on stop ${s.progress.bounty} of ${STOP_COUNT}).`),
+      ? `Hollow Jack is down. Ride into legend for ${pv.stars} stars (10 + 4 per heat). The map, your gear, the mine's upgrades and gold reset; stars and abilities stay.`
+      : `Beat Hollow Jack at the end of the Badlands to ride into legend for ${pv.stars} stars (you're on stop ${s.progress.bounty} of ${STOP_COUNT}).`),
     s.run ? el('div', { class: 'det-note' }, 'Finish or abandon your saved run first.') : null,
     el('button', { class: 'px-btn danger', id: 'btn-legend', disabled: can ? null : true, onClick: () => app.legendFlow() }, [`RIDE INTO LEGEND · ${pv.stars} `, starIcon(1)]),
-    el('div', { class: 'muted' }, `Rides so far: ${s.legend.rides} · stars earned: ${s.legend.earned}`),
+    el('div', { class: 'muted', id: 'leg-heat' }, `HEAT ${pv.heat} · rides ${s.legend.rides} · stars earned ${s.legend.earned}`),
   ]);
-  const shop = el('div', { class: 'leg-grid' }, LEGEND.map((u) => {
-    const i = Eco.legendInfo(s, u.id), afford = !i.maxed && s.legend.stars >= i.cost;
-    return el('div', { class: 'up-card leg' + (i.maxed ? ' maxed' : '') }, [
-      el('div', { class: 'up-h' }, [icon(u.icon, 2), el('div', {}, [el('div', { class: 'up-name' }, u.name), el('div', { class: 'up-lv' }, `LV ${i.lvl}/${u.max}`)])]),
-      el('div', { class: 'up-fx' }, i.lvl ? u.text(round(i.now)) : '—'),
-      el('div', { class: 'up-next' }, i.maxed ? 'MAXED' : '→ ' + u.text(round(i.next))),
-      el('button', { class: 'px-btn small-btn up-buy' + (afford ? ' primary' : ''), id: 'leg-' + u.id, disabled: i.maxed || null, onClick: () => {
-        const r = Eco.buyLegend(s, u.id);
-        if (!r.ok) { sfx('deny'); return; }
-        sfx('equip'); app.persist(); rerender();
-      } }, i.maxed ? 'MAX' : [starIcon(1), ' ' + i.cost]),
+  if (!ABILITY_BY_ID[abSel]) abSel = s.legend.pick || ABILITIES[0].id;
+  const tiles = el('div', { class: 'ab-grid' }, ABILITIES.map((a) => {
+    const own = Eco.owns(s, a.id), on = s.legend.pick === a.id;
+    return el('button', { class: 'ab-tile' + (own ? ' own' : '') + (on ? ' on' : '') + (abSel === a.id ? ' sel' : ''), id: 'ab-' + a.id, onClick: () => { sfx('click'); abSel = a.id; rerender(); } }, [
+      abIcon(a.id, 2, own ? '#fff27a' : '#c9b08a'), el('span', { class: 'ab-n' }, a.name), el('span', { class: 'ab-c' }, own ? (on ? 'BRINGING' : 'OWNED') : [starIcon(1), ' ' + a.cost]),
     ]);
   }));
-  return el('div', { class: 'leg-view' }, [left, shop]);
+  const a = ABILITY_BY_ID[abSel], own = Eco.owns(s, a.id), on = s.legend.pick === a.id, afford = s.legend.stars >= a.cost;
+  const act = own
+    ? el('button', { class: 'px-btn small-btn' + (on ? '' : ' primary'), id: 'ab-act', onClick: () => { const ok = Eco.pickAbility(s, on ? null : a.id); if (!ok) return; sfx(on ? 'back' : 'equip'); app.persist(); rerender(); } }, on ? 'LEAVE IT' : 'BRING IT')
+    : el('button', { class: 'px-btn small-btn' + (afford ? ' primary' : ''), id: 'ab-act', onClick: () => {
+      const r = Eco.buyAbility(s, a.id);
+      if (!r.ok) { sfx('deny'); toast(r.why === 'stars' ? `NEED ${a.cost} STARS` : 'CAN\'T BUY'); return; }
+      sfx('buy'); toast(a.name + '!'); app.persist(); rerender();
+    } }, ['BUY · ', starIcon(1), ' ' + a.cost]);
+  const det = el('div', { class: 'ab-det' }, [
+    el('div', { class: 'ab-dh' }, [abIcon(a.id, 3), el('div', {}, [el('div', { class: 'ab-dn', id: 'ab-name' }, a.name), el('div', { class: 'ab-cd' }, `${a.cd}s COOLDOWN` + (on ? ' · ON YOUR BUTTON' : ''))])]),
+    el('div', { class: 'ab-tx' }, a.text),
+    act,
+  ]);
+  return el('div', { class: 'leg-view' }, [left, el('div', { class: 'ab-col' }, [tiles, det])]);
 }
 const round = (v) => Math.round(v * 100) / 100;
 

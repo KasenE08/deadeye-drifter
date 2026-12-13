@@ -17,7 +17,7 @@ import { RARITY } from '../data/rarity.js';
 import * as Gear from '../meta/gear.js';
 import { tile, emptyTile, detail, cowboyCanvas, iconCanvas, silhouetteCanvas, RCOL, ICOL } from './gearui.js';
 import * as Eco from '../meta/economy.js';
-import { legendTab, mineTab, walletBar, tickHubTimers, fmtGold } from './ecoui.js';
+import { legendTab, mineTab, walletBar, tickHubTimers, fmtGold, openHeatPicker } from './ecoui.js';
 import { casinoTab, casinoLeave } from './casino.js';
 import { smithTab } from './smith.js';
 import { icon, starIcon } from './icons.js';
@@ -66,6 +66,7 @@ export function openHub(which = 'map', o = {}) {
   if (which === 'town' || inTown) enterTown(inTown ? BUILDING_OF[which] : null); else enterMap();
   if (PANELS[which]) openPanel(which);
   else if (which === 'map' && !o.unlocked) showStop(s.progress.at >= 1 ? s.progress.at : s.progress.won ? STOP_COUNT : s.progress.bounty);
+  if (s.legend.heatPending && !document.getElementById('heat-pick')) setTimeout(() => { if (document.getElementById('hub') && app.save.legend.heatPending) openHeatPicker(app, () => renderHub()); }, 600);
   if (o.unlocked) { toast(`STOP ${o.unlocked} UNLOCKED`); setTimeout(() => { if (mode === 'map' && mapScene && !panel) tapStop(o.unlocked); }, 500); }
   clearInterval(timerIv);
   timerIv = setInterval(() => { if (!document.getElementById('hub')) { clearInterval(timerIv); return; } if (tickHubTimers(app) || tickLive()) renderHub(); }, 1000);
@@ -171,7 +172,7 @@ function stopCard(i) {
     btns = [el('button', { class: 'px-btn primary big play', id: 'btn-ride', onClick: () => { sfx('click'); app.rideOut({ bounty: i, loading: true }); } }, beaten ? 'RIDE AGAIN' : 'RIDE OUT')];
   }
   const legend = i === STOP_COUNT && s.progress.won && !run
-    ? el('button', { class: 'px-btn danger', id: 'btn-legend-map', onClick: () => legendFlow() }, [`RIDE INTO LEGEND · ${LEGEND_STARS} `, starIcon(1)]) : null;
+    ? el('button', { class: 'px-btn danger', id: 'btn-legend-map', onClick: () => legendFlow() }, [`RIDE INTO LEGEND · ${Eco.legendStars(s)} `, starIcon(1)]) : null;
   return el('div', { class: 'px-panel wm-card ' + side, id: 'wm-card' }, [
     el('button', { class: 'wm-x', id: 'wm-card-x', onClick: () => { sfx('back'); card = null; if (mapScene) mapScene.st.sel = null; renderHub(); } }, 'X'),
     el('div', { class: 'wm-area' }, info.area.name),
@@ -190,7 +191,7 @@ async function legendFlow() {
   const s = app.save, pv = Eco.legendPreview(s);
   const ok = await confirmBox({ id: 'legend-confirm', title: 'RIDE INTO LEGEND?', text: `You get ${pv.stars} Legend Stars. The map, ${pv.items} items, $${fmtGold(pv.gold)} and ${pv.upgrades} mine upgrade levels reset.`, ok: 'RIDE', danger: true });
   if (!ok) return;
-  const ok2 = await confirmBox({ id: 'legend-confirm2', title: 'SURE, PARTNER?', text: 'No take-backs. Back to stop 1 with a Common Revolver.', ok: 'INTO LEGEND', danger: true });
+  const ok2 = await confirmBox({ id: 'legend-confirm2', title: 'SURE, PARTNER?', text: 'No take-backs. Back to stop 1 with a Common Revolver. Then pick the heat for your next trip.', ok: 'INTO LEGEND', danger: true });
   if (!ok2) return;
   const r = Eco.rideIntoLegend(s);
   if (!r.ok) { sfx('deny'); return; }
@@ -268,7 +269,7 @@ function renderHub() {
   if (mapScene) { mapScene.sync(); mapScene.st.townDot = !!(d.gear || d.mine); }
   const top = el('div', { class: 'hub-top' }, [
     el('div', { class: 'hub-rank', id: 'hub-stop' }, [icon('sheriff', 2), el('div', {}, [
-      el('div', { class: 'hr-t' }, s.progress.won ? 'HOLLOW JACK IS DOWN' : `STOP ${s.progress.bounty}/${STOP_COUNT}`),
+      el('div', { class: 'hr-t' }, (s.progress.won ? 'HOLLOW JACK IS DOWN' : `STOP ${s.progress.bounty}/${STOP_COUNT}`) + (s.legend.heat ? ` · HEAT ${s.legend.heat}` : '')),
       el('div', { class: 'xp-bar hr-bar' }, [el('i', { style: { width: Math.min(100, ((s.progress.won ? STOP_COUNT : s.progress.bounty - 1) / STOP_COUNT) * 100) + '%' } })]),
     ])]),
     walletBar(app),

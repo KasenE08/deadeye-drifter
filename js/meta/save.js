@@ -4,9 +4,10 @@
 
 import { defaultGearState, sanitizeGear } from './gear.js';
 import { defaultEconomy, sanitizeEconomy } from './economy.js';
+import { oldLegendRefund } from '../data/economy.js';
 import { defaultLive, sanitizeLive } from './liveops.js';
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 export const SAVE_KEY = 'deadeye.save';
 export const BACKUP_KEY = 'deadeye.backups';
 export const MAX_BACKUPS = 3;
@@ -80,6 +81,13 @@ const MIGRATIONS = {
   // 10 (v1.4): gear update. The Sheriff's Office stat upgrades are gone (no refund; the mine's stay,
   //    sanitizeEconomy drops the rest), every bag holds 60, a 6th slot (belt) and boss gear arrive.
   10: (d) => ({ ...d, bossGear: {}, gear: d.gear && typeof d.gear === 'object' ? { ...d.gear, cap: 60 } : d.gear }),
+  // 11 (v1.5): Legend update. The old Legend shop items are gone and every star spent on them comes back;
+  //    stars now buy abilities. The trip you're on counts as heat 0.
+  11: (d) => {
+    const L = isObj(d.legend) ? d.legend : {};
+    const { levels, ...rest } = L;
+    return { ...d, legend: { ...rest, stars: (Number(rest.stars) || 0) + oldLegendRefund(levels), refunded: oldLegendRefund(levels), owned: {}, pick: null, heat: 0, heatPending: false } };
+  },
 };
 
 function isObj(o) { return o && typeof o === 'object' && !Array.isArray(o); }

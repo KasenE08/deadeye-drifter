@@ -26,8 +26,8 @@ export const PERK_METHODS = {
     const p = this.p;
     p.shield = false; p.shieldT = 99; p.fanN = 0; p.hhN = 0; p.stN = 0; p.wantT = 3; p.sentryT = 1.5; p.weedT = 1.2;
     p.dashId = 0; p.dashBack = false; p.trailX = 0; p.trailY = 0; p.nestFast = 0; p.flaskN = FLASK_MAX(this.S.pk); p.flaskT = 0; p.medT = 0;
-    p.hatCrit = true; p.cannonN = 0; p.lanternT = 2; p.stillT = 0; p.shroudUsed = false; // boss gear
-    this.pkf = { knA: 0, knR: 24, vults: [], deps: [], turrets: [], weeds: [], devils: [], fire: [] };
+    p.hatT = 0; p.hatN = 0; p.cannonN = 0; p.souls = 0; // boss gear
+    this.pkf = { knA: 0, knR: 24, vults: [], deps: [], turrets: [], weeds: [], devils: [], fire: [], graves: [] };
     const st = this.st;
     this.pkSpr = {
       bird: buildSprite(BIRD, st, { key: 'pk-bird' }),
@@ -61,7 +61,6 @@ export const PERK_METHODS = {
         if (e.burnTk <= 0) { e.burnTk = 0.5; this.quietHit(e, Math.max(1, Math.round(e.burnD * 0.5))); }
       }
     }
-    if (Math.hypot(p.vx, p.vy) < 8 && p.rollT <= 0) p.stillT += dt; else p.stillT = 0;
     if (!play) { this.perkMoveOnly(dt); return; }
     this.bossGearTick(dt);
     // Spiked Vest: what touches you gets hurt and shoved
@@ -209,6 +208,7 @@ export const PERK_METHODS = {
     for (const v of F.vults) { v.a += dt * 2.4; v.st = 'orbit'; const tx = p.x + Math.cos(v.a) * 26, ty = p.y - 22 + Math.sin(v.a) * 12; v.x += (tx - v.x) * Math.min(1, dt * 6); v.y += (ty - v.y) * Math.min(1, dt * 6); }
     F.knA += dt * 4.2;
     for (let i = F.fire.length - 1; i >= 0; i--) { F.fire[i].life -= dt; if (F.fire[i].life <= 0) F.fire.splice(i, 1); }
+    for (let i = F.graves.length - 1; i >= 0; i--) { F.graves[i].life -= dt; if (F.graves[i].life <= 0) F.graves.splice(i, 1); }
   },
 
   /** Nearest live enemy to (x, y) within range. */
@@ -218,35 +218,62 @@ export const PERK_METHODS = {
     return best;
   },
   /** Damage over time (no sound, no knockback). */
-  /** Boss gear powers that tick: Iron Horse Boots (dash ram), Jack's Lantern (ghost fire). */
+  /** Boss gear powers that tick: Bart's Black Hat (quickdraw timer), Iron Horse Boots (steam charge), Undertaker's hands. */
   bossGearTick(dt) {
-    const p = this.p, fx = this.S.fx, E = this.enemies, G = this.gD();
+    const p = this.p, fx = this.S.fx, E = this.enemies, G = this.gD(), F = this.pkf;
+    if (fx.blackhat && p.hatN <= 0) {
+      p.hatT += dt;
+      if (p.hatT >= 5) { p.hatT = 0; p.hatN = 6; sfx('spin'); this.num(p.x, p.y - 34, 0, false, false, false, 'QUICKDRAW'); }
+    }
     if (fx.ironhorse && p.rollT > 0) {
+      if (this.r() < dt * 50) this.part(p.x - p.rdx * 8 + (this.r() - 0.5) * 8, p.y - 4 - this.r() * 10, -p.rdx * 30 + (this.r() - 0.5) * 30, -20 - this.r() * 30, 0.45, this.r() < 0.5 ? '#e8ecf0' : '#a8b0bc', 2);
       const dmg = Math.max(1, Math.round(1.5 * G));
       for (let i = 0; i < E.n; i++) {
         const e = E.items[i]; if (!live(e) || e.ramHit === p.dashId) continue;
-        const r = e.rad + 10;
+        const r = e.rad + 12;
         if (d2(e.x, e.y - e.hy * 0.5, p.x, p.y - 8) < r * r) {
           e.ramHit = p.dashId; this.damageEnemy(e, dmg, false, p.rdx, p.rdy, 340);
           if (!e.boss) e.stun = Math.max(e.stun, 0.35);
           this.shakeBy(1.2);
-          for (let k = 0; k < 5; k++) this.part(e.x, e.y - e.hy, (this.r() - 0.5) * 80, -this.r() * 50, 0.3, '#c8ccd4', 1);
+          for (let k = 0; k < 6; k++) this.part(e.x, e.y - e.hy, (this.r() - 0.5) * 80, -this.r() * 50, 0.4, k % 2 ? '#e8ecf0' : '#c8ccd4', 2);
         }
       }
     }
-    if (fx.lantern) {
-      p.lanternT -= dt;
-      if (p.lanternT <= 0) {
-        const e = this.nearest(160);
-        if (!e) { p.lanternT = 0.4; return; }
-        p.lanternT = 3;
-        const sx = p.x, sy = p.y - 14, ex = e.x, ey = e.y - e.hy;
-        for (let k = 0; k <= 10; k++) { const f = k / 10; this.part(sx + (ex - sx) * f, sy + (ey - sy) * f - Math.sin(f * 3.14) * 10, (this.r() - 0.5) * 12, -10 - this.r() * 10, 0.35 + f * 0.2, k % 2 ? '#6cf0a0' : '#3fd8c4', 1); }
-        for (let k = 0; k < 8; k++) this.part(ex, ey, (this.r() - 0.5) * 70, -this.r() * 50, 0.4, this.r() < 0.5 ? '#6cf0a0' : '#ffb347', 1);
-        this.damageEnemy(e, Math.max(1, Math.round(2 * G)), false, ex - sx, ey - sy, 60);
-        if (e.hp > 0) { const d = V.burning.dps[0] * G; if (!(e.burnT > 0) || e.burnD < d) e.burnD = d; e.burnT = BURN_TIME; if (!(e.burnTk > 0)) e.burnTk = 0.5; }
-        sfx('star');
-      }
+    for (let i = F.graves.length - 1; i >= 0; i--) {
+      const g = F.graves[i]; g.life -= dt;
+      if (g.life <= 0) { F.graves.splice(i, 1); continue; }
+      for (const e of g.held) if (live(e) && e.graveId === g.id) { e.x += (g.hx.get(e) - e.x) * Math.min(1, dt * 20); e.stun = Math.max(e.stun, 0.05); }
+    }
+  },
+  /** Undertaker's Shroud: a kill raises grave hands that hold the enemies around it for 1.5s. */
+  graveHands(x, y) {
+    const F = this.pkf, E = this.enemies, t = this.t; if (F.graves.length > 12) return;
+    const g = { id: ++this._graveN || (this._graveN = 1), x, y, life: 1.5, held: [], hx: new Map() };
+    for (let i = 0; i < E.n; i++) {
+      const e = E.items[i]; if (!live(e) || e.alt > 6 || (e.graveUntil || 0) > t) continue;
+      if (d2(e.x, e.y, x, y) > 44 * 44) continue;
+      e.graveId = g.id; e.graveUntil = t + (e.boss ? 4 : 2.5);
+      if (e.boss) { e.stun = Math.max(e.stun || 0, 0.5); continue; }
+      e.stun = Math.max(e.stun, 1.5); g.held.push(e); g.hx.set(e, e.x);
+    }
+    F.graves.push(g);
+    for (let k = 0; k < 6; k++) this.part(x + (this.r() - 0.5) * 20, y, (this.r() - 0.5) * 30, -this.r() * 25, 0.5, k % 2 ? '#5a4a3a' : '#3a3a4a', 2);
+  },
+  /** Mossback Shell: getting hit splashes swamp acid on everything close. */
+  acidSplash() {
+    const p = this.p, E = this.enemies, dmg = Math.max(1, Math.round(1.5 * this.gD()));
+    for (let i = 0; i < E.n; i++) { const e = E.items[i]; if (!live(e)) continue; if (d2(e.x, e.y, p.x, p.y) < 56 * 56) { this.damageEnemy(e, dmg, false, e.x - p.x, e.y - p.y, 160); if (e.hp > 0 && !(e.burnT > 0)) { e.burnD = 0.4 * this.gD(); e.burnT = 2; e.burnTk = 0.5; } } }
+    for (let k = 0; k < 18; k++) { const a = k / 18 * TAU; this.part(p.x, p.y - 6, Math.cos(a) * (70 + this.r() * 40), Math.sin(a) * (35 + this.r() * 20) - 10, 0.45, k % 3 ? '#7ac850' : '#c8f070', 2); }
+  },
+  /** Jack's Lantern: 15 stored souls break loose and hit every enemy on screen. */
+  soulStorm() {
+    const E = this.enemies, dmg = Math.max(1, Math.round(4 * this.gD()));
+    sfx('star'); this.shakeBy(2.4); this.num(this.p.x, this.p.y - 36, 0, false, false, false, 'SOUL STORM');
+    const hit = [];
+    for (let i = 0; i < E.n; i++) { const e = E.items[i]; if (live(e) && e.x > -10 && e.x < this.W + 10 && e.y > -10 && e.y < this.H + 20) hit.push(e); }
+    for (const e of hit) {
+      for (let k = 0; k < 8; k++) this.part(e.x + (this.r() - 0.5) * 10, e.y - this.r() * 30, (this.r() - 0.5) * 20, -40 - this.r() * 50, 0.6, k % 2 ? '#6cf0a0' : '#3fd8c4', 2);
+      this.damageEnemy(e, dmg, false, 0, -1, 60);
     }
   },
   quietHit(e, dmg) { this._quiet = true; this.damageEnemy(e, dmg, false, 0, 0, 0); this._quiet = false; },
@@ -268,7 +295,7 @@ export const PERK_METHODS = {
     if (pk.dustdevil && this.pkf.devils.length < 3) { this.pkf.devils.push({ x: p.x, y: p.y, life: 5, tk: 0 }); sfx('dash'); }
   },
   /** Reload done: Fan the Hammer. */
-  perkReloaded() { const pk = this.S.pk; if (pk.fan) this.p.fanN = at(V.fan.n, pk.fan); this.p.hatCrit = true; },
+  perkReloaded() { const pk = this.S.pk; if (pk.fan) this.p.fanN = at(V.fan.n, pk.fan); },
 
   /**
    * About to fire a shot: returns this shot's modifiers. Headhunter (sure crits), Storm Rounds (every 6th),
@@ -284,8 +311,8 @@ export const PERK_METHODS = {
     }
     if (p.fanN > 0) { p.fanN--; o.fan = true; }
     const fx = this.S.fx;
-    if (fx.blackhat && p.hatCrit) { p.hatCrit = false; o.crit = true; }          // Bart's Black Hat
-    if (fx.cannon && ++p.cannonN >= 5) { p.cannonN = 0; o.cannon = true; if (!o.boom) o.boom = 30; } // Kate's Hand Cannon
+    if (fx.blackhat && p.hatN > 0) { p.hatN--; o.quick = true; }                  // Bart's Black Hat
+    if (fx.cannon && ++p.cannonN >= 3) { p.cannonN = 0; o.cannon = true; if (!o.boom) o.boom = 30; } // Kate's Hand Cannon
     return o;
   },
 
@@ -315,6 +342,13 @@ export const PERK_METHODS = {
       this.healP(Math.round(this.S.maxHp * 0.1));
       this.num(e.x, y0 - 12, 0, false, false, false, 'BOUNTY!');
       sfx('jackpot');
+    }
+    const fx = this.S.fx;
+    if (fx.shroud && !this.o.lab) this.graveHands(e.x, e.y);
+    if (fx.lantern && !this.o.lab) {
+      const p = this.p; p.souls++;
+      for (let k = 0; k < 3; k++) this.part(e.x, y0, (p.x - e.x) * 1.6 + (this.r() - 0.5) * 20, (p.y - 12 - y0) * 1.6, 0.5, '#6cf0a0', 1);
+      if (p.souls >= 15) { p.souls = 0; this.soulStorm(); }
     }
     if (pk.wildfire && e.burnT > 0) {
       const E = this.enemies;
@@ -382,6 +416,15 @@ export const PERK_METHODS = {
       R(cx, x - 3 + j, y - 4, 2, 3, C.fire); R(cx, x + 1 - j, y - 5, 2, 4, '#ff6a3a'); R(cx, x - 1, y - 3 - j, 1, 2, '#fff27a');
       cx.globalAlpha = 1;
     }
+    for (const g of F.graves) {
+      const k = Math.min(1, (1.5 - g.life) / 0.15, g.life / 0.2);
+      const spots = [{ x: g.x, y: g.y }]; for (const e of g.held) if (e.hp > 0 && e.graveId === g.id) spots.push(e);
+      for (const q of spots) {
+        const x = Math.round(q.x - camX), y = Math.round(q.y - camY), hgt = Math.round(6 * k);
+        cx.globalAlpha = 0.5; R(cx, x - 6, y - 1, 12, 3, '#2a2018'); cx.globalAlpha = 1;
+        for (const sx of [-4, 3]) { R(cx, x + sx, y - hgt, 2, hgt, '#c8c0a8'); R(cx, x + sx - 1, y - hgt - 1, 1, 2, '#c8c0a8'); R(cx, x + sx + 2, y - hgt - 1, 1, 2, '#c8c0a8'); R(cx, x + sx, y - hgt - 2, 1, 1, '#e8e0c8'); }
+      }
+    }
     for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (!e.wanted || e.hp <= 0) continue; const x = e.x - camX, y = e.y - camY; const pulse = ((t * 4) | 0) % 2; cx.globalAlpha = 0.8; for (let a = 0; a < 20; a++) { const q = a / 20 * TAU; R(cx, x + Math.cos(q) * (e.rad + 4 + pulse), y + Math.sin(q) * (e.rad + 4 + pulse) * 0.45, 1, 1, C.gold); } cx.globalAlpha = 1; }
   },
   /** Above the y-sorted world: knives, deputies, turrets, tumbleweeds, dust devils, vultures, WANTED tags, shield. */
@@ -407,6 +450,8 @@ export const PERK_METHODS = {
     }
     for (const v of F.vults) { const x = v.x - camX, y = v.y - camY; cx.globalAlpha = 0.2; R(cx, x - 3, y + 18, 6, 2, C.shadow); cx.globalAlpha = 1; const flap = ((t * 10) | 0) % 2; drawSprite(cx, S.bird, x, y + flap, { anchor: 'c', flip: v.st === 'dive' && v.tgt && v.tgt.x < v.x }); }
     for (let i = 0; i < this.enemies.n; i++) { const e = this.enemies.items[i]; if (!e.wanted || e.hp <= 0) continue; const fr = e.frames && e.frames[0]; const top = e.y - camY - (fr ? fr.h : 16) - e.alt - 6; R(cx, e.x - camX - 5, top - 6, 11, 8, C.ink); R(cx, e.x - camX - 4, top - 5, 9, 6, '#e9d8a8'); drawText(cx, '$', e.x - camX, top - 5, { align: 'c', font: 'small', color: '#8a2a10' }); }
+    if (this.S.fx.lantern && p.souls > 0) { const x = p.x - camX, y = p.y - camY - 12; for (let a = 0; a < p.souls; a++) { const q = a / 15 * TAU + t * 1.5; R(cx, Math.round(x + Math.cos(q) * 15), Math.round(y + Math.sin(q) * 7), 1, 1, a % 2 ? '#6cf0a0' : '#3fd8c4'); } }
+    if (this.S.fx.blackhat && p.hatN > 0) { const x = p.x - camX, y = p.y - camY - 30; for (let a = 0; a < p.hatN; a++) R(cx, Math.round(x - p.hatN * 1.5 + a * 3), y, 2, 2, C.gold); }
     if (pk.tinstar && p.shield) { const x = p.x - camX, y = p.y - camY - 10; for (let a = 0; a < 24; a++) { const q = a / 24 * TAU + t; if (a % 3 === 0) continue; R(cx, x + Math.cos(q) * 13, y + Math.sin(q) * 14, 1, 1, C.gold); } }
   },
 };

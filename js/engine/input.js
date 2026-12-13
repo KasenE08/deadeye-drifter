@@ -1,10 +1,10 @@
 // Input: multi-touch virtual joystick (floating or fixed) on one half of the
-// screen, dash + pause buttons, plus keyboard (WASD/arrows, Space, Esc/P).
+// screen, dash + ability + pause buttons, plus keyboard (WASD/arrows, Space, E/Q, Esc/P).
 // All coordinates are in game pixels.
 
 const KEYMAP = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  Space: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyK: 'dash', Escape: 'pause', KeyP: 'pause',
+  Space: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyK: 'dash', KeyE: 'ability', KeyQ: 'ability', KeyJ: 'ability', Escape: 'pause', KeyP: 'pause',
 };
 
 export class Input {
@@ -15,7 +15,7 @@ export class Input {
     this.move = { x: 0, y: 0 };
     this.joy = { id: null, active: false, bx: 0, by: 0, kx: 0, ky: 0 };
     this.dashPointer = null;
-    this._dash = false; this._pause = false; this._any = false;
+    this._dash = false; this._ability = false; this._pause = false; this._any = false;
     this.enabled = false;
     this.lastKeyboard = 0;
     const opt = { passive: false };
@@ -40,7 +40,8 @@ export class Input {
     const L = this.layout;
     const [x, y] = L.toGame(e.clientX, e.clientY);
     if (x >= L.pause.x - 4 && x <= L.pause.x + L.pause.w + 4 && y >= L.pause.y - 4 && y <= L.pause.y + L.pause.h + 4) { this._pause = true; return; }
-    const d = L.dash;
+    const d = L.dash, ab = L.ability;
+    if (ab && Math.hypot(x - ab.x, y - ab.y) <= ab.r + 6) { this._ability = true; this.dashPointer = e.pointerId; return; }
     if (Math.hypot(x - d.x, y - d.y) <= d.r + 8) { this._dash = true; this.dashPointer = e.pointerId; return; }
     const inJoyHalf = L.joyLeft ? x < L.w / 2 : x >= L.w / 2;
     if (inJoyHalf && this.joy.id === null) {
@@ -94,6 +95,7 @@ export class Input {
     if (isDown) {
       this._any = true;
       if (a === 'dash' && !e.repeat) this._dash = true;
+      if (a === 'ability' && !e.repeat) this._ability = true;
       if (a === 'pause' && !e.repeat) this._pause = true;
       this.keys.add(a);
     } else this.keys.delete(a);
@@ -107,7 +109,8 @@ export class Input {
     return this.move;
   }
   takeDash() { const d = this._dash; this._dash = false; return d; }
+  takeAbility() { const d = this._ability; this._ability = false; return d; }
   takePause() { const p = this._pause; this._pause = false; return p; }
   takeAny() { const a = this._any; this._any = false; return a; }
-  clearEdges() { this._dash = false; this._pause = false; }
+  clearEdges() { this._dash = false; this._ability = false; this._pause = false; }
 }

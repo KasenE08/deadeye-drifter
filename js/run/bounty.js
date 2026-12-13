@@ -119,6 +119,7 @@ export class Bounty {
     this.stage = new Stage({
       bounty: this.B, lvl: this.info.lvl, area: this.info.area, index: this.index, stages: this.stages.length, def, build: this.build, settings: this.settings,
       firstRun: this.firstRun && this.B === 1, seed: (this.seed + this.index * 131) & 0x7fffffff, biome: this.biome, boss: this.bossId, lootBoost: !!this.o.lootBoost,
+      ability: this.o.ability || null, heat: this.o.heat || null,
     });
     this.stage.input = this.input;
     this.stage.resize(this.w, this.h, this.rawSafe || this.safe);
